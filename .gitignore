@@ -1,0 +1,22 @@
+# Personal notes, chat context and local snapshots
+/AGENTS.md
+/研发/
+/Archive/
+/Previews/
+**/.aistudio/
+/GoWhispe-Source/public/assets/aistudio/
+.codex/
+.vscode/
+.idea/
+
+# Generated files and local configuration
+node_modules/
+dist/
+coverage/
+.env*
+*.log
+*.blend[0-9]*
+__pycache__/
+*.pyc
+Thumbs.db
+.DS_Store

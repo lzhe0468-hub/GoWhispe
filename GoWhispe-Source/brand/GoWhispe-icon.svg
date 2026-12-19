@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 176" role="img" aria-label="GoWhispe">
+<rect width="176" height="176" rx="40" fill="#080b20"/><g transform="translate(4 31)"><defs>
+  <linearGradient id="wake" x1="0" y1="1" x2=".94" y2=".1"><stop stop-color="#8054ff"/><stop offset=".5" stop-color="#1db6ff"/><stop offset="1" stop-color="#5affed"/></linearGradient>
+  <linearGradient id="ice" x2="0" y2="1"><stop stop-color="#fbffff"/><stop offset="1" stop-color="#c7ddff"/></linearGradient>
+</defs>
+<g fill="url(#wake)" fill-rule="evenodd">
+  <path d="M2 47C37 51 49 37 73 20C108 -5 157 2 162 40C164 55 154 69 139 78L153 55C133 62 111 57 98 65C80 76 69 107 10 91C53 94 67 67 80 56C60 69 35 78 5 67C46 69 56 53 72 42C45 55 28 57 2 47Z M104 28L126 35C113 46 106 40 104 28Z M136 34L150 25Q149 42 136 34Z"/>
+  <path d="M53 103C87 97 88 67 115 66L138 66L126 81H109C96 81 90 102 53 103Z"/>
+</g>
+<path fill="url(#ice)" d="M0 30C48 37 54 11 89 6C66 14 51 51 0 30Z"/></g>
+</svg>
