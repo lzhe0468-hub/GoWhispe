@@ -443,6 +443,70 @@ export function buildSuzukaGpSplineData() {
 
 export const buildNordschleifeSplineData = buildSuzukaGpSplineData;
 
+
+// Shadow of Islam. Layout coordinates in desk millimetres (x, z, height).
+export function buildShadowSplineData() {
+  const controlPoints = [];
+  function section(id, points) {
+    for (const [x,z,h] of points) controlPoints.push([x/1000,h/1000,z/1000,id]);
+  }
+  // Trace the supplied 16-turn plan in image coordinates, with +Z down.
+  function trace(id,points){
+    section(id,points.map(([x,y,h])=>[(x-460)*1.25,(y-300)*1.34,h]));
+  }
+  trace(6,[[423,235,46],[423,270,46],[423,340,61],[423,418,89]]);
+  // Rise continuously through T1-T5, easing into the crest at the tower.
+  trace(1,[[423,443,96],[428,457,100],[444,461,104],[506,455,126],
+    [534,449,135],[546,439,140],[563,414,151],[586,397,162],[610,389,171],
+    [644,392,184],[684,400,200],[725,405,216],[797,406,232],[831,406,239]]);
+  trace(2,[[844,403,241],[851,392,243],[848,382,245],[837,375,247],
+    [778,350,258],[707,317,267],[665,297,271],[638,285,273]]);
+  // Clockwise in plan (+Z down). Three 56 mm drops on a 46 mm radius.
+  const start = Math.atan2(216*1.34,448*1.25)+Math.PI/2;
+  for(let i=0;i<=72;i++){
+    const angle=start+i*Math.PI/12;
+    section(2,[[201+46*(Math.cos(angle)-Math.cos(start)),
+      -32+46*(Math.sin(angle)-Math.sin(start)),274-56*i/24]]);
+  }
+  // Echo T12-14: square entry, short transverse leg, then turn back uphill.
+  section(3,[[174,-46,103],[153,-54,107],[138,-48,114],[133,-32,124],
+    [133,-3,142],[128,13,148],[110,20,154],[85,20,163],[67,14,171],
+    [60,-3,179],[60,-25,187],
+    // Reverse the steering before the T6 approach.
+    [66,-42,193],[83,-57,200],[95,-73,206],[96,-92,212],
+    [85,-107,218],[62,-116,224],[20,-128,233],
+    [-40,-166,250],[-89,-186,258]]);
+  trace(3,[[376,162,255],[370,174,250],[368,188,246],[357,196,241],[322,199,231]]);
+  // T8: a late turn off the shelf, then unwind before the long descent.
+  section(3,[[-218,-138,226],[-246,-138,224],[-264,-130,223],
+    [-275,-114,223],[-280,-90,224],[-292,-73,225]]);
+  // T8-9: downhill sweep and a long return up the inside.
+  trace(4,[[196,270,223],[146,313,214],[102,368,184],[83,414,145],
+    [79,447,126],[82,464,120],[93,475,116],[110,476,117],[123,468,122],[129,452,130],
+    [139,430,143],[151,373,188],[164,348,204]]);
+  // T10-14: short straight, square drop, then reverse direction.
+  trace(5,[[187,322,214],[202,311,217],[220,309,219],[242,309,220],
+    [256,313,217],[261,325,212],[261,348,199],[266,360,191],[281,366,183],
+    [301,368,167],[316,362,153],[322,347,140],[322,297,102],[323,256,79],
+    [330,240,71],[349,229,65],[391,211,56],[408,209,53],[420,216,51]]);
+  const {samples,totalLengthM,startFinishIdx}=buildSmoothCircuitSpline({
+    controlPoints,numSamples:1784,smoothPositionPasses:9,smoothBankPasses:42,
+    maxBankDeg:24,targetStartFinishXZ:[-.04625,-.0402]
+  });
+  return {
+    id:'shadow',name:'Shadow of Islam',shortName:'SHADOW OF ISLAM',
+    is_closed_periodic_loop:true,track_width_m:.024,curb_width_m:.0022,rail_height_m:.0032,
+    total_length_m:totalLengthM,scale_equivalent_length_m:+(totalLengthM*87).toFixed(1),
+    num_control_points:controlPoints.length,num_samples:samples.length,start_finish_index:startFinishIdx,
+    // Same manual handling as Desk Coaster. Only scenery and AI differ.
+    racing_profile:{autopilotCruiseSpeed:.201,useLookaheadAutopilot:true,ledPalette:'apex_gp'},
+    catPosition:[.493,0,-.21],
+    sectors:['T1-4 Gate Square','T5 Spiral Descent','Switchback and T6-8','T9 Sunset Hairpin','T10-16 Old Quarter','Start Straight']
+      .map((name,i)=>({id:i+1,name})),
+    control_points:controlPoints,samples
+  };
+}
+
 export const TRACK_CATALOG = [
   {
     id: 'coaster',
@@ -465,4 +529,5 @@ export const TRACK_CATALOG = [
     subtitle: 'FIGURE-8 · 18 TURNS · 130R',
     badge: 'GRAND PRIX',
   },
+  {id:'shadow',code:'04',title:'SHADOW OF ISLAM',subtitle:'SPIRAL DESCENT',badge:'TECHNICAL'},
 ];

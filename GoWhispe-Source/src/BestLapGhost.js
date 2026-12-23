@@ -148,5 +148,5 @@ export function createBestLapGhost(kart, controls, initialTrack, state) {
     mesh.quaternion.fromArray(left,4).slerp(q.fromArray(right,4),u);
     mesh.visible = true;
   }
-  return {mesh,select,update,toggle};
+  return {mesh,select,update,toggle,get best(){return best}};
 }

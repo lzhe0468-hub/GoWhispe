@@ -816,6 +816,30 @@ export function buildCoasterTrack(splineData, deskRoot) {
     };
   }
 
+  if(splineData.id==='suzuka_gp'){
+    // Break reflected neon into longitudinal bands with asphalt grain.
+    roadMat.roughness=.52;
+    roadMat.metalness=.19;
+    roadMat.normalScale.setScalar(.22);
+    roadMat.customProgramCacheKey=()=>'rain_road_v1';
+    const stripes=roadMat.onBeforeCompile;
+    roadMat.onBeforeCompile=shader=>{
+      stripes(shader);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+        #include <emissivemap_fragment>
+        float roadS=vMapUv.y*.0058;
+        float grain=texture2D(map,vMapUv*1.7).r;
+        float puddle=texture2D(map,vMapUv*vec2(.36,.12)).g;
+        float ripple=.013*sin(roadS*3270.+lat*10.)+.38*(grain-.2)+.16*(puddle-.25);
+        float band=lat+ripple;
+        float neonA=exp(-abs(band-.24-.14*sin(roadS*51.))*14.);
+        float neonB=exp(-abs(band-.72-.12*cos(roadS*47.))*18.);
+        vec3 wet=vec3(.018,.62,.89)*neonA*(.56+.44*sin(roadS*68.))+
+                 vec3(.96,.016,.22)*neonB*(.53+.47*cos(roadS*91.));
+        totalEmissiveRadiance+=wet*(.10+grain*.86+puddle*.48)+vec3(.006,.016,.025);
+      `);
+    };
+  }
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.castShadow = true;
   roadMesh.receiveShadow = true;
@@ -1064,6 +1088,7 @@ export function buildCoasterTrack(splineData, deskRoot) {
   }
 
   function getUnderlyingSupportElevation(x, z, trackY) {
+    if(splineData.id==='shadow'||splineData.id==='suzuka_gp')return -.002;
     // A foot fully inside the lamp disc can rest on its top.
     if (isPrimaryCoaster && trackY > 0.026 && Math.hypot(x - 0.355, z + 0.095) < 0.082) {
       return 0.016;
@@ -1152,7 +1177,10 @@ export function buildCoasterTrack(splineData, deskRoot) {
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
 
-    const attachY = dummy.position.y;
+    // Vertical uprights must stop below the low edge of a steep, banked deck.
+    const bankClearance = splineData.id==='suzuka_gp'
+      ? Math.max(0, .0048*(Math.abs(normal.x)+Math.abs(normal.z))/Math.max(.4,normal.y)-.0013) : 0;
+    const attachY = dummy.position.y-bankClearance;
     const colHeight = Math.max(0.006, attachY - baseY);
     const midY = baseY + colHeight * 0.5;
     const supportRadius = 0.006;
@@ -1627,7 +1655,7 @@ export function buildCoasterTrack(splineData, deskRoot) {
         float edgeMaskZ = smoothstep(-0.33, -0.28, vWorldPos.z) * (1.0 - smoothstep(0.26, 0.298, vWorldPos.z));
 
         vec3 col = evalTrackLedPalette(sNorm, uTime);
-        float glowStrength = pow(weight, 1.12) * edgeMaskX * edgeMaskZ * 0.50 * uIntensity;
+        float glowStrength = pow(weight, 1.12) * edgeMaskX * edgeMaskZ * ${splineData.id==='suzuka_gp' ? '0.045' : '0.50'} * uIntensity;
         if (glowStrength < 0.003) discard;
         gl_FragColor = vec4(col * glowStrength, 1.0);
       }

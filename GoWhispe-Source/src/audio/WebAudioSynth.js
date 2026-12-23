@@ -95,6 +95,8 @@ export function createGoWhispeHybridAudio(options = {}) {
   let loadingPromise = null;
 
   let masterGain = null;
+  let level = 1;              // set in the settings, 0–1
+  const loudness = () => Math.max(0.0001, masterVolume * level);
   let misfireDuckGain = null;
   let lowShelfFilter = null;
   let engineBusFilter = null;
@@ -412,7 +414,7 @@ export function createGoWhispeHybridAudio(options = {}) {
         ctx.resume();
       }
       if (masterGain && ctx) {
-        masterGain.gain.setTargetAtTime(masterVolume, ctx.currentTime, 0.05);
+        masterGain.gain.setTargetAtTime(loudness(), ctx.currentTime, 0.05);
       }
     } else if (masterGain && ctx) {
       masterGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
@@ -901,6 +903,10 @@ export function createGoWhispeHybridAudio(options = {}) {
     preload,
     toggle,
     setEnabled,
+    setLevel: (v) => {
+      level = v;
+      if (enabled && masterGain && ctx) masterGain.gain.setTargetAtTime(loudness(), ctx.currentTime, 0.05);
+    },
     update,
     playLapChime,
     playRaceFinishFanfare,

@@ -1,0 +1,42 @@
+#finish{max-width:1800px;margin:auto;padding:3vw;display:grid;grid-template-columns:1fr clamp(300px,27vw,450px);grid-template-rows:auto auto 1fr;gap:22px;color:#f6f5f2;--sans:"Segoe UI Variable Display","Segoe UI","PingFang SC","Microsoft YaHei",Arial,sans-serif;font:15px var(--sans);min-height:100dvh}
+#finish[hidden]{display:none}
+#finish header,#finish nav,#finish aside div,#finish h3{display:flex;align-items:center;gap:8px}
+#finish header,#finish nav{grid-column:1/-1}
+#finish header,#finish h3{justify-content:space-between}
+#finish b{font:italic 900 38px Arial;letter-spacing:-2px}
+#finish button{color:#ecebe7;background:#262626;border:1px solid #4b4b49;border-radius:5px;cursor:pointer;font:600 14px var(--sans);padding:12px}
+#finish button:not([aria-pressed=true]):hover:enabled{border-color:#a9a8a4}
+#finish button[aria-pressed=true]{color:#ff5a26;border-color:#ff5a26;background:#2f2f2e}
+#finish nav button{flex:1;font:400 26px/1.2 "GoWhispe Race",Arial}
+#finish button:disabled{background:#1c1c1b;color:#989795;cursor:default}
+#finish span{font:12px Arial;margin-left:5px}
+#turntable{position:relative;cursor:grab;touch-action:none;min-height:420px}
+#turntable small,#angle{position:absolute;bottom:1%;color:#cbc9c6}
+#angle{right:2%}
+#finish aside{align-self:center;padding:20px;background:#20201f;border:1px solid #3d3d3c;border-radius:10px}
+#finish h3{font:600 15px var(--sans);color:#f4f2ee;margin:0 0 12px}
+#finish em{color:#cfcecb;font-style:normal}
+#finish aside section+section{margin-top:24px}
+#finish aside section:first-child div{display:grid}
+#finish aside section:first-child button{text-align:left}
+#finish aside button{flex:1;padding:10px 5px}
+#finish aside button:has(i){padding:5px}
+#finish i{display:block;height:25px;border-radius:3px;line-height:25px;color:#262525}
+#finish .wheel div{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+#finish .wheel button{padding:5px;background:#2a2a29}
+#finish .wheel svg{display:block;width:100%}
+.wheel .tyre{fill:#121213}
+.wheel path.face,.wheel .hub{fill:#d5d8dd}
+.wheel path.trim{fill:#ff5a26}
+.wheel .ring{fill:none;stroke:#d5d8dd}
+.wheel .ring.trim{stroke:#ff5a26}
+.wheel .bolts{fill:none;stroke:#ff5a26;stroke-width:1.6}
+.wheel .hub{fill:#3a3b3e}
+#finish .tone div{gap:6px}
+#finish .tone button{padding:4px}
+@media(max-width:800px){
+ #finish{grid-template-columns:1fr;gap:10px}
+ #turntable{min-height:38vh}
+ #finish nav button{padding:6px 1px;font-size:18px}
+ #finish span{display:block;font-size:10px;margin:0}
+}

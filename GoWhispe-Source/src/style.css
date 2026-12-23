@@ -3,8 +3,8 @@
   --bg-glass-strong: rgba(10, 12, 19, 0.88);
   --border-gold: rgba(255, 178, 76, 0.34);
   --border-blue: rgba(30, 107, 255, 0.45);
-  --gold-primary: #ffaa44;
-  --gold-bright: #ffd27d;
+  --gold-primary: var(--hud2);
+  --gold-bright: var(--hud2);
   --blue-neon: #1e6bff;
   --blue-cyan: #4cc2ff;
   --red-fia: #ff3b30;
@@ -97,7 +97,7 @@ body {
   transform: translate(-50%, -50%);
   border-left: 2px solid rgba(76, 194, 255, 0.45);
   border-right: 2px solid rgba(76, 194, 255, 0.45);
-  border-bottom: 1px solid rgba(255, 170, 68, 0.45);
+  border-bottom: 1px solid color-mix(in srgb, var(--hud2) 45%, transparent);
 }
 
 /* Subtle 4-Corner Vignette behind White HUD Elements in Camera Views 1 & 2 */
@@ -179,18 +179,18 @@ body {
   font-weight: 900;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  background: linear-gradient(95deg, #ffffff 0%, #ffe3a8 55%, #ffaa44 100%);
+  background: linear-gradient(95deg, #ffffff 0%, #ffe3a8 55%, var(--hud2) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.78))
-          drop-shadow(0 0 18px rgba(44, 214, 255, 0.25));
+          drop-shadow(0 0 18px color-mix(in srgb, var(--hud) 50%, transparent));
   padding: 2px 4px;
   transition: filter 0.16s ease, transform 0.16s ease;
 }
 
 .hud-brand-title:hover {
   filter: drop-shadow(0 3px 14px rgba(0, 0, 0, 0.90))
-          drop-shadow(0 0 22px rgba(0, 229, 255, 0.55));
+          drop-shadow(0 0 22px color-mix(in srgb, var(--hud) 50%, transparent));
   transform: scale(1.02);
 }
 
@@ -222,7 +222,7 @@ body {
   height: 36px;
   margin-top: 4px;
   transform: skewX(-12deg);
-  background: rgba(6, 10, 18, 0.78);
+  background: var(--hud-panel);
   border: 1.5px solid rgba(255, 255, 255, 0.34);
   border-radius: 6px;
   color: #ffffff;
@@ -246,10 +246,10 @@ body {
 }
 
 .hud-mute-btn:hover {
-  border-color: #00e5ff;
-  color: #00e5ff;
+  border-color: var(--hud);
+  color: var(--hud);
   box-shadow:
-    0 0 14px rgba(0, 229, 255, 0.48),
+    0 0 14px color-mix(in srgb, var(--hud) 50%, transparent),
     0 3px 10px rgba(0, 0, 0, 0.88);
 }
 
@@ -282,9 +282,9 @@ body {
 }
 
 .hud-lap-curr {
-  color: #00e5ff;
+  color: var(--hud);
   text-shadow:
-    0 0 12px rgba(0, 229, 255, 0.65),
+    0 0 12px color-mix(in srgb, var(--hud) 50%, transparent),
     0 2px 4px rgba(0, 0, 0, 0.96),
     0 4px 12px rgba(0, 0, 0, 0.88);
 }
@@ -327,12 +327,12 @@ body {
   font-size: 16px;
   font-weight: 800;
   letter-spacing: 0.05em;
-  color: #00e5ff;
+  color: var(--hud);
   background: none !important;
   border: none !important;
   box-shadow: none !important;
   text-shadow:
-    0 0 12px rgba(0, 229, 255, 0.65),
+    0 0 12px color-mix(in srgb, var(--hud) 50%, transparent),
     0 2px 4px rgba(0, 0, 0, 0.96),
     0 4px 12px rgba(0, 0, 0, 0.88);
   margin-top: 3px;
@@ -388,11 +388,11 @@ body {
   font-weight: 900;
   letter-spacing: 0.08em;
   margin: 0 0 6px;
-  background: linear-gradient(95deg, #ffffff 0%, #ffe3a8 55%, #ffaa44 100%);
+  background: linear-gradient(95deg, #ffffff 0%, #ffe3a8 55%, var(--hud2) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.92))
-          drop-shadow(0 0 22px rgba(255, 170, 68, 0.35));
+          drop-shadow(0 0 22px color-mix(in srgb, var(--hud2) 35%, transparent));
 }
 
 .hud-finish-time {
@@ -418,12 +418,12 @@ body {
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.10em;
-  color: #00e5ff;
+  color: var(--hud);
   background: none !important;
   border: none !important;
   box-shadow: none !important;
   text-shadow:
-    0 0 12px rgba(0, 229, 255, 0.65),
+    0 0 12px color-mix(in srgb, var(--hud) 50%, transparent),
     0 2px 4px rgba(0, 0, 0, 0.96),
     0 4px 12px rgba(0, 0, 0, 0.88);
   margin-top: 6px;
@@ -448,19 +448,19 @@ body {
 }
 
 .finish-autopilot-btn {
-  background: linear-gradient(95deg, rgba(255, 170, 68, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%);
-  border-color: rgba(255, 210, 125, 0.75);
+  background: linear-gradient(95deg, color-mix(in srgb, var(--hud2) 22%, transparent) 0%, rgba(255, 255, 255, 0.08) 100%);
+  border-color: color-mix(in srgb, var(--hud2) 75%, transparent);
   box-shadow:
     0 8px 24px rgba(0, 0, 0, 0.88),
-    0 0 18px rgba(255, 170, 68, 0.25);
+    0 0 18px color-mix(in srgb, var(--hud2) 25%, transparent);
 }
 
 .finish-autopilot-btn:hover {
-  background: linear-gradient(95deg, rgba(255, 170, 68, 0.38) 0%, rgba(0, 229, 255, 0.22) 100%);
-  border-color: #ffd27d;
+  background: linear-gradient(95deg, color-mix(in srgb, var(--hud2) 38%, transparent) 0%, color-mix(in srgb, var(--hud) 22%, transparent) 100%);
+  border-color: var(--hud2);
   box-shadow:
     0 10px 28px rgba(0, 0, 0, 0.92),
-    0 0 26px rgba(255, 170, 68, 0.55);
+    0 0 26px color-mix(in srgb, var(--hud2) 55%, transparent);
 }
 
 /* Welcome & Controls Dialog Overlay (Matches Orbitron Italic White/Gold + Cyan Speedo Aesthetic) */
@@ -500,11 +500,11 @@ body {
   width: min(740px, 94vw);
   padding: 30px 32px 26px;
   background: linear-gradient(160deg, rgba(8, 13, 24, 0.90) 0%, rgba(5, 8, 16, 0.95) 100%);
-  border: 1.5px solid rgba(0, 229, 255, 0.48);
+  border: 1.5px solid color-mix(in srgb, var(--hud) 48%, transparent);
   border-radius: 14px;
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.92),
-    0 0 36px rgba(0, 229, 255, 0.16),
+    0 0 36px color-mix(in srgb, var(--hud) 50%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.18);
   text-align: center;
   overflow: hidden;
@@ -517,7 +517,7 @@ body {
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, rgba(255, 170, 68, 0.95) 0%, #ffffff 50%, rgba(0, 229, 255, 0.95) 100%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--hud2) 95%, transparent) 0%, #ffffff 50%, color-mix(in srgb, var(--hud) 95%, transparent) 100%);
 }
 
 .welcome-eyebrow {
@@ -526,9 +526,9 @@ body {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.14em;
-  color: #00e5ff;
+  color: var(--hud);
   text-shadow:
-    0 0 12px rgba(0, 229, 255, 0.65),
+    0 0 12px color-mix(in srgb, var(--hud) 50%, transparent),
     0 2px 4px rgba(0, 0, 0, 0.95);
   margin-bottom: 4px;
 }
@@ -540,11 +540,11 @@ body {
   font-weight: 900;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  background: linear-gradient(95deg, #ffffff 0%, #ffe3a8 55%, #ffaa44 100%);
+  background: linear-gradient(95deg, #ffffff 0%, #ffe3a8 55%, var(--hud2) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.90))
-          drop-shadow(0 0 18px rgba(255, 170, 68, 0.28));
+          drop-shadow(0 0 18px color-mix(in srgb, var(--hud2) 28%, transparent));
   margin-bottom: 16px;
 }
 
@@ -571,18 +571,18 @@ body {
 }
 
 .track-select-btn:hover {
-  background: rgba(0, 229, 255, 0.10);
-  border-color: rgba(0, 229, 255, 0.45);
+  background: color-mix(in srgb, var(--hud) 10%, transparent);
+  border-color: color-mix(in srgb, var(--hud) 45%, transparent);
   color: #ffffff;
 }
 
 .track-select-btn.active {
-  background: linear-gradient(100deg, rgba(0, 229, 255, 0.20) 0%, rgba(255, 170, 68, 0.16) 100%);
-  border-color: #00e5ff;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--hud) 20%, transparent) 0%, color-mix(in srgb, var(--hud2) 16%, transparent) 100%);
+  border-color: var(--hud);
   color: #ffffff;
   box-shadow:
     0 6px 18px rgba(0, 0, 0, 0.65),
-    0 0 16px rgba(0, 229, 255, 0.25);
+    0 0 16px color-mix(in srgb, var(--hud) 50%, transparent);
 }
 
 .track-select-code {
@@ -592,21 +592,21 @@ body {
   transform: skewX(-10deg);
   border-radius: 6px;
   background: rgba(6, 10, 18, 0.90);
-  border: 1.5px solid rgba(255, 210, 125, 0.55);
+  border: 1.5px solid color-mix(in srgb, var(--hud2) 55%, transparent);
   font-family: 'Orbitron', sans-serif;
   font-style: italic;
   font-size: 12px;
   font-weight: 900;
-  color: #ffd27d;
+  color: var(--hud2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .track-select-btn.active .track-select-code {
-  border-color: #00e5ff;
-  color: #00e5ff;
-  box-shadow: 0 0 10px rgba(0, 229, 255, 0.35);
+  border-color: var(--hud);
+  color: var(--hud);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--hud) 50%, transparent);
 }
 
 .track-select-meta {
@@ -711,31 +711,31 @@ body {
   padding: 0 8px;
   transform: skewX(-10deg);
   background: rgba(6, 10, 18, 0.88);
-  border: 1.5px solid rgba(255, 210, 125, 0.65);
+  border: 1.5px solid color-mix(in srgb, var(--hud2) 65%, transparent);
   border-bottom-width: 3px;
   border-radius: 6px;
   font-family: 'Orbitron', sans-serif;
   font-style: italic;
   font-size: 13.5px;
   font-weight: 900;
-  color: #ffd27d;
+  color: var(--hud2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-shadow:
     0 4px 10px rgba(0, 0, 0, 0.82),
-    0 0 12px rgba(255, 170, 68, 0.18);
+    0 0 12px color-mix(in srgb, var(--hud2) 18%, transparent);
 }
 
 .welcome-key-cyan {
   min-width: 30px;
   height: 26px;
   font-size: 13px;
-  border-color: rgba(0, 229, 255, 0.68);
-  color: #00e5ff;
+  border-color: color-mix(in srgb, var(--hud) 68%, transparent);
+  color: var(--hud);
   box-shadow:
     0 3px 8px rgba(0, 0, 0, 0.82),
-    0 0 10px rgba(0, 229, 255, 0.22);
+    0 0 10px color-mix(in srgb, var(--hud) 50%, transparent);
 }
 
 .cam-keys-list {
@@ -768,16 +768,16 @@ body {
 }
 
 .cam-key-row:hover {
-  background: rgba(0, 229, 255, 0.10);
-  border-color: rgba(0, 229, 255, 0.42);
+  background: color-mix(in srgb, var(--hud) 10%, transparent);
+  border-color: color-mix(in srgb, var(--hud) 42%, transparent);
   color: #ffffff;
 }
 
 .cam-key-row.active {
-  background: linear-gradient(95deg, rgba(0, 229, 255, 0.20) 0%, rgba(255, 170, 68, 0.14) 100%);
-  border-color: rgba(0, 229, 255, 0.68);
+  background: linear-gradient(95deg, color-mix(in srgb, var(--hud) 20%, transparent) 0%, color-mix(in srgb, var(--hud2) 14%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--hud) 68%, transparent);
   color: #ffffff;
-  text-shadow: 0 0 10px rgba(0, 229, 255, 0.55);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--hud) 50%, transparent);
 }
 
 .welcome-footer-row {
@@ -792,8 +792,8 @@ body {
   cursor: pointer;
   transform: skewX(-12deg);
   padding: 13px 34px;
-  background: linear-gradient(95deg, rgba(0, 229, 255, 0.24) 0%, rgba(255, 170, 68, 0.30) 100%);
-  border: 2px solid #00e5ff;
+  background: linear-gradient(95deg, color-mix(in srgb, var(--hud) 24%, transparent) 0%, color-mix(in srgb, var(--hud2) 30%, transparent) 100%);
+  border: 2px solid var(--hud);
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
@@ -801,16 +801,16 @@ body {
   gap: 14px;
   box-shadow:
     0 8px 24px rgba(0, 0, 0, 0.88),
-    0 0 22px rgba(0, 229, 255, 0.38);
+    0 0 22px color-mix(in srgb, var(--hud) 50%, transparent);
   transition: all 0.16s ease;
 }
 
 .welcome-start-btn:hover {
-  background: linear-gradient(95deg, rgba(0, 229, 255, 0.40) 0%, rgba(255, 170, 68, 0.46) 100%);
+  background: linear-gradient(95deg, color-mix(in srgb, var(--hud) 40%, transparent) 0%, color-mix(in srgb, var(--hud2) 46%, transparent) 100%);
   border-color: #ffffff;
   box-shadow:
     0 10px 28px rgba(0, 0, 0, 0.92),
-    0 0 30px rgba(0, 229, 255, 0.65);
+    0 0 30px color-mix(in srgb, var(--hud) 50%, transparent);
   transform: skewX(-12deg) translateY(-1px) scale(1.02);
 }
 
@@ -820,16 +820,16 @@ body {
 }
 
 .welcome-start-btn.is-warming-up {
-  border-color: rgba(0, 229, 255, 0.68);
-  background: linear-gradient(95deg, rgba(0, 229, 255, 0.14) 0%, rgba(255, 170, 68, 0.18) 100%);
+  border-color: color-mix(in srgb, var(--hud) 68%, transparent);
+  background: linear-gradient(95deg, color-mix(in srgb, var(--hud) 14%, transparent) 0%, color-mix(in srgb, var(--hud2) 18%, transparent) 100%);
 }
 
 .welcome-start-btn.is-queued {
-  border-color: #ffd27d;
-  background: linear-gradient(95deg, rgba(0, 229, 255, 0.34) 0%, rgba(255, 170, 68, 0.42) 100%);
+  border-color: var(--hud2);
+  background: linear-gradient(95deg, color-mix(in srgb, var(--hud) 34%, transparent) 0%, color-mix(in srgb, var(--hud2) 42%, transparent) 100%);
   box-shadow:
     0 10px 28px rgba(0, 0, 0, 0.92),
-    0 0 28px rgba(255, 210, 125, 0.55);
+    0 0 28px color-mix(in srgb, var(--hud2) 55%, transparent);
 }
 
 .welcome-btn-progress-track {
@@ -852,8 +852,8 @@ body {
   display: block;
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #ffaa44 0%, #ffffff 50%, #00e5ff 100%);
-  box-shadow: 0 0 12px rgba(0, 229, 255, 0.85);
+  background: linear-gradient(90deg, var(--hud2) 0%, #ffffff 50%, var(--hud) 100%);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--hud) 50%, transparent);
   transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -865,7 +865,7 @@ body {
   letter-spacing: 0.08em;
   color: #ffffff;
   text-shadow:
-    0 0 14px rgba(0, 229, 255, 0.75),
+    0 0 14px color-mix(in srgb, var(--hud) 50%, transparent),
     0 2px 6px rgba(0, 0, 0, 0.95);
 }
 
@@ -878,8 +878,8 @@ body {
   padding: 4px 10px;
   border-radius: 5px;
   background: rgba(6, 10, 18, 0.88);
-  border: 1.5px solid rgba(255, 210, 125, 0.78);
-  color: #ffd27d;
+  border: 1.5px solid color-mix(in srgb, var(--hud2) 78%, transparent);
+  color: var(--hud2);
   font-variant-numeric: tabular-nums;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
 }
@@ -916,21 +916,21 @@ body {
   padding: 4px 10px 4px 8px;
   margin-left: 4px;
   transform: skewX(-12deg);
-  background: rgba(6, 10, 18, 0.78);
-  border: 1.5px solid rgba(0, 229, 255, 0.44);
+  background: var(--hud-panel);
+  border: 1.5px solid color-mix(in srgb, var(--hud) 44%, transparent);
   border-radius: 6px;
   color: #ffffff;
   box-shadow:
     0 3px 10px rgba(0, 0, 0, 0.86),
-    0 0 12px rgba(0, 229, 255, 0.16);
+    0 0 12px color-mix(in srgb, var(--hud) 50%, transparent);
   transition: all 0.15s ease;
 }
 
 .hud-track-switch-btn:hover {
-  border-color: #00e5ff;
+  border-color: var(--hud);
   background: rgba(8, 16, 28, 0.90);
   box-shadow:
-    0 0 16px rgba(0, 229, 255, 0.45),
+    0 0 16px color-mix(in srgb, var(--hud) 50%, transparent),
     0 4px 12px rgba(0, 0, 0, 0.90);
 }
 
@@ -939,7 +939,7 @@ body {
   font-style: italic;
   font-size: 10.5px;
   font-weight: 900;
-  color: #00e5ff;
+  color: var(--hud);
   transform: skewX(12deg);
 }
 
@@ -960,9 +960,9 @@ body {
   font-weight: 900;
   padding: 1px 5px;
   border-radius: 4px;
-  background: rgba(255, 210, 125, 0.14);
-  border: 1px solid rgba(255, 210, 125, 0.65);
-  color: #ffd27d;
+  background: color-mix(in srgb, var(--hud2) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--hud2) 65%, transparent);
+  color: var(--hud2);
   transform: skewX(12deg);
 }
 
@@ -990,7 +990,7 @@ body {
 }
 
 .speedo-bar-casing {
-  fill: rgba(6, 10, 18, 0.78);
+  fill: var(--hud-panel);
   stroke-width: 1.8;
   stroke-linejoin: round;
 }
@@ -1435,7 +1435,7 @@ body {
 
   /* Left/Right Steer Buttons (A / D) */
   .mobile-ctrl-steer {
-    border-color: rgba(255, 210, 125, 0.34);
+    border-color: color-mix(in srgb, var(--hud2) 34%, transparent);
     color: #ffe2a8;
   }
 
@@ -1455,20 +1455,20 @@ body {
 
   /* Accelerate Button (W) */
   .mobile-ctrl-accel {
-    border-color: rgba(56, 232, 255, 0.40);
-    color: #64f0ff;
+    border-color: color-mix(in srgb, var(--hud) 55%, transparent);
+    color: var(--hud);
   }
 
   .mobile-ctrl-accel.is-pressed {
     background: linear-gradient(
       180deg,
-      rgba(0, 216, 255, 0.40) 0%,
-      rgba(0, 140, 210, 0.26) 100%
+      color-mix(in srgb, var(--hud) 55%, transparent) 0%,
+      color-mix(in srgb, var(--hud) 30%, transparent) 100%
     );
-    border-color: rgba(110, 245, 255, 0.98);
+    border-color: color-mix(in srgb, var(--hud) 98%, transparent);
     color: #ffffff;
     box-shadow:
-      0 0 20px rgba(0, 224, 255, 0.52),
+      0 0 20px color-mix(in srgb, var(--hud) 50%, transparent),
       inset 0 1px 0 rgba(255, 255, 255, 0.42);
     transform: translateY(1.5px) scale(0.95);
   }
@@ -1769,66 +1769,79 @@ body:has(.welcome-showcase:not(.hidden)) :is(.hud-top-bar, .hud-bottom-bar, #hud
   .showcase-driving { gap: 5px 9px; }
 }
 
-/* Night garage */
-.welcome-showcase {
-  --ice:#51f7ff;
-  --rose:#ff39ad;
-  color:#ecfaff;
-  background-image:radial-gradient(ellipse at 16% 5%,#4c15bd33,transparent 47%) !important;
-}
-.showcase-layout {width:min(100%,1800px);padding:clamp(16px,2.6vw,44px);gap:clamp(12px,2vh,24px)}
-.showcase-header {align-items:center;border:0;padding:0}
-
-.showcase-previews {grid-template-columns:minmax(0,1.64fr) minmax(0,1fr);gap:1.2vw}
-.showcase-panel {border:1px solid #483493;overflow:hidden;clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px))}
-.showcase-panel:after {content:'';position:absolute;inset:0;background:linear-gradient(158deg,#7120c82b,transparent 40%,transparent 70%,#08cdff14);box-shadow:inset 0 0 46px #050320;pointer-events:none;border-top:2px solid #b657ff}
-.showcase-panel figcaption {z-index:1;top:5%;left:5%;text-shadow:0 2px 8px #02051e}
-.showcase-panel figcaption>span,.showcase-panel figcaption .showcase-track-length {color:var(--ice)}
-.showcase-panel figcaption strong {font-style:italic;color:white;letter-spacing:-.04em}
-.showcase-circuit:after {border-color:var(--ice)}
-.showcase-track-picker h2 {font:700 12px Consolas,sans-serif;letter-spacing:.14em;color:#afbbdf}
-.welcome-showcase .welcome-track-selector {counter-reset:track;gap:10px}
-.welcome-showcase .track-select-btn {counter-increment:track;background:#10132d;border-color:#393863;border-radius:0;min-height:64px}
-.welcome-showcase .track-select-btn:before {content:'0' counter(track);font:italic 900 23px Arial;color:#72769f}
-.welcome-showcase .track-select-btn.active:before {color:var(--ice)}
-.welcome-showcase :is(.track-select-btn,.cam-key-row).active {background:linear-gradient(115deg,#083354,#101637);box-shadow:inset 3px 0 var(--ice),0 0 18px #00ddff20;border-color:#25daff}
-.welcome-showcase .track-select-name {font-style:italic;font-size:16px;color:white}
-.welcome-showcase .track-select-spec {color:#a2b2d7}
-.welcome-showcase .welcome-start-btn {min-height:64px;border:none;border-radius:0;background:linear-gradient(110deg,#63fff4,#19c2ff);clip-path:polygon(15px 0,100% 0,100% calc(100% - 15px),calc(100% - 15px) 100%,0 100%,0 15px);padding-inline:22px}
-.welcome-showcase .welcome-start-btn:hover {background:#95fffa}
-.welcome-showcase .welcome-start-text {font-size:17px;font-weight:950}
-.welcome-showcase .welcome-enter-kbd {background:transparent;border-color:#095570}
-.ghost-switch {pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:10px;border:1px solid #574a90;background:#0a0b23e6;color:#eaf4ff;font:600 13px Arial,sans-serif;padding:10px 14px;border-radius:6px;white-space:nowrap}
-.ghost-switch i {display:block;width:32px;height:17px;border-radius:18px;background:#444967;padding:3px}
+.ghost-switch {pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:10px;border:1px solid color-mix(in srgb, var(--hud) 40%, transparent);background:var(--hud-panel);color:#eaf4ff;font:600 13px Arial,sans-serif;padding:10px 14px;border-radius:6px;white-space:nowrap}
+.ghost-switch i {display:block;width:32px;height:17px;border-radius:18px;background:#5a5a58;padding:3px}
 .ghost-switch i:after {display:block;content:'';width:11px;height:11px;border-radius:50%;background:white;transition:transform .16s}
-.ghost-switch[aria-checked=true] {border-color:#3df3ff;box-shadow:0 0 18px #05f5ff36}
-.ghost-switch[aria-checked=true] i {background:#38faff}
-.ghost-switch[aria-checked=true] i:after {transform:translateX(15px);background:#070b25}
-.ghost-switch small {font:12px Consolas,monospace;color:#82faff}
-.ghost-switch kbd {border:1px solid #6e73a2;padding:2px 5px;border-radius:3px}
+.ghost-switch[aria-checked=true] {border-color:var(--hud)}
+.ghost-switch[aria-checked=true] i {background:var(--hud)}
+.ghost-switch[aria-checked=true] i:after {transform:translateX(15px);background:#fff}
+.ghost-switch small {font:12px Consolas,monospace;color:#c9c8c4}
+.ghost-switch kbd {border:1px solid #6c6b69;padding:2px 5px;border-radius:3px}
 .hud-top-right-row .ghost-switch {margin-top:4px;padding:8px;gap:6px;font-size:12px}
 @media(max-width:950px){
  .hud-top-right-row .ghost-switch :is(small,kbd,span) {display:none}
- .welcome-showcase .track-select-btn:before {display:none}
- .welcome-showcase .track-select-btn {padding:7px;min-height:52px}
- .welcome-showcase .track-select-name {font-size:13px}
- .welcome-showcase .welcome-start-btn {min-height:52px;padding:10px 16px}
- .welcome-showcase .welcome-start-text {font-size:14px}
 }
 @media(max-width:730px){
- .showcase-header {flex-wrap:wrap}
  .ghost-switch {font-size:11px;padding:7px;gap:6px}
- .showcase-previews {grid-template-columns:1fr 1fr}
- .showcase-panel figcaption strong {font-size:16px}
- .showcase-deck {gap:8px}
 }
 @media(max-width:520px){
- .showcase-previews {grid-template-columns:1fr;grid-template-rows:clamp(220px,34dvh,360px) 200px;gap:8px}
- .showcase-panel figcaption>span {font-size:8px}
- .showcase-panel figcaption strong {font-size:14px}
- .showcase-header h1 {font-size:30px}
  .ghost-switch kbd {display:none}
- .welcome-showcase .welcome-track-selector {gap:4px}
- .welcome-showcase .track-select-name {font-size:12px}
  .hud-top-right-row {gap:5px}
+}
+
+/* Circuit themes. Colours come from theme.js; panels and ornaments are set here. */
+:root {--hud:#19e5ff;--hud2:#ffb43c;--hud-panel:rgba(6,10,24,.8)}
+[data-track=apex_gp] {--hud-panel:rgba(17,9,34,.8)}
+[data-track=suzuka_gp] {--hud-panel:rgba(26,5,27,.82)}
+[data-track=shadow] {--hud-panel:rgba(43,20,16,.84)}
+/* Tokyo: the track name glows like a shop sign. */
+[data-track=suzuka_gp] .hud-track-name {text-shadow:0 0 9px var(--hud)}
+[data-track=suzuka_gp] .hud-track-name:after {content:'鈴鹿';margin-left:7px;font-style:normal;color:var(--hud2);text-shadow:0 0 9px var(--hud2)}
+/* Gulf: a band of eight-pointed stars, the geometric motif of regional tilework. */
+[data-track=shadow] .hud-lap-widget:after {
+  content:'';display:block;height:17px;background:linear-gradient(90deg,var(--hud2),var(--hud));
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath fill-rule='evenodd' d='M5.200 5.200h4.6L13 2l3.200 3.200h4.600v4.600L24 13l-3.200 3.200v4.600h-4.600L13 24l-3.200-3.200H5.200v-4.600L2 13l3.200-3.200zM13 9.500 9.500 13l3.500 3.500 3.500-3.500z'/%3E%3C/svg%3E") left center/17px 17px repeat-x;
+}
+[data-track=shadow] .hud-lap-widget:after {margin-top:6px;width:204px;margin-left:auto}
+
+/* Speed and nitrous share one block. The driving options move it: bottom right or bottom center. */
+.hud-gauges {display:flex;align-items:flex-end;gap:16px}
+#nitro {--turbo-stops:#4458cb,#4675ed 14%,#39a2fc 27%,#1bcfd4 36%,#24eca6 45%,#61fc6c 54%,#a4fc3b 62%,#d1e834 70%,#f3c63a 78%,#fe9b2d 85%,#f36315 92%,#d93806;--turbo:linear-gradient(0deg,var(--turbo-stops));--turbo-flat:linear-gradient(90deg,var(--turbo-stops));display:grid;justify-items:center;gap:3px;width:46px;color:#fff;font:800 11px/1 'Orbitron',sans-serif;text-shadow:0 2px 5px #000}
+#nitro[hidden] {display:none}
+#nitro i {position:relative;display:block;width:30px;height:118px;margin-bottom:3px;padding:3px;border:1.8px solid #ffffff8c;border-radius:4px;background:var(--hud-panel);transform:skewX(-7deg);filter:drop-shadow(0 4px 9px #000b)}
+#nitro i:before,#nitro i:after {content:'';position:absolute;inset:3px;background:var(--turbo);mask:repeating-linear-gradient(0deg,#000 0 7px,#0000 7px 9px)}
+#nitro i:before {opacity:.2}
+#nitro i:after {clip-path:inset(calc((1 - var(--charge,1))*100%) 0 0 0)}
+#nitro b {font-size:17px;font-style:italic;font-variant-numeric:tabular-nums}
+#nitro.spraying i {border-color:#fff;filter:drop-shadow(0 0 10px #fe9b2d)}
+/* Bottom center: two level lines. Speed on top, broken by the big number; nitrous underneath. */
+@media (min-width:769px) and (min-aspect-ratio:4/5) {
+  [data-gauges=center] .hud-gauges {position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:grid;gap:9px;width:clamp(400px,42vw,640px)}
+  [data-gauges=center] .hud-speedo-gauge {width:auto;height:auto;display:grid;grid-template-columns:1fr auto 1fr;gap:18px}
+  [data-gauges=center] .speedo-svg {display:none}
+  [data-gauges=center] .speedo-readout-group {position:static;display:block;order:1;min-width:128px;text-align:center}
+  [data-gauges=center] .speedo-digits {font-size:66px}
+  [data-gauges=center] .speedo-unit-label {margin:0;font-size:11px;line-height:1}
+  [data-gauges=center] .hud-speedo-gauge:before,[data-gauges=center] .hud-speedo-gauge:after {content:'';height:12px;border-radius:2px;filter:drop-shadow(0 2px 5px #000c)}
+  /* One line in two halves: the left half fills first, then the right. */
+  [data-gauges=center] .hud-speedo-gauge:before {background:linear-gradient(90deg,#fff,#fff) 0/calc(var(--speed,0)*200%) 100% no-repeat,#ffffff33;mask:repeating-linear-gradient(90deg,#000 0 14px,#0000 14px 17px)}
+  [data-gauges=center] .hud-speedo-gauge:after {order:2;background:linear-gradient(90deg,color-mix(in srgb,var(--hud) 25%,#fff),var(--hud)) 0/calc((var(--speed,0) - .5)*200%) 100% no-repeat,#ffffff33;mask:repeating-linear-gradient(-90deg,#000 0 14px,#0000 14px 17px)}
+  [data-gauges=center] #nitro:not([hidden]) {width:auto;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+  [data-gauges=center] #nitro i {order:1;justify-self:stretch;width:auto;height:16px;margin:0;transform:none}
+  [data-gauges=center] #nitro i:before,[data-gauges=center] #nitro i:after {background:var(--turbo-flat);mask:repeating-linear-gradient(90deg,#000 0 11px,#0000 11px 13px)}
+  [data-gauges=center] #nitro i:after {clip-path:inset(0 calc((1 - var(--charge,1))*100%) 0 0)}
+  [data-gauges=center] #nitro b {order:2;min-width:2.2em;text-align:right}
+}
+.showcase-header {z-index:1} /* the car canvas slot fills the page and must stay under the header */
+#drive-options,#drive-options :is(.help-keys,.cam-key-row,.ghost-switch,small) {font-family:var(--sans)}
+@media (max-width:768px),(max-aspect-ratio:4/5) {
+  /* Touch pedals fill the bottom edge here, so the gauges stay in the top row. */
+  .hud-gauges {order:2;gap:4px}
+  .hud-gauges .hud-speedo-gauge {order:0}
+  .hud-top-right-row .ghost-switch {display:none} /* still in the driving options */
+  #nitro {width:18px;gap:0}
+  #nitro i {width:13px;height:52px;margin:0;padding:2px}
+  #nitro i:before,#nitro i:after {inset:2px;mask:repeating-linear-gradient(0deg,#000 0 4px,#0000 4px 5px)}
+  #nitro :is(b,span) {display:none}
+  .gauge-place {display:none}
 }

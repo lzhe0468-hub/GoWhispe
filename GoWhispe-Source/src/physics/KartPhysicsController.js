@@ -810,16 +810,21 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       const currentManualMaxSpeed =
         (state.boostActive > 0 ? boostMaxSpeed * setup.top * (state.spraying ? 1+.3*(setup.thrust-1) : 1) : manualMaxSpeed) * dynamicManualTopFactor * cornerFactor;
       if (throttle === 0) {
-        // Auto-Hold Parking Brake when neither W/Up nor S/Down is held:
-        // Decelerate smoothly at 1.6 m/s² to 0.0 m/s
-        const brakeDecel = 1.6 * clampedDt;
-        if (Math.abs(state.speed) <= brakeDecel) {
-          state.speed = 0.0;
-        } else {
-          state.speed -= Math.sign(state.speed) * brakeDecel;
-        }
-        if (Math.abs(state.speed) < 0.008) {
-          state.speed = 0.0;
+        // Coast: rolling and engine drag plus aero drag that grows with speed squared.
+        // Drag never exceeds the speed left in the step, so the car settles at rest.
+        const v = Math.abs(state.speed);
+        const coastDrag = state.raceFinished
+          ? 0.40
+          : 0.018 + 0.058 * (setup.cd / 0.571) * (v / manualMaxSpeed) ** 2;
+        const rolled = Math.sign(state.speed) * Math.max(0.0, v - coastDrag * clampedDt);
+        state.speed = v < 0.004 ? 0.0 : rolled - (v > 0.02 ? frame.slope * 0.10 * clampedDt : 0.0);
+        // The same speed ceiling applies on and off throttle, so lifting is no exploit.
+        if (state.speed > currentManualMaxSpeed) {
+          state.speed = THREE.MathUtils.lerp(
+            state.speed,
+            currentManualMaxSpeed,
+            1.0 - Math.exp(-8.5 * clampedDt)
+          );
         }
       } else {
         const gravitySlopeAccel = -frame.slope * 0.22;

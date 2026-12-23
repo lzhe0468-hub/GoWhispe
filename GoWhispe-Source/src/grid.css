@@ -1,68 +1,163 @@
-/* The car is the stage. The right column holds the only race decision. */
-#welcome-dialog-overlay .showcase-layout{max-width:1790px;min-height:100dvh;grid-template-rows:auto minmax(535px,1fr);padding:clamp(18px,3vw,50px);gap:clamp(18px,3vh,34px)}
-.showcase-header{flex-wrap:nowrap;gap:14px}
-#welcome-title .gw-logo{width:clamp(158px,23vw,338px)}
-#open-controls,#drive-options form button{background:none;color:#c5d0e9;border:none;font:600 14px Arial,sans-serif;cursor:pointer;padding:10px}
-#open-controls{margin-left:auto}
-#open-controls:hover,#drive-options form button:hover{color:var(--ice)}
-.starting-grid{display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,28vw,450px);gap:clamp(14px,2vw,36px)}
-.hero-car{position:relative;isolation:isolate;overflow:hidden;min-width:0;margin:0}
+@font-face{font-family:"GoWhispe Race";src:url('./fonts/GoWhispe-Race.woff2') format('woff2');font-weight:100 900}
+/* One stage: the car stands in a real place. Everything else keeps to the edges. */
+.welcome-showcase{--stage:#1c1d1f;--text:#f4f2ee;--dim:#a9a8a4;--accent:#ff5a26;--sans:"Segoe UI Variable Display","Segoe UI","PingFang SC","Microsoft YaHei",Arial,sans-serif;--ice:var(--accent);background:none;color:var(--text);font-family:var(--sans)}
+#welcome-dialog-overlay .showcase-layout{position:relative;width:100%;max-width:none;min-height:100dvh;--pad:clamp(16px,3.6vw,68px);--dock:clamp(10px,1vw,18px);display:grid;grid-template:'head head' auto 'rail track' minmax(330px,1fr) 'dock dock' auto/auto minmax(0,1fr);padding:clamp(16px,4.2vh,48px) var(--pad) clamp(18px,4.8vh,54px)}
 #welcome-car-viewport{position:absolute;inset:0;touch-action:pan-y;cursor:grab}
 #welcome-car-viewport:active{cursor:grabbing}
-.hero-car:after{content:'';position:absolute;inset:-1px;pointer-events:none;box-shadow:inset 0 0 55px 26px #050716;background:linear-gradient(#050716c2,transparent 26%,transparent 75%,#050716c9)}
-.hero-car figcaption,.car-actions{position:absolute;left:3%;z-index:1}
-.hero-car figcaption{display:grid;top:4%;pointer-events:none}
-.hero-car figcaption span,.race-heading,#welcome-circuit-label{font:700 12px Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:#71f9fc}
-.hero-car figcaption span:before{content:'';display:inline-block;width:26px;height:3px;background:#ff5820;vertical-align:middle;margin-right:9px}
-.hero-car figcaption strong{font:italic 1000 clamp(38px,5vw,90px)/1 Arial,sans-serif;color:#f7faff;letter-spacing:-.065em}
-.car-actions{bottom:4%;display:flex;align-items:center;gap:22px}
-.car-actions span{font-size:12px;color:#a6b6d6}
-.car-actions #open-garage{position:static;border:1px solid #677695;background:#10172a;color:white;padding:13px 26px;font-weight:700;box-shadow:none}
-.car-actions #open-garage:after{content:' ↗';color:var(--ice);margin-left:12px}
-.car-actions #open-garage:hover{border-color:var(--ice)}
-.race-menu{display:flex;flex-direction:column;gap:14px;background:linear-gradient(160deg,#18234565,#10172d40);border:1px solid #283252;padding:clamp(14px,1.55vw,27px);border-radius:10px}
-.race-heading{display:flex;justify-content:space-between;color:#a9b9db;letter-spacing:.06em}
-#welcome-track-viewport{flex:1;min-height:128px;box-shadow:inset 0 0 25px 8px #0c1126;border-radius:7px}
-.race-menu .welcome-track-selector{display:grid;grid-template-columns:1fr;gap:6px}
-.race-menu .track-select-btn{min-height:clamp(51px,7.8vh,78px);border:1px solid transparent;border-radius:4px;background:#161e36;gap:16px}
-.race-menu .track-select-btn:before{display:block;font-size:18px}
-.race-menu .track-select-btn.active:after{content:'✓';margin-left:auto;color:var(--ice)}
-.race-menu .track-select-name{font-size:16px}
-.race-menu .track-select-spec{font-size:11px}
-.race-menu #btn-welcome-start{min-height:58px;justify-content:space-between;width:100%}
-.race-menu #welcome-start-text{font-size:18px;font-weight:900;text-transform:uppercase}
-#drive-options{margin:auto;background:#0d142c;color:white;max-width:94vw;width:420px;padding:26px;border:1px solid #3a476e;border-radius:12px;box-shadow:0 12px 85px #0009}
-#drive-options::backdrop{background:#040617b8;backdrop-filter:blur(6px)}
-#drive-options form,.help-keys,#drive-options .cam-keys-list{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:24px}
-#drive-options h2{font-size:20px}
-.help-keys{display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:14px}
-.help-keys kbd{display:inline-block;min-width:44px;padding:5px;background:#283454;text-align:center;border-radius:4px;margin-right:5px}
-#drive-options .cam-key-row{flex:1;min-height:40px;justify-content:center}
-#drive-options .ghost-switch{width:100%;justify-content:space-between}
-@media(max-height:700px) and (min-width:761px){
- #welcome-dialog-overlay .showcase-layout{padding-block:12px;gap:10px;grid-template-rows:auto minmax(450px,1fr)}
- .race-menu{gap:8px;padding:10px}
- .race-menu .track-select-btn{min-height:46px;padding:5px 10px}
-}
+/* Dusk along the edges, so letters stay readable over any circuit. */
+#welcome-car-viewport:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#08090bd9,#08090b8c 9%,transparent 24%),linear-gradient(0deg,#08090be0,#08090b73 16%,transparent 34%),linear-gradient(180deg,#08090bb8,transparent 20%),radial-gradient(30% 34% at 97% 14%,#08090bbf,transparent)}
+.showcase-header,.car-rail,.hero-car,.hero-track,.track-rail{position:relative;pointer-events:none}
+.showcase-layout button,.language-picker{pointer-events:auto}
+.showcase-header{grid-area:head;align-items:center;gap:20px;padding:0;border:0}
+.showcase-header .gw-logo{width:clamp(176px,17vw,264px);filter:none}
+#open-controls{margin-left:auto;display:grid;place-items:center;width:42px;height:42px;padding:9px;border:0;background:none;color:#d0cfcb;cursor:pointer}
+#open-controls svg{width:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;transition:transform .35s}
+#open-controls:hover svg{transform:rotate(45deg)}
+#drive-options form button{background:none;color:var(--dim);border:0;font:500 15px/1 var(--sans);cursor:pointer;padding:10px}
+#open-controls:hover,#drive-options form button:hover{color:var(--text)}
+.showcase-header .language-picker{margin:0;padding:0;gap:0;background:none;border:0}
+.showcase-header .language-picker button{padding:10px 8px;font:500 14px/1 var(--sans);letter-spacing:0;background:none;color:#bdbcb8}
+.showcase-header .language-picker button[aria-pressed=true]{background:none;color:var(--text)}
+
+.car-rail{grid-area:rail;display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:20px;padding:clamp(12px,2.6vh,28px) 0 0}
+/* Five letters in the wordmark's own hand. S and T are outlines until they are built. */
+.model-picker{flex:1;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding-bottom:clamp(10px,2vh,24px)}
+.model-picker button{padding:4px 2px;border:0;background:none;color:#9a9ba0;font:400 clamp(34px,min(3.7vw,7.6vh),64px)/.9 "GoWhispe Race",Arial,sans-serif;cursor:pointer;transition:color .15s}
+.model-picker button:hover{color:#c4c4c2}
+.model-picker button[aria-pressed=true]{color:var(--text)}
+.model-picker button:disabled{color:transparent;-webkit-text-stroke:1.5px #6b6c70;cursor:default}
+
+/* Smoked glass: what is behind is blurred and darkened, with a thin haze, a bright top edge and a soft shadow below. */
+.dock,#track-toggle,#track-list>div,#car-facts{border:1px solid #ffffff2b;background:radial-gradient(120% 150% at 22% -45%,#ffffff2e,transparent 60%),linear-gradient(180deg,#1b1e2485,#0c0e12b0);box-shadow:inset 0 1px 0 #ffffff47,inset 0 -16px 28px -22px #ffffff2b,0 16px 34px -10px #000000a8,0 3px 8px #00000059;-webkit-backdrop-filter:blur(18px) saturate(1.25);backdrop-filter:blur(18px) saturate(1.25)}
+.dock-row{grid-area:dock;position:relative;display:grid;grid-template-columns:1fr 1fr 2.6fr;gap:var(--dock);pointer-events:none}
+.dock{min-width:0;min-height:clamp(54px,7.6vh,76px);border-radius:10px;color:var(--text);cursor:pointer;transition:background-color .18s,border-color .18s}
+.dock{isolation:isolate;position:relative;overflow:hidden}
+.dock:before{content:"";position:absolute;inset:0;z-index:-1;background:url('./textures/haze.svg') 0 0/900px 260px;opacity:.26;transition:opacity .25s}
+#open-garage:before{background-position:-420px -60px}
+#btn-welcome-start:before{background-size:1300px 260px;background-position:-160px -120px}
+.dock:hover:before{opacity:.48}
+.dock:hover{background-color:#ffffff1c;border-color:#ffffff5c}
+.dock-row :is(#open-garage,#open-lab){display:flex;align-items:center;justify-content:center;gap:clamp(8px,.9vw,16px);padding:0 10px;font:600 clamp(16px,1.15vw,20px)/1.2 var(--sans)}
+.dock-row :is(#open-garage,#open-lab) svg{flex:none;width:clamp(24px,1.8vw,31px);height:auto;fill:none;stroke:#e6e8ea;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+.hero-car{grid-area:2/1/3/-1;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;min-width:0;padding:0 0 clamp(16px,3vh,32px) clamp(84px,7.2vw,124px)}
+.hero-car p{position:absolute;top:clamp(20px,3.6vh,38px);left:clamp(84px,7.2vw,124px);color:#d6d5d1;font-size:16px;text-shadow:0 1px 6px #000c}
+#car-facts{display:grid;grid-template-columns:repeat(3,auto);margin:0;padding:clamp(11px,1.7vh,17px) 0;border-radius:10px;text-align:left}
+#car-facts div{min-width:0;padding:0 clamp(16px,1.6vw,28px)}
+#car-facts div+div{border-left:1px solid #ffffff24}
+#car-facts dt{color:#c3c2be;font-size:14px;line-height:1.3;white-space:nowrap}
+#car-facts dd{margin:4px 0 0;font:600 clamp(18px,1.7vw,27px)/1.25 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hero-track{grid-area:track;justify-self:end;padding:clamp(20px,3.6vh,38px) 112px 0 0}
+.hero-track p{display:grid;gap:6px;justify-items:end;color:#d6d5d1;font-size:16px;text-shadow:0 1px 6px #000c}
+.hero-track b{color:var(--text);font-size:clamp(20px,1.7vw,26px);line-height:1.1;font-weight:700}
+
+/* One square holds the current circuit. The four choices drop out of it. */
+.track-rail{grid-area:track;justify-self:end;align-self:start;z-index:3;width:92px;margin-top:clamp(12px,2.4vh,26px);pointer-events:auto}
+#track-toggle{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:92px;height:84px;padding:8px;border-radius:10px;cursor:pointer}
+#track-toggle .track-outline{flex:0 0 42px;width:66px;min-height:0}
+#track-toggle .track-outline path{stroke:var(--hud);stroke-width:2.5}
+#track-toggle .chevron{width:16px;fill:none;stroke:var(--dim);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.track-rail.open .chevron{transform:rotate(180deg)}
+#track-list{position:absolute;top:100%;right:0;width:172px;display:grid;grid-template-rows:0fr;padding-top:0;visibility:hidden;opacity:0;transition:grid-template-rows .24s ease,opacity .16s,visibility 0s .24s}
+.track-rail.open #track-list{grid-template-rows:1fr;padding-top:8px;visibility:visible;opacity:1;transition:grid-template-rows .24s ease,opacity .16s}
+#track-list>div{overflow:hidden;min-height:0;display:flex;flex-direction:column;gap:4px;margin:0;padding:0 6px;border-radius:10px}
+.track-rail.open #track-list>div{padding:6px}
+.track-rail .track-select-btn{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;height:92px;min-height:0;padding:8px;transform:none;border:1px solid transparent;border-radius:6px;background:none;box-shadow:none;cursor:pointer;transition:background .15s,border-color .15s}
+.track-rail .track-select-btn:before{content:none}
+.track-rail .track-select-btn:hover{background:#ffffff1f;border-color:transparent}
+.track-rail .track-select-btn.active{background:#ffffff14;border-color:var(--hud);box-shadow:none}
+.track-outline{width:86px;flex:0 1 46px;min-height:26px}
+.track-outline path{fill:none;stroke:#b3b4b6;stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.track-select-btn.active .track-outline path{stroke:var(--hud);stroke-width:2.5}
+.track-rail .track-select-name{font-style:normal;color:#d3d3d1;font:600 15px/1.2 var(--sans);text-align:center;white-space:nowrap}
+.track-rail .track-select-btn.active .track-select-name{color:var(--text)}
+@media(prefers-reduced-motion:reduce){#track-list,.track-rail.open #track-list{transition:none}}
+
+/* The start key: the same glass, a shade brighter, with the lettering doing the work.
+   Five lamps along its lower edge fill on hover, like the gantry. */
+.dock-row #btn-welcome-start{position:relative;border-radius:10px;clip-path:none;width:auto;display:flex;align-items:center;justify-content:center;gap:18px;padding:0 20px;border:1px solid #ffffff3d;background:radial-gradient(90% 170% at 50% -50%,#ffffff4d,transparent 68%),linear-gradient(180deg,#4a505a80,#1a1d2399);transform:none}
+.dock-row #btn-welcome-start:hover{background-color:#ffffff2b;border-color:#ffffff8c;transform:none}
+.dock-row #btn-welcome-start:active{filter:brightness(.9)}
+.dock-row #welcome-start-text{display:block;color:#fff;font:400 clamp(26px,min(2.7vw,4.7vh),46px)/1 "GoWhispe Race","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.01em;text-transform:uppercase;white-space:nowrap;transform:scaleX(1.22);text-shadow:0 0 22px #ffffff52}
+.dock-row #btn-welcome-start.is-warming-up #welcome-start-text{font:600 clamp(17px,1.5vw,24px)/1.2 var(--sans);letter-spacing:0;text-transform:none;transform:none;margin:0}
+.start-lamps{position:absolute;left:14px;right:14px;bottom:8px;display:flex;gap:8px}
+.start-lamps i{flex:1;height:3px;border-radius:2px;background:#ffffff26;transition:background .12s,box-shadow .12s}
+#btn-welcome-start:hover .start-lamps i{background:#ff3b22;box-shadow:0 0 8px #ff3b22}
+#btn-welcome-start:hover .start-lamps i:nth-child(2){transition-delay:.08s}
+#btn-welcome-start:hover .start-lamps i:nth-child(3){transition-delay:.16s}
+#btn-welcome-start:hover .start-lamps i:nth-child(4){transition-delay:.24s}
+#btn-welcome-start:hover .start-lamps i:nth-child(5){transition-delay:.32s}
+#btn-welcome-start.is-warming-up .start-lamps{display:none}
+#welcome-enter-kbd{display:none}
+#btn-welcome-start.is-warming-up #welcome-enter-kbd{display:inline;padding:0;border:0;background:none;color:var(--dim);font:600 15px/1 var(--sans)}
+.showcase-layout .welcome-btn-progress-fill{background:#eceef0;box-shadow:none}
+.welcome-showcase button:focus-visible{outline:2px solid var(--text);outline-offset:3px}
+/* The page hands focus to the start key by itself, so its ring stays quiet. */
+.dock-row #btn-welcome-start:focus-visible{outline:1px solid #ffffffa6;outline-offset:-1px}
+/* Settings */
+#drive-options{margin:auto;color:var(--text);width:min(500px,94vw);max-height:min(860px,92dvh);overflow:auto;padding:0 26px 26px;border:1px solid #ffffff2e;border-radius:14px;background:#17191df2;box-shadow:inset 0 1px 0 #ffffff38,0 30px 90px #000c;scrollbar-width:thin;scrollbar-color:#55575c transparent}
+#drive-options::backdrop{background:#0a0b0d80;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+#drive-options form{position:sticky;top:0;z-index:1;display:flex;align-items:center;margin:0 -26px;padding:20px 26px 14px;background:#17191d}
+#drive-options form button{margin-left:auto;margin-right:-10px}
+#drive-options h2{margin:0;font-size:22px;font-weight:700}
+#drive-options section{display:grid;gap:12px;padding:18px 0 22px;border-top:1px solid #ffffff1f}
+#drive-options section:last-child{padding-bottom:0}
+#drive-options h3{margin:0;font-size:17px;font-weight:700}
+#drive-options h4{margin:0 0 8px;color:#bdbcb8;font-size:14px;font-weight:500}
+#drive-options section>h4{margin-bottom:-4px}
+#drive-options .cam-keys-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0}
+#drive-options .cam-key-row{min-height:42px;justify-content:center;border:1px solid #ffffff2e;border-radius:8px;background:#ffffff0d;font-size:14px}
+#drive-options .cam-key-row.active{border-color:var(--accent);background:#ff5a2624;color:#fff}
+.pictures{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pictures button{display:grid;justify-items:center;gap:9px;padding:14px 6px 12px;border:1px solid #ffffff2e;border-radius:8px;background:#ffffff0d;color:#d9d8d4;font:500 14px/1.2 var(--sans);cursor:pointer}
+.pictures button:hover,#drive-options .cam-key-row:hover{border-color:#ffffff80}
+.pictures button[aria-pressed=true]{border-color:var(--accent);background:#ff5a2624;color:#fff}
+.pictures svg{width:78px;fill:none;stroke:#8f9095;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pictures path{stroke:var(--accent);stroke-width:3}
+.pictures path.thin{stroke:#b9babd;stroke-width:1.6}
+#drive-options .ghost-switch{width:100%;justify-content:flex-start;border:1px solid #ffffff2e;border-radius:8px;background:#ffffff0d;font-size:14px}
+#drive-options .ghost-switch small{margin-left:auto}
+.sound-row{display:grid;grid-template-columns:auto 9.5em 1fr 3ch;align-items:center;gap:14px;min-height:34px;font-size:14px;font-weight:600}
+.sound-row button{padding:4px 0;border:0;background:none;cursor:pointer}
+.sound-row i{display:block;width:36px;height:20px;padding:3px;border-radius:20px;background:#5a5b5f;transition:background .16s}
+.sound-row i:after{content:"";display:block;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .16s}
+.sound-row [aria-checked=true] i{background:var(--accent)}
+.sound-row [aria-checked=true] i:after{transform:translateX(16px)}
+.sound-row input{min-width:0;width:100%;accent-color:var(--accent);cursor:pointer}
+.sound-row output{text-align:right;font-variant-numeric:tabular-nums}
+.sound-row.off :is(input,output){opacity:.38}
+#drive-options summary{color:#d0cfcb;font-size:14px;cursor:pointer}
+.help-keys{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:14px;font-size:14px}
+.help-keys kbd{display:inline-block;min-width:44px;padding:5px;margin-right:5px;border-radius:4px;background:#3a3c41;text-align:center}
+@media(max-width:420px){.sound-row{grid-template-columns:auto 1fr 3ch}.sound-row input{grid-column:1/-1;grid-row:2}}
 @media(max-width:760px){
- #welcome-dialog-overlay .showcase-layout{padding:12px;gap:10px;grid-template-rows:auto auto}
- .starting-grid{grid-template-columns:1fr;grid-template-rows:clamp(240px,38dvh,440px) auto;gap:10px}
- #welcome-title .gw-logo{width:40vw}
- .showcase-header{gap:5px}
- #open-controls{font-size:12px;padding:6px}
- .showcase-header .language-picker{margin:0}
- .car-actions #open-garage{padding:9px 14px}
- .hero-car figcaption strong{font-size:29px}
- .hero-car figcaption span{font-size:10px}
- .hero-car:after{box-shadow:inset 0 0 24px 8px #050716}
- .race-menu{gap:9px;padding:12px;display:grid;grid-template-columns:1fr 1.35fr}
- .race-heading,.race-menu #btn-welcome-start{grid-column:1/-1}
- .race-menu .track-select-btn{padding:6px;min-height:44px;gap:6px}
- .race-menu .track-select-btn:before{display:none}
- .race-menu .track-select-name{font-size:12px}
- .race-menu .track-select-spec{font-size:10px}
- .race-menu #btn-welcome-start{min-height:50px}
- .race-menu #welcome-circuit-label{font-size:10px}
+ #welcome-dialog-overlay .showcase-layout{--pad:14px;--dock:6px;grid-template:'head' auto 'rail' auto 'track' auto 'car' minmax(300px,1fr) 'list' auto 'dock' auto/minmax(0,1fr);padding:14px 14px 18px}
+ .showcase-header{gap:4px}
+ .car-rail,.model-picker{flex-direction:row}
+ .car-rail{padding-top:10px}
+ .model-picker{padding:0}
+ .model-picker button{font-size:40px}
+ #welcome-car-viewport:after{background:linear-gradient(180deg,#08090bd9,#08090b80 24%,transparent 38%),linear-gradient(0deg,#08090be6,#08090b80 26%,transparent 44%)}
+ .hero-car{grid-area:car;padding:0 0 14px}
+ .hero-car p{display:none}
+ #car-facts{align-self:stretch}
+ #car-facts dt{font-size:12px}
+ #car-facts dd{font-size:16px}
+ .hero-track{justify-self:stretch;padding:14px 0 0}
+ .hero-track p{display:flex;align-items:baseline;justify-content:space-between}
+ /* No hover on a phone, so the four circuits stay in view as one row. */
+ .track-rail{grid-area:list;justify-self:stretch;width:auto;margin:0}
+ #track-toggle{display:none}
+ #track-list,.track-rail.open #track-list{position:static;width:auto;display:block;padding:8px 0;visibility:visible;opacity:1}
+ #track-list>div,.track-rail.open #track-list>div{flex-direction:row;padding:4px}
+ .track-rail .track-select-btn{flex:1;min-width:0;height:74px;padding:6px 2px}
+ .track-outline{flex-basis:32px;width:80%}
+ .track-rail .track-select-name{font-size:12px;white-space:normal;text-wrap:balance}
+ .dock-row{grid-template-columns:1fr 1fr}
+ .dock{min-height:50px}
+ .dock-row :is(#open-garage,#open-lab){font-size:16px}
+ .dock-row #btn-welcome-start{grid-column:1/-1;min-height:64px}
+ .dock-row #welcome-start-text{font-size:32px;transform:scaleX(1.08)}
 }
 
 #garage .systems{display:flex;gap:4px;padding:0}
@@ -70,11 +165,4 @@
 #garage [data-field]{display:grid;gap:12px}
 #garage [data-field] input{margin-bottom:10px}
 
-@media(min-width:761px){#nitro{left:auto;right:5vw;bottom:30vh;transform:none;border-radius:4px}}
-@media(max-width:760px){#nitro{top:16vh;bottom:auto}}
 
-.model-picker{display:flex;position:absolute;top:4%;right:3%;z-index:2;padding:3px;gap:3px;border-radius:6px;border:1px solid #38426b;background:#090f25}
-.model-picker button{cursor:pointer;font:700 14px Consolas,monospace;border:0;padding:10px 15px;border-radius:3px;background:none;color:#c2d2eb}
-.model-picker button[aria-pressed=true]{background:#50f6fa;color:#061430}
-.model-picker button:hover{outline:1px solid #50f6fa}
-@media(max-width:640px){.model-picker button{font-size:11px;padding:7px 9px}.hero-car figcaption span{font-size:10px}}

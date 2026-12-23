@@ -13,7 +13,7 @@ export const fields = [
   ['shot','Nitrous flow rate',60,150,5,'%']
 ];
 export function tune(input = {}) {
-  const setup = {car:input?.car===2?2:1};
+  const setup = {car:[1,2,3].includes(input?.car)?input.car:1};
   for (const [key,,min,max,step] of fields) {
     const v = Number.isFinite(input?.[key]) ? input[key] : stock[key];
     setup[key] = Math.min(max, Math.max(min, step*Math.round(v/step)));
@@ -31,22 +31,28 @@ export function tune(input = {}) {
   return {...setup,cd,load,balance,grip,top:Math.cbrt(.57072/cd),
     response: Math.sqrt(spring/100)*(1-(damping-70)*.002),
     curb:1+(spring-100)*.006+Math.abs(damping-70)*.005,
-    duration:300/shot, thrust:shot/100};
+    duration:450/shot, thrust:shot/100};
 }
 export function fitAero(root, setup){
-  const formula=root.getObjectByName('GW-01'), prototype=root.getObjectByName('GW-02');
-  if(formula&&prototype){
-    prototype.visible=setup.car===2;
-    formula.visible=!prototype.visible;
-    root=prototype.visible?prototype:formula;
+  const formula=root.getObjectByName('GW-01'), prototype=root.getObjectByName('GW-02'), hybrid=root.getObjectByName('GW-03');
+  if(formula||prototype||hybrid){
+    if(formula)formula.visible=setup.car===1;
+    if(prototype)prototype.visible=setup.car===2;
+    if(hybrid)hybrid.visible=setup.car===3;
+    root=setup.car===2?prototype:setup.car===3?hybrid:formula;
+    if(!root)return;
   }
-  for(const [key,,,names] of parts) names.forEach((name,i)=>{
+  for(const [key,,,names] of parts){
+    // Models without alternate shapes keep their standard part on screen.
+    const shown=names[setup[key]]===null||root.getObjectByName(names[setup[key]])?setup[key]:1;
+    names.forEach((name,i)=>{
     if(!name)return;
     const node=root.getObjectByName(name);
     if(!node)return;
-    node.visible=i===setup[key];
+    node.visible=i===shown;
     if(key==='tail')node.rotation.x=setup.wing*Math.PI/180;
-  });
+    });
+  }
 }
 export function suspension(s,dt,target,setup) {
   const w=14*Math.sqrt(setup.spring/100);

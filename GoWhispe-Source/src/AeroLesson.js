@@ -17,14 +17,17 @@ const tips={
     '这里向上为正升力，赛车向下的力对应负 Cl。面板显示 −Cl，数值越大，同速同条件下的下压力越大。高速弯通常更稳，但前后失衡会抵消部分收益。',
     'Lift is positive upward here, so downforce gives negative Cl. A larger displayed −Cl means more downforce at equal speed, density and area. This can improve fast-corner grip, but poor balance costs grip.'],
   cp:['Cp · 表面压力系数','Cp · Surface pressure coefficient',
-    'Cp 是局部静压相对来流静压的差值除以来流动压。红色高于来流，蓝色低于来流。转动车辆，比较翼面上下两侧。单个色块不能代表整车下压力。',
-    'Cp is local static pressure minus freestream pressure, divided by freestream dynamic pressure. Red is above ambient and blue below. Rotate to compare wing surfaces. A single patch cannot measure total downforce.'],
+    'Cp 是局部静压相对来流静压的差值除以来流动压。色条上的 0 就是来流压力，往左是低压，也就是吸力，往右是高压。转动车辆，比较翼面上下两侧。单个色块不能代表整车下压力。',
+    'Cp is local static pressure minus freestream pressure, divided by freestream dynamic pressure. On the scale 0 is ambient, left is lower pressure (suction), right is higher. Rotate to compare wing surfaces. A single patch cannot measure total downforce.'],
   speed:['速度截面 · 看尾流','Velocity slice · Read the wake',
-    '颜色表示局部速度大小，蓝慢红快，单位 m/s。固定来流，对比尾翼后方低速区的宽度和位置。这里只是侧视示意，不能据此直接读出车辆极速。',
-    'Blue is slow and red is fast in m/s. Hold inlet speed fixed and compare the width and position of the slow wake behind the wing. This side-view illustration does not measure vehicle top speed.'],
+    '颜色表示局部速度大小，对照色条，左慢右快，单位 m/s。固定来流，对比尾翼后方低速区的宽度和位置。这里只是侧视示意，不能据此直接读出车辆极速。',
+    'Read the scale: left is slow, right is fast, in m/s. Hold inlet speed fixed and compare the width and position of the slow wake behind the wing. This side-view illustration does not measure vehicle top speed.'],
+  under:['车底气流 · 底板怎么吸住车？','Underbody · How does the floor pull?',
+    '通道越窄，空气越快，压力越低。黄色气流沿流线前进，拉得越长、跑得越快就是流速越高。颜色越靠色条左端，吸力越强，0 表示和外界压力相同。试试把前翼从双层改成多层，看底板的颜色往哪边移。',
+    'Air speeds up where the channel narrows, and its pressure drops. The yellow pulses stretch and run faster where the air is faster. The further left on the scale, the stronger the suction. 0 is ambient. Switch the front wing from Twin to Cascade and watch which way the colors move.'],
   wind:['来流速度 · 风洞条件','Inlet speed · Test conditions',
-    '风洞里吹向赛车的空气速度。增大后，速度色带与 Q* 涡核会变化。对比两种空套时保持一致。它不会改变赛道上的车速。',
-    'The air speed approaching the car. Increasing it changes the velocity colors and Q* cores. Keep it fixed between setups. It does not change driving speed.'],
+    '风洞里吹向赛车的空气速度。增大后，速度色带和车底流速会变化。对比两种空套时保持一致。它不会改变赛道上的车速。',
+    'The air speed approaching the car. Increasing it changes the velocity colors and underbody speeds. Keep it fixed between setups. It does not change driving speed.'],
   wing:['尾翼攻角 · 直道还是弯道？','Wing angle · Straights or corners?',
     '提高攻角会同时增加阻力和下压力。直道可能损失时间，高速弯可能追回时间。先猜哪种更快，再运行左侧尾翼实验。',
     'Increasing angle adds both drag and downforce. You can lose time on straights and recover it in fast corners. Predict the winner, then run the wing test.'],
@@ -114,5 +117,5 @@ export function renderTest(box,rows,title,angle){
   box.innerHTML='<div class="test-line"><strong>'+t(title)+'　·　'+summary+'</strong><button id="end-test">'+say('收起','Close')+'</button></div>'+
     '<table><thead><tr><th>'+say('试装','Preview')+'</th><th>Cd</th><th>−Cl</th>'+say('<th>前段</th><th>中段</th><th>后段</th><th>整圈 / 秒</th>','<th>First</th><th>Middle</th><th>Last</th><th>Lap / s</th>')+'</tr></thead><tbody>'+
     rows.map((v,i)=>'<tr><th><button data-trial="'+i+'" aria-pressed="'+(v.setup.wing===angle)+'">'+(i?'B · 20°':'A · 0°')+'</button></th><td>'+v.setup.cd.toFixed(3)+'</td><td>'+v.setup.load.toFixed(3)+'</td>'+v.values.map((_,j)=>cell(v,j)).join('')+'</tr>').join('')+
-    '</tbody></table><div class="test-insight">'+say('B 相对 A　','B vs A　')+insight+'</div><p>'+say('仅改变尾翼攻角，静止起步只按 W，按里程三等分，青色更快。点 A / B 试装，比较翼尖涡和系数，再换赛道复测。结果不计入纪录。','Only wing angle changes. Standing start, W only, equal distance thirds. Cyan wins each column. Preview A / B, compare wingtips and coefficients, then try another track. No records saved.')+'</p>';
+    '</tbody></table><div class="test-insight">'+say('B 相对 A　','B vs A　')+insight+'</div><p>'+say('仅改变尾翼攻角，静止起步只按 W，按里程三等分，青色更快。点 A / B 试装，比较云图和系数，再换赛道复测。结果不计入纪录。','Only wing angle changes. Standing start, W only, equal distance thirds. Cyan wins each column. Preview A / B, compare the map and coefficients, then try another track. No records saved.')+'</p>';
 }

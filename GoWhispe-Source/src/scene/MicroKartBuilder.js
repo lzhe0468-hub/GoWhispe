@@ -7,7 +7,7 @@ import * as THREE from 'three';
  * with 4 steerable/spinning wheels, helmeted driver, steering wheel,
  * twin turbo exhaust flames, headlights, and a 120-particle drift spark emitter.
  */
-export function buildMicroKart(formula = null, prototype = null) {
+export function buildMicroKart(formula = null, prototype = null, hybrid = null) {
   const kartRoot = new THREE.Group();
   kartRoot.name = 'Kart1to87Root';
 
@@ -127,6 +127,7 @@ export function buildMicroKart(formula = null, prototype = null) {
       polygonOffsetUnits: -8,
     })
   );
+  kartShadowQuad.name = 'Contact shadow';
   kartShadowQuad.rotation.x = -Math.PI / 2;
   kartShadowQuad.position.set(0, 0.00072, -0.0002);
   kartShadowQuad.castShadow = false;
@@ -142,8 +143,8 @@ export function buildMicroKart(formula = null, prototype = null) {
   if(formula) {
     body=formula;
     driverHead=body.getObjectByName('Helmet');
-    for(const model of [formula,prototype].filter(Boolean)){
-    model.name=model===formula?'GW-01':'GW-02';
+    for(const model of [formula,prototype,hybrid].filter(Boolean)){
+    model.name=model===formula?'GW-01':model===hybrid?'GW-03':'GW-02';
     model.scale.setScalar(.001);
     chassisGroup.add(model);
     model.getObjectByName('RearWing').name='Adjustable wing';
@@ -952,9 +953,12 @@ export function buildMicroKart(formula = null, prototype = null) {
         jet.position.z=enclosed?-.01042:-.00895;
       }
       for(const glow of tailLightGlowPlanes){
-        glow.position.x=Math.sign(glow.position.x)*(enclosed?.00262:.00444);
-        glow.position.y=enclosed?.003:.0042;
-        glow.position.z=enclosed?-.01056:-.01082;
+        // G carries one rain light on the crash structure. H and O light both sides.
+        const single=formula.visible;
+        glow.position.x=Math.sign(glow.position.x)*(enclosed?.00262:single?.0004:.00444);
+        glow.position.y=enclosed?.003:single?.0015:.0042;
+        glow.position.z=enclosed?-.01056:single?-.00965:-.01082;
+        glow.scale.setScalar(single?.5:1);
       }
     }
 

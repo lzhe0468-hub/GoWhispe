@@ -1,10 +1,16 @@
+import { buildRainCity } from './scene/RainCity.js';
+import { buildGulfCity } from './scene/GulfCity.js';
 import prototypeURL from '../models/GW-02.glb?url&inline';
 import formulaURL from '../models/GW-01.glb?url&inline';
+import hybridURL from '../models/GW-03.glb?url&inline';
 import './grid.css';
 import wordmark from '../brand/GoWhispe.svg?inline';
 import icon from '../brand/GoWhispe-icon.svg?inline';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
+import { installFinish } from './Finish.js';
 import { createGarage } from './Garage.js';
+import { installSettings, effectsChannel } from './Settings.js';
+import { createHomePlace } from './scene/HomePlace.js';
 import { createBestLapGhost } from './BestLapGhost.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -20,16 +26,19 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildProceduralDeskDiorama } from './scene/DeskDioramaBuilder.js';
 import { buildCoasterTrack } from './scene/CoasterTrackBuilder.js';
 import {
+  buildShadowSplineData,
   buildApexGpSplineData,
   buildSuzukaGpSplineData,
   TRACK_CATALOG,
 } from './scene/TrackPresets.js';
 import { buildMicroKart } from './scene/MicroKartBuilder.js';
 import { createWelcomeShowcase } from './scene/WelcomeShowcase.js';
+import { themes, applyTheme, mix, alpha } from './theme.js';
 import { buildGoldenHourAtmosphere } from './scene/GoldenHourAtmosphere.js';
 import { buildRoomEnvironment } from './scene/RoomEnvironmentBuilder.js';
 import { createKartPhysicsController } from './physics/KartPhysicsController.js';
 import { createWebAudioSynth } from './audio/WebAudioSynth.js';
+import { createRaceMusic } from './audio/RaceMusic.js';
 
 async function initApp() {
   for (const logo of document.querySelectorAll('.gw-logo')) logo.src=wordmark;
@@ -38,12 +47,7 @@ async function initApp() {
   favicon.href=icon;
   document.head.append(favicon);
   initLanguage();
-  const controls = document.getElementById('drive-options');
-  document.getElementById('open-controls').onclick=()=>controls.showModal();
-  controls.addEventListener('click', e=>{if(e.target===controls)controls.close()});
-  window.addEventListener('keydown',e=>{
-    if(controls.open) e.stopImmediatePropagation();
-  },true);
+  const options = installSettings();
   const container = document.getElementById('canvas-container');
 
   // -------------------------------------------------------------------------
@@ -78,7 +82,7 @@ async function initApp() {
   if (!isScreenshotMode && earlyBtnWelcomeStart) {
     earlyBtnWelcomeStart.classList.add('is-warming-up');
     if (earlyWelcomeProgressFill) earlyWelcomeProgressFill.style.width = '8%';
-    if (earlyWelcomeStartText) earlyWelcomeStartText.textContent = t('PREPARING CIRCUIT...');
+    if (earlyWelcomeStartText) earlyWelcomeStartText.textContent = 'PREPARING CIRCUIT...';
     if (earlyWelcomeEnterKbd) earlyWelcomeEnterKbd.textContent = '8%';
     try {
       window.focus();
@@ -236,6 +240,7 @@ async function initApp() {
       ]);
   splineData1.id = splineData1.id || 'coaster';
   const splineData2 = buildApexGpSplineData();
+  const shadowData = buildShadowSplineData();
   const splineData3 = buildSuzukaGpSplineData();
 
   let activeTrackId = 'coaster';
@@ -271,6 +276,9 @@ async function initApp() {
 
   const atmosphere = buildGoldenHourAtmosphere(scene);
   const diorama = buildProceduralDeskDiorama(manifest);
+  const deskCat = diorama.root.getObjectByName('ginger_cat_figurine');
+  const originalCatPosition = deskCat.position.toArray();
+  const catFocus = new THREE.Vector3(-0.158, 0.068, -0.118);
   scene.add(diorama.root);
   if (diorama.nightGlowGroup) {
     scene.add(diorama.nightGlowGroup);
@@ -298,7 +306,7 @@ async function initApp() {
   }
   scene.add(coaster2.debugGroup);
 
-  const coaster3 = buildCoasterTrack(splineData3, diorama.root);
+  const coaster3 = buildCoasterTrack(splineData3);
   coaster3.trackGroup.visible = false;
   if (coaster3.underTrackLedGroup) {
     coaster3.underTrackLedGroup.visible = false;
@@ -310,6 +318,23 @@ async function initApp() {
   }
   scene.add(coaster3.debugGroup);
 
+  const deskFog = scene.fog;
+  const gulfFog = new THREE.FogExp2(0xe59780,.49);
+  const rainFog = new THREE.FogExp2(0x285362,1.74);
+  let gulfCity, rainCity;
+  const isCityTrack=()=>activeTrackId==='suzuka_gp'||activeTrackId==='shadow';
+  const shadowCourse = buildCoasterTrack(shadowData);
+  shadowCourse.trackGroup.visible = false;
+  if (shadowCourse.underTrackLedGroup) {
+    shadowCourse.underTrackLedGroup.visible = false;
+  }
+  shadowCourse.debugGroup.visible = false;
+  scene.add(shadowCourse.trackGroup);
+  if (shadowCourse.underTrackLedGroup) {
+    scene.add(shadowCourse.underTrackLedGroup);
+  }
+  scene.add(shadowCourse.debugGroup);
+
   // Restore primary glow field after building Track 2 & Track 3
   if (coaster1.activateGlowField) {
     coaster1.activateGlowField();
@@ -320,13 +345,15 @@ async function initApp() {
   // The standalone build carries the GLB as a data URL, including its materials.
   const formula = await new GLTFLoader().loadAsync(formulaURL);
   const endurance=await new GLTFLoader().loadAsync(prototypeURL);
-  const microKart = buildMicroKart(formula.scene,endurance.scene);
+  const hybrid = await new GLTFLoader().loadAsync(hybridURL);
+  const microKart = buildMicroKart(formula.scene,endurance.scene,hybrid.scene);
   microKart.kartRoot.scale.setScalar(0.38);
   scene.add(microKart.kartRoot);
   const renderWelcome = createWelcomeShowcase(renderer, microKart.kartRoot, [
     { data: splineData1, course: coaster1 },
     { data: splineData2, course: coaster2 },
     { data: splineData3, course: coaster3 },
+    { data: shadowData, course: shadowCourse },
   ], scene.environment);
 
   // Dedicated post-Bokeh scene for 3D Drift & Boost Sparks so airborne sparks
@@ -778,8 +805,8 @@ async function initApp() {
       }
       deskGlbScene?.removeFromParent();
       deskGlbScene = glbScene;
-      glbScene.visible = activeTrackId !== 'coaster';
-      diorama.root.visible = !glbScene.visible;
+      glbScene.visible = activeTrackId !== 'coaster' && !isCityTrack();
+      diorama.root.visible = !isCityTrack() && !glbScene.visible;
       glbContainerGroup.add(glbScene);
     });
     tryLoadGlbAsset('room_environment.glb', 'room', (glbScene) => {
@@ -815,6 +842,9 @@ async function initApp() {
   }
 
   const audioSynth = createWebAudioSynth({ useRecordedAudio: !isStandalone });
+  const music = createRaceMusic(() => audioSynth.isEnabled());
+  options.bindSound('set-music', music);
+  options.bindSound('set-effects', effectsChannel(audioSynth));
   if (!isStandalone) {
     audioSynth.preload().finally(() => {
       audioPreloadProgress = 1.0;
@@ -846,14 +876,36 @@ async function initApp() {
     ()=>({track:activeSplineData,manifest,road:activeCoaster.roadGeo,title:TRACK_CATALOG.find(item=>item.id===activeTrackId).title}));
   const ghost = createBestLapGhost(microKart, document.querySelectorAll('.ghost-switch'), activeTrackId, physics.state);
   scene.add(ghost.mesh);
-  const recordId=()=>physics.state.setup.car===2?'gw02.'+activeTrackId:activeTrackId;
+  installFinish(microKart.kartRoot,renderWelcome);
+  // Separate the revised T8 layout records from earlier layouts.
+  const recordId=()=> (physics.state.setup.car===2?'gw02.':physics.state.setup.car===3?'gw03.':'') +
+    (activeTrackId==='shadow'?'shadow.v5':activeTrackId);
   for(const button of document.querySelectorAll('[data-car]')){
     button.onclick=()=>{
       if(physics.state.setup.car===+button.dataset.car)return;
       nitroHUD.selectCar(+button.dataset.car);
       ghost.select(recordId(),physics.state);
+      showCarFacts();
     };
   }
+  // Three live facts under the car: its record here and its current setup.
+  function showCarFacts(){
+    const {cd,load}=physics.state.setup, lap=ghost.best;
+    document.getElementById('fact-lap').textContent=lap?lap.time.toFixed(2)+' s':'—';
+    document.getElementById('fact-cd').textContent=cd.toFixed(3);
+    document.getElementById('fact-cl').textContent=load.toFixed(3);
+  }
+  document.addEventListener('homechange',showCarFacts);
+  onLanguageChange(showCarFacts);
+  showCarFacts();
+
+  // The home page may be opened in the middle of a race. It always shows the car on the grid.
+  let grid;
+  function keepGrid(){
+    const st=physics.state;
+    grid={...st,position:st.position.clone(),quaternion:st.quaternion.clone(),tangent:st.tangent.clone(),right:st.right.clone(),normal:st.normal.clone()};
+  }
+  keepGrid();
 
   let camShakeTimer = 0.0;
   let camShakeIntensity = 0.0;
@@ -897,7 +949,7 @@ async function initApp() {
   }
 
   camButtons.forEach((btn) => {
-    btn.addEventListener('click', () => setCameraMode(Number(btn.dataset.cam)));
+    btn.addEventListener('click', () => { setCameraMode(Number(btn.dataset.cam)); options.keepView(activeCameraMode); });
   });
 
   window.addEventListener('keydown', (e) => {
@@ -906,6 +958,7 @@ async function initApp() {
 
     if (e.key === '1' || e.key === '2') {
       setCameraMode(Number(e.key));
+      options.keepView(activeCameraMode);
     } else if (e.code === 'KeyM') {
       const on = audioSynth.toggle();
       updateAudioButtonUI(on);
@@ -1251,26 +1304,6 @@ async function initApp() {
   const ticksGroup = document.getElementById('speedo-ticks-group');
   const speedoCasing = document.getElementById('speedo-bar-casing');
   const speedoSegEls = [];
-  const SPEEDO_SEG_COLORS = [
-    '#ffffff',
-    '#ffffff',
-    '#ffffff',
-    '#ffffff',
-    '#ffffff',
-    '#f6feff',
-    '#e8fcff',
-    '#d4f9ff',
-    '#bcf5ff',
-    '#a0f1ff',
-    '#82ecff',
-    '#62e7ff',
-    '#44e3ff',
-    '#28dfff',
-    '#12dcff',
-    '#00d9ff',
-    '#00e4ff',
-    '#00f0ff',
-  ];
 
   if (ticksGroup) {
     // Outer knee vertex K = (66, 36)
@@ -1516,7 +1549,7 @@ async function initApp() {
     bgCtx.moveTo(sfPt.x - nx * 10.5, sfPt.y - ny * 10.5);
     bgCtx.lineTo(sfPt.x + nx * 10.5, sfPt.y + ny * 10.5);
     bgCtx.stroke();
-    bgCtx.strokeStyle = '#ffd27d';
+    bgCtx.strokeStyle = themes[activeTrackId].second;
     bgCtx.lineWidth = 4.0;
     bgCtx.beginPath();
     bgCtx.moveTo(sfPt.x - nx * 9.5, sfPt.y - ny * 9.5);
@@ -1552,18 +1585,18 @@ async function initApp() {
 
     radarCtx.save();
     const haloGrad = radarCtx.createRadialGradient(kx, ky, 3.0, kx, ky, 26.0);
-    haloGrad.addColorStop(0.0, 'rgba(0, 240, 255, 0.90)');
-    haloGrad.addColorStop(0.45, 'rgba(0, 224, 255, 0.44)');
-    haloGrad.addColorStop(1.0, 'rgba(0, 210, 255, 0.0)');
+    haloGrad.addColorStop(0.0, alpha(themes[activeTrackId].main, .85));
+    haloGrad.addColorStop(0.45, alpha(themes[activeTrackId].main, .4));
+    haloGrad.addColorStop(1.0, alpha(themes[activeTrackId].main, 0));
     radarCtx.fillStyle = haloGrad;
     radarCtx.beginPath();
     radarCtx.arc(kx, ky, 26.0, 0, Math.PI * 2);
     radarCtx.fill();
 
-    // Directional racing chevron + cyan orb
+    // Direction arrow
     radarCtx.translate(kx, ky);
     radarCtx.rotate(headingAngle);
-    radarCtx.fillStyle = 'rgba(0, 12, 22, 0.68)';
+    radarCtx.fillStyle = 'rgba(10, 10, 10, 0.9)';
     radarCtx.beginPath();
     radarCtx.moveTo(17.5, 0);
     radarCtx.lineTo(-10.5, 11.5);
@@ -1572,7 +1605,7 @@ async function initApp() {
     radarCtx.closePath();
     radarCtx.fill();
 
-    radarCtx.fillStyle = '#00e8ff';
+    radarCtx.fillStyle = themes[activeTrackId].main;
     radarCtx.beginPath();
     radarCtx.moveTo(14.5, 0);
     radarCtx.lineTo(-8.5, 9.2);
@@ -1581,7 +1614,7 @@ async function initApp() {
     radarCtx.closePath();
     radarCtx.fill();
 
-    radarCtx.fillStyle = '#dcfdff';
+    radarCtx.fillStyle = '#ffffff';
     radarCtx.beginPath();
     radarCtx.arc(-0.5, 0, 4.0, 0, Math.PI * 2);
     radarCtx.fill();
@@ -1712,12 +1745,14 @@ async function initApp() {
   };
 
   function cancelF1StartCountdown() {
+    if (f1CountdownState.active) music.stop();
     f1CountdownState.active = false;
     f1CountdownState.elapsed = 0.0;
     f1CountdownState.lastStepIndex = -1;
     physics.state.countdownLocked = false;
     if (coaster1.setF1StartLights) coaster1.setF1StartLights(0);
     if (coaster2.setF1StartLights) coaster2.setF1StartLights(0);
+    shadowCourse.setF1StartLights?.(0);
     if (coaster3.setF1StartLights) coaster3.setF1StartLights(0);
     if (elF1Countdown) {
       elF1Countdown.classList.add('hidden');
@@ -1735,6 +1770,7 @@ async function initApp() {
     physics.state.raceClockActive = false;
 
     f1CountdownState.active = true;
+    music.arm(activeTrackId);
     f1CountdownState.elapsed = 0.0;
     f1CountdownState.lastStepIndex = 1;
 
@@ -1784,6 +1820,7 @@ async function initApp() {
       }
       physics.state.countdownLocked = false;
       physics.state.raceClockActive = true; // Lap timer immediately starts ticking!
+      music.drop(activeTrackId);
       if (physics.notifyLightsOut) {
         physics.notifyLightsOut();
       }
@@ -1803,7 +1840,7 @@ async function initApp() {
 
   function focusWelcomeStartButton() {
     if (isScreenshotMode) return;
-    if (!controls.open && !document.querySelector('.showcase-layout').hidden && elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden') && btnWelcomeStart) {
+    if (!options.open && !document.querySelector('.showcase-layout').hidden && elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden') && btnWelcomeStart) {
       try {
         window.focus();
         btnWelcomeStart.focus({ preventScroll: true });
@@ -1818,7 +1855,7 @@ async function initApp() {
     if (isCircuitReady) {
       btnWelcomeStart.classList.remove('is-warming-up', 'is-queued');
       if (elWelcomeProgressFill) elWelcomeProgressFill.style.width = '100%';
-      if (elWelcomeStartText) elWelcomeStartText.textContent = t('Start race');
+      if (elWelcomeStartText) elWelcomeStartText.textContent = 'Start race';
       if (elWelcomeEnterKbd) elWelcomeEnterKbd.textContent = 'ENTER ↵';
       focusWelcomeStartButton();
       return;
@@ -1837,8 +1874,8 @@ async function initApp() {
     }
     if (elWelcomeStartText) {
       elWelcomeStartText.textContent = pendingRaceStartAfterWarmup
-        ? t('STARTING TIME TRIAL...')
-        : t('PREPARING CIRCUIT...');
+        ? 'STARTING TIME TRIAL...'
+        : 'PREPARING CIRCUIT...';
     }
     if (elWelcomeEnterKbd) {
       elWelcomeEnterKbd.textContent = `${pct}%`;
@@ -2015,6 +2052,8 @@ async function initApp() {
   syncMobileTouchControlsVisibility();
 
   function showWelcomeDialog() {
+    music.stop();
+    showCarFacts();
     if (elWelcomeOverlay) {
       elWelcomeOverlay.classList.remove('hidden');
       focusWelcomeStartButton();
@@ -2101,12 +2140,44 @@ async function initApp() {
   const btnSwitchTrack = document.getElementById('btn-switch-track');
   const elHudTrackCode = document.getElementById('hud-track-code');
   const elHudTrackName = document.getElementById('hud-track-name');
-  const elWelcomeTrackTitle = document.getElementById('welcome-track-title');
-  const elWelcomeTrackLength = document.getElementById('welcome-track-length');
   const elFinishEyebrow = document.getElementById('finish-eyebrow');
+
+  // Each card shows the plan view of its real centreline.
+  const cardTracks = { coaster: splineData1, apex_gp: splineData2, suzuka_gp: splineData3, shadow: shadowData };
+  for (const btn of trackSelectButtons) {
+    const data = cardTracks[btn.dataset.track];
+    const xs = data.samples.map((p) => p.position[0]);
+    const zs = data.samples.map((p) => p.position[2]);
+    const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    const pad = 0.03;
+    const svg = btn.querySelector('.track-outline');
+    svg.setAttribute('viewBox', [x0 - pad, z0 - pad, x1 - x0 + pad * 2, z1 - z0 + pad * 2].map((v) => v.toFixed(3)).join(' '));
+    svg.innerHTML = `<path d="M${xs.map((x, i) => `${x.toFixed(4)} ${zs[i].toFixed(4)}`).join('L')}Z"/>`;
+  }
+
+  // The circuit list drops down on hover, on keyboard focus, or on a tap.
+  const trackMenu = document.getElementById('track-menu');
+  const trackToggle = document.getElementById('track-toggle');
+  function openTrackMenu(open) {
+    trackMenu.classList.toggle('open', open);
+    trackToggle.setAttribute('aria-expanded', String(open));
+  }
+  trackMenu.onpointerenter = (e) => { if (e.pointerType === 'mouse') openTrackMenu(true); };
+  trackMenu.onpointerleave = (e) => { if (e.pointerType === 'mouse') openTrackMenu(false); };
+  trackMenu.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) openTrackMenu(true); });
+  trackMenu.addEventListener('focusout', (e) => { if (!trackMenu.contains(e.relatedTarget) && !trackMenu.matches(':hover')) openTrackMenu(false); });
+  trackToggle.onclick = (e) => { if (e.pointerType !== 'mouse') openTrackMenu(!trackMenu.classList.contains('open')); };
+  document.addEventListener('pointerdown', (e) => { if (!trackMenu.contains(e.target)) openTrackMenu(false); });
 
   function syncTrackSelectorUI(trackId) {
     const info = TRACK_CATALOG.find((t) => t.id === trackId) || TRACK_CATALOG[0];
+    applyTheme(info.id);
+    document.getElementById('home-track-name').textContent = t(info.title);
+    document.getElementById('home-track-length').textContent = `${cardTracks[info.id].total_length_m.toFixed(2)} m`;
+    const from = document.querySelector(`.track-select-btn[data-track=${info.id}] .track-outline`);
+    const mark = document.querySelector('#track-toggle .track-outline');
+    mark.setAttribute('viewBox', from.getAttribute('viewBox'));
+    mark.innerHTML = from.innerHTML;
     trackSelectButtons.forEach((btn) => {
       const selected = btn.dataset.track === info.id;
       btn.classList.toggle('active', selected);
@@ -2114,10 +2185,6 @@ async function initApp() {
     });
     if (elHudTrackCode) elHudTrackCode.textContent = info.code;
     if (elHudTrackName) elHudTrackName.textContent = t(info.title);
-    if (elWelcomeTrackTitle) elWelcomeTrackTitle.textContent = t(info.title);
-    if (elWelcomeTrackLength) {
-      elWelcomeTrackLength.textContent = `${activeSplineData.total_length_m.toFixed(2)} ${t('m / lap')}`;
-    }
     if (elFinishEyebrow) {
       elFinishEyebrow.textContent = t(info.title)+' · '+t('3 LAPS COMPLETE');
     }
@@ -2143,19 +2210,40 @@ async function initApp() {
       normalizedId = 'apex_gp';
     }
 
+    const isShadow = requestedId === '4' || requestedId === 'shadow';
+    if (isShadow) normalizedId = 'shadow';
     const isCoaster = normalizedId === 'coaster';
     const isApex = normalizedId === 'apex_gp';
     const isSuzuka = normalizedId === 'suzuka_gp';
 
     activeTrackId = normalizedId;
-    activeSplineData = isSuzuka ? splineData3 : isApex ? splineData2 : splineData1;
-    activeCoaster = isSuzuka ? coaster3 : isApex ? coaster2 : coaster1;
+    activeSplineData = isShadow ? shadowData : isSuzuka ? splineData3 : isApex ? splineData2 : splineData1;
+    deskCat.position.fromArray(activeSplineData.catPosition ?? originalCatPosition);
+    catFocus.set(.008,.068,-.01).add(deskCat.position);
+    activeCoaster = isShadow ? shadowCourse : isSuzuka ? coaster3 : isApex ? coaster2 : coaster1;
 
     coaster1.trackGroup.visible = isCoaster;
-    if (deskGlbScene) {
-      deskGlbScene.visible = !isCoaster;
-      diorama.root.visible = isCoaster;
+    const urban=isCityTrack();
+    if (deskGlbScene) deskGlbScene.visible = !isCoaster && !urban;
+    if (isSuzuka && !rainCity) {
+      rainCity=buildRainCity(splineData3);
+      scene.add(rainCity.root);
     }
+    if (isShadow && !gulfCity) {
+      gulfCity=buildGulfCity(shadowData);
+      scene.add(gulfCity.root);
+    }
+    if(gulfCity) gulfCity.root.visible=isShadow;
+    if(rainCity) rainCity.root.visible=isSuzuka;
+    camera.fov=urban ? 54 : 41.5;
+    camera.updateProjectionMatrix();
+    scene.fog=isSuzuka ? rainFog : isShadow ? gulfFog : deskFog;
+    scene.environmentIntensity=isSuzuka ? .18 : isShadow ? .48 : .08+.55*settings.sunIntensity;
+    glbContainerGroup.visible=!urban;
+    roomEnv.roomRoot.visible=!urban;
+    atmosphere.atmosphereGroup.visible=!urban;
+    diorama.root.visible=!urban && (!deskGlbScene || isCoaster);
+    if(diorama.nightGlowGroup)diorama.nightGlowGroup.visible=!urban;
     if (coaster1.underTrackLedGroup) {
       coaster1.underTrackLedGroup.visible = isCoaster;
     }
@@ -2171,6 +2259,9 @@ async function initApp() {
     coaster1.debugGroup.visible = isCoaster && showDebug;
     coaster2.debugGroup.visible = isApex && showDebug;
     coaster3.debugGroup.visible = isSuzuka && showDebug;
+    shadowCourse.trackGroup.visible = isShadow;
+    if (shadowCourse.underTrackLedGroup) shadowCourse.underTrackLedGroup.visible = isShadow;
+    shadowCourse.debugGroup.visible = isShadow && showDebug;
 
     if (activeCoaster.activateGlowField) {
       activeCoaster.activateGlowField();
@@ -2189,7 +2280,11 @@ async function initApp() {
     hideFinishOverlay();
     hideLapSplit();
     physics.setTrack(activeSplineData, activeCoaster.roadGeo);
+    keepGrid();
+    music.stop();
+    music.preload(activeTrackId);
     ghost.select(recordId(),physics.state);
+    showCarFacts();
     updateSectorNames(activeSplineData);
     rebuildMinimapBackground(activeSplineData);
     syncTrackSelectorUI(normalizedId);
@@ -2228,15 +2323,13 @@ async function initApp() {
   onLanguageChange(()=>{
     syncTrackSelectorUI(activeTrackId);
     updateAudioButtonUI(audioSynth.isEnabled());
-    elWelcomeStartText.textContent=t(isCircuitReady ? 'Start race' :
-      pendingRaceStartAfterWarmup ? 'STARTING TIME TRIAL...' : 'PREPARING CIRCUIT...');
   });
 
   window.addEventListener('keydown', (e) => {
     if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName) && !e.target.readOnly) return;
     if (e.repeat) return;
     if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') {
-      if (e.target?.closest?.('.cam-pill, [data-car], .track-select-btn, .ghost-switch, #open-garage, #open-controls, [data-lang]')) return;
+      if (e.target?.closest?.('.cam-pill, [data-car], .track-select-btn, #track-toggle, .ghost-switch, #open-garage, #open-lab, #open-controls, [data-lang]')) return;
       e.preventDefault();
       dismissWelcomeAndStartRace();
     } else if (
@@ -2285,9 +2378,10 @@ async function initApp() {
     if (elScaleSpeed && scaleKmh !== lastScaleKmh) {
       lastScaleKmh = scaleKmh;
       elScaleSpeed.textContent = String(scaleKmh);
+      elScaleSpeed.closest('.hud-speedo-gauge').style.setProperty('--speed', Math.min(1, scaleKmh / 104).toFixed(3));
     }
 
-    // Light up 0..18 angled speed segments (white -> ice-cyan -> electric cyan)
+    // Light up 0..18 angled speed segments (white to orange)
     const activeSegs =
       scaleKmh <= 0 ? 0 : Math.min(18, Math.max(1, Math.round((scaleKmh / 104.0) * 18)));
     if (activeSegs !== lastActiveSegs && speedoSegEls.length === 18) {
@@ -2296,9 +2390,9 @@ async function initApp() {
         const segEl = speedoSegEls[i];
         if (!segEl) continue;
         if (i < activeSegs) {
-          segEl.style.fill = SPEEDO_SEG_COLORS[i];
+          segEl.style.fill = mix(themes[activeTrackId].main, Math.max(0, (i - 5) / 12));
           if (i >= 10) {
-            segEl.setAttribute('filter', 'url(#speedoCyanGlow)');
+            segEl.setAttribute('filter', 'url(#speedoGlow)');
           } else {
             segEl.removeAttribute('filter');
           }
@@ -2356,7 +2450,9 @@ async function initApp() {
   // -------------------------------------------------------------------------
   if (urlParams.has('track')) {
     const requestedTrack = urlParams.get('track');
-    if (
+    if (requestedTrack === '4' || requestedTrack === 'shadow') {
+      switchTrack('shadow');
+    } else if (
       requestedTrack === '3' ||
       requestedTrack === 'suzuka' ||
       requestedTrack === 'suzuka_gp' ||
@@ -2417,7 +2513,7 @@ async function initApp() {
       stepF1StartCountdown(0.0);
     }
   }
-  setCameraMode(urlParams.get('cam') === '2' ? 2 : 1);
+  setCameraMode(urlParams.has('cam') ? (urlParams.get('cam') === '2' ? 2 : 1) : options.view);
   if (urlParams.get('sparks') === '1') {
     physics.setAutopilot(true);
     physics.state.speed = 0.215;
@@ -2445,7 +2541,7 @@ async function initApp() {
   // -------------------------------------------------------------------------
   // 7. WINDOW RESIZE & 60FPS ANIMATION LOOP
   // -------------------------------------------------------------------------
-  window.addEventListener('resize', () => {
+  const fitToWindow = () => {
     const w = window.innerWidth;
     const h = window.innerHeight;
     camera.aspect = w / h;
@@ -2457,7 +2553,9 @@ async function initApp() {
       1.0 / newDrawSize.x,
       1.0 / newDrawSize.y
     );
-  });
+  };
+  window.addEventListener('resize', fitToWindow);
+  fitToWindow(); // the window may have changed size while loading
 
   let currentFocusDistance = 0.12;
 
@@ -2475,7 +2573,7 @@ async function initApp() {
     new THREE.Vector3(0.325, 0.032, 0.135),    // Gaming Mouse top
     new THREE.Vector3(0.24, 0.004, 0.24),      // Mousepad front-left corner
     new THREE.Vector3(0.42, 0.004, 0.24),      // Mousepad front-right corner
-    new THREE.Vector3(-0.158, 0.068, -0.118),  // Ginger Cat figurine
+    catFocus,  // Ginger Cat figurine
     new THREE.Vector3(-0.025, 0.105, -0.045),  // Fifine AM8 Microphone head
     new THREE.Vector3(0.355, 0.125, -0.098),   // White Key-Light Lamp column
     new THREE.Vector3(-0.34, 0.145, -0.045),   // BoYata Laptop Stand
@@ -2519,6 +2617,26 @@ async function initApp() {
     return bestZ < Infinity ? bestZ : computeExactViewDepth(kartWorldPt);
   }
 
+  const renderPlace=createHomePlace({renderer,scene,camera,composer,bokehPass,bloomPass,kart:microKart});
+  function renderGrid(dt,elapsedTime){
+    microKart.kartRoot.position.copy(grid.position);
+    microKart.kartRoot.quaternion.copy(grid.quaternion);
+    microKart.updateKartVisuals(dt,grid);
+    microKart.setCockpitRoadOnly?.(false); // the cockpit view hides the car
+    ghost.mesh.visible=false;
+    if(isCityTrack()){
+      const night=activeTrackId==='suzuka_gp';
+      bloomPass.strength=night?.11:.02;
+      bloomPass.threshold=night?.88:1.12;
+    }else atmosphere.updateAtmosphere(elapsedTime,settings,renderer,bloomPass,scene,diorama);
+    activeCoaster.updateUnderTrackLed?.(elapsedTime,settings.trackGlowIntensity??1);
+    renderPlace(elapsedTime,grid,activeSplineData,renderWelcome.turn(elapsedTime),physics.state.setup,()=>{
+      if(activeTrackId==='suzuka_gp')rainCity.update(elapsedTime,camera);
+      if(activeTrackId==='shadow')gulfCity.update(elapsedTime,camera);
+    });
+    microKart.setCockpitRoadOnly?.(activeCameraMode===2);
+  }
+
   function animate() {
     const dt = isScreenshotMode ? 1 / 60 : clock.getDelta();
     const elapsedTime =
@@ -2526,7 +2644,8 @@ async function initApp() {
       requestedTimeOffset;
 
     if (elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden')) {
-      renderWelcome(activeTrackId, elapsedTime);
+      if(document.documentElement.dataset.homeView==='grid' && !document.querySelector('.showcase-layout').hidden) renderGrid(dt,elapsedTime);
+      else renderWelcome(activeTrackId, elapsedTime);
       if (isScreenshotMode && ++screenshotFrameCounter >= 2) {
         document.body.id = 'screenshot-ready';
       } else {
@@ -2549,13 +2668,37 @@ async function initApp() {
     nitroHUD(st);
 
     // 3. Update Warm Night-Time Lamp Key Lighting, Under-Track LEDs & #1E6BFF Mic Aura
-    atmosphere.updateAtmosphere(elapsedTime, settings, renderer, bloomPass, scene, diorama);
+    if(isCityTrack()){
+      const night=activeTrackId==='suzuka_gp';
+      renderer.toneMappingExposure=night ? .82 : .84;
+      bloomPass.strength=night ? .145 : settings.bloomStrength;
+      bloomPass.threshold=night ? .79 : 1.12;
+    } else {
+      atmosphere.updateAtmosphere(elapsedTime, settings, renderer, bloomPass, scene, diorama);
+    }
     if (activeCoaster.updateUnderTrackLed) {
       activeCoaster.updateUnderTrackLed(elapsedTime, settings.trackGlowIntensity ?? 1.00);
     }
 
     // 4. Update the chase or cockpit camera.
     updateCamera(dt, elapsedTime, st);
+    if(activeTrackId==='suzuka_gp'){
+      if(isScreenshotMode && urlParams.has('district')){
+        camera.position.set(.014,.291,-.214);
+        camera.up.set(0,1,0);
+        camera.lookAt(.07,.085,.136);
+      }
+      rainCity.update(elapsedTime,camera);
+    }
+    if(activeTrackId==='shadow'){
+      if(isScreenshotMode && urlParams.has('district')){
+        const west=urlParams.get('district')==='west';
+        camera.position.set(west ? .045 : -.84,west ? .36 : .58,west ? .12 : 1.11);
+        camera.up.set(0,1,0);
+        camera.lookAt(west ? -.53 : 0,.105,west ? .28 : 0);
+      }
+      gulfCity.update(elapsedTime,camera);
+    }
 
     // 4b. Dynamically Autofocus Depth of Field (BokehPass)
     // Uses exact view-space Z projection ((P - camera.position) ·
@@ -2600,6 +2743,7 @@ async function initApp() {
 
     // 5. Update WebAudio Synth & HUD
     audioSynth.update(st);
+    music.update(st);
     updateHUD(st);
 
     if (isScreenshotMode) {

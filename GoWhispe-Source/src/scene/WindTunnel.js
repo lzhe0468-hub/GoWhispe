@@ -1,14 +1,24 @@
 import * as THREE from 'three';
 import { fitAero } from '../physics/Setup.js';
+import { ranges, rampTexels } from './Ramps.js';
+import { floorFlow, speedAt, floorSpan, STATIONS } from '../physics/Floor.js';
 
+// Colours come from one lookup texture shared with the legend. low / high are the legend ends.
 const palette = `
-  vec3 contour(float t){
-    return clamp(1.5-abs(4.*clamp(t,0.,1.)-vec3(3.,2.,1.)),0.,1.);
+  uniform sampler2D ramp;
+  vec3 contour(float v,float low,float high){
+    return texture2D(ramp,vec2(clamp((v-low)/(high-low),.002,.998),.5)).rgb;
+  }
+  // Thin isolines every step.
+  float isoline(float v,float stepSize){
+    float level=v/stepSize,d=abs(fract(level-.5)-.5)/max(fwidth(level),1e-4);
+    return mix(.6,1.,smoothstep(.5,1.4,d));
   }
 `;
+const span=mode=>ranges[mode].map(v=>v.toFixed(2)).join(',');
 export function windTunnel(root, environment){
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x071328);
+  scene.background = new THREE.Color(0x17181a);
   scene.environment=environment;
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,.01,60);
   const kart = root.clone();
@@ -19,9 +29,13 @@ export function windTunnel(root, environment){
   const key=new THREE.DirectionalLight(0xffffff,2.6);
   key.position.set(4,6,3);
   scene.add(key);
-  const uniforms={tail:{value:0},nose:{value:0},pod:{value:0},floorKit:{value:0},tick:{value:0},attack:{value:0},speed:{value:1}};
+  const texture=new THREE.DataTexture(rampTexels(0,false),256,1);
+  texture.minFilter=texture.magFilter=THREE.NearestFilter;
+  texture.needsUpdate=true;
+  const ramp={value:texture};
+  const uniforms={ramp,tail:{value:0},nose:{value:0},pod:{value:0},floorKit:{value:0},tick:{value:0},attack:{value:0},speed:{value:1}};
   const pressure = new THREE.ShaderMaterial({
-    uniforms,
+    uniforms,side:THREE.DoubleSide,
     vertexShader:`
       varying vec3 n;
       varying vec3 p;
@@ -35,7 +49,7 @@ export function windTunnel(root, environment){
       varying vec3 p;
       uniform float attack,nose,pod,floorKit;
       void main(){
-        vec3 normalDir=normalize(n);
+        vec3 normalDir=normalize(n)*(gl_FrontFacing?1.:-1.);
         float front=normalDir.z;
         float lid=smoothstep(.31,.39,p.y)*smoothstep(.5,.65,-p.z);
         float cp=.92*pow(max(front,0.),2.)-.28*(1.-front*front)-.36*max(-front,0.);
@@ -45,15 +59,53 @@ export function windTunnel(root, environment){
         float ramp=smoothstep(.62,.96,-p.z)*(1.-smoothstep(.12,.22,p.y));
         cp+=chin*normalDir.y*(.3+.28*nose)-.26*pod*flank-ramp*(.27+.26*floorKit);
         cp-=.34*exp(-pow(abs(p.y-.54)*9.,2.));
-        gl_FragColor=vec4(contour(.5+.5*cp)*(.88+.12*normalDir.y),1.);
+        gl_FragColor=vec4(contour(cp,${span(3)})*(.86+.14*normalDir.y),1.);
       }`
   });
-  const solids=[];
-  kart.traverse(o=>{
-    if(o.isLight || o.material?.transparent || o.material?.isShaderMaterial) o.visible=false;
-    else if(o.isMesh)solids.push([o,o.material]);
+  // Underbody map. cpLine is the exact Cp list whose integral gives the readout.
+  const under=new THREE.ShaderMaterial({
+    side:THREE.DoubleSide,uniforms:{ramp,cpLine:{value:new Float32Array(STATIONS)}},
+    vertexShader:pressure.vertexShader,
+    fragmentShader:palette+`
+      varying vec3 n;
+      varying vec3 p;
+      uniform float cpLine[${STATIONS}];
+      void main(){
+        vec3 normalDir=normalize(n)*(gl_FrontFacing?1.:-1.);
+        float u=(${floorSpan.inlet.toFixed(3)}-p.z)/${(floorSpan.inlet-floorSpan.exit).toFixed(3)}*${(STATIONS-1).toFixed(1)};
+        float shade=.55+.45*abs(normalDir.y);
+        vec3 col=vec3(.31,.33,.37)*shade;
+        if(normalDir.y<-.3 && p.y<.2 && u>=0. && u<=${(STATIONS-1).toFixed(1)}){
+          float cp=0.;
+          for(int i=0;i<${STATIONS};i++)cp+=cpLine[i]*max(0.,1.-abs(u-float(i)));
+          col=contour(cp,${span(4)})*(.8+.2*shade);
+          // Isobars every 0.2 Cp.
+          col*=isoline(cp,.2);
+        }
+        gl_FragColor=vec4(col,1.);
+      }`
   });
-  const grid=new THREE.GridHelper(20,80,0x3db9d4,0x1c3659);
+  const plain=new THREE.ShaderMaterial({
+    side:THREE.DoubleSide,
+    vertexShader:pressure.vertexShader,
+    fragmentShader:`varying vec3 n;void main(){gl_FragColor=vec4(vec3(.17,.18,.20)*(.6+.4*abs(normalize(n).y)),1.);}`
+  });
+  const slate=plain.clone();
+  slate.fragmentShader=plain.fragmentShader.replace('vec3(.17,.18,.20)','vec3(.40,.42,.46)');
+  // clone() preserves traversal order. Follow cosmetic swaps without copying setup groups.
+  const originals=[],solids=[];
+  root.traverse(o=>originals.push(o));
+  let index=0;
+  kart.traverse(o=>{
+    const source=originals[index++];
+    if(o.isLight || o.material?.transparent || o.material?.isShaderMaterial) o.visible=false;
+    else if(o.isMesh){
+      let wheel=false;
+      for(let q=o;q&&!wheel;q=q.parent)wheel=/^(Front|Rear)[LR]$/.test(q.name);
+      solids.push([o,source,wheel]);
+    }
+  });
+  const grid=new THREE.GridHelper(20,80,0x55585c,0x2a2c2f);
   scene.add(grid);
   // Side-view illustration. Inlet, bypass acceleration and wake deficit are analytic masks.
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(18,5),new THREE.ShaderMaterial({
@@ -81,7 +133,7 @@ export function windTunnel(root, environment){
         v+=speed*(.17*nose*bell(vec2((x+.94)*6.,(y-.24)*10.))+.19*pod*flank+.22*floorKit*channel-.12*floorKit*wake);
         float h=y-.047*nose*fore-.048*pod*flank-.04*floorKit*channel-.31*bell(vec2(x*1.35,(y-.43)*1.9))-.13*attack*wake;
         float streak=pow(.5+.5*cos(h*184.),9.)*pow(.5+.5*sin(13.*x-tick*6.+floor(h*29.)*43.),3.);
-        vec3 col=contour(v*25./36.)*.82+.46*streak;
+        vec3 col=contour(v*25.,${span(1)})*.82+.46*streak;
         gl_FragColor=vec4(col,1.);
       }`
   }));
@@ -117,7 +169,7 @@ export function windTunnel(root, environment){
           c=color*shade;
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         }`,
-      fragmentShader:palette+`
+      fragmentShader:`
         varying vec3 c;
         void main(){gl_FragColor=vec4(c,1.);}`
     }));
@@ -158,11 +210,89 @@ export function windTunnel(root, environment){
       geometry.computeVertexNormals();
     }
   }
-  let lastSetup;
-  return function render(renderer,rect,time,mode,settings,wind,azimuth,elevation,threshold){
+  // Streamlines below the car. Between the wheels and the nose they are contours of the
+  // plane potential flow past cylinders (free stream plus one doublet each), so mass is
+  // conserved sideways too. Pulses are released at a fixed rate and carried at the channel
+  // speed: they stretch and run faster exactly where the air does.
+  const LINES=27,PATH=200,FRONT=1.62,BACK=-1.75;
+  const bodies=[[.53,.64,.125],[-.53,.64,.125],[.53,-.69,.14],[-.53,-.69,.14]];
+  const stream=(x,z)=>bodies.reduce((sum,[cx,cz,r])=>sum-r*r*(x-cx)/Math.max(r*r,(x-cx)**2+(z-cz)**2),x);
+  function lateral(psi,z){ // psi rises with x outside the cylinders
+    let lo=-1.6,hi=1.6;
+    for(let i=0;i<22;i++){const x=(lo+hi)/2;if(stream(x,z)<psi)lo=x;else hi=x;}
+    return (lo+hi)/2;
+  }
+  const flowGeo=new THREE.BufferGeometry(),flowIndex=[];
+  const flowPos=new Float32Array(LINES*(PATH+1)*6),flowEdge=new Float32Array(LINES*(PATH+1)*2);
+  const flowTravel=new THREE.BufferAttribute(new Float32Array(LINES*(PATH+1)*2),1);
+  const flowPhase=new Float32Array(LINES*(PATH+1)*2);
+  const lineX=[];
+  for(let n=0;n<LINES;n++){
+    const psi=-.78+1.56*n/(LINES-1),row=[];
+    for(let i=0;i<=PATH;i++)row.push(lateral(psi,FRONT+(BACK-FRONT)*i/PATH));
+    lineX.push(row);
+    for(let i=0;i<=PATH;i++){
+      const z=FRONT+(BACK-FRONT)*i/PATH,k=n*(PATH+1)+i;
+      const slope=(row[Math.min(PATH,i+1)]-row[Math.max(0,i-1)])/((BACK-FRONT)/PATH*(i&&i<PATH?2:1));
+      const len=Math.hypot(1,slope),w=.0125;
+      for(const side of [0,1]){
+        const s=(side*2-1)*w;
+        flowPos.set([row[i]+s/len,-.03,z-s*slope/len],(k*2+side)*3);
+        flowEdge[k*2+side]=side*2-1;
+        flowPhase[k*2+side]=(n*.618)%1;
+      }
+      if(i)flowIndex.push(k*2-2,k*2-1,k*2,k*2-1,k*2+1,k*2);
+    }
+  }
+  flowGeo.setAttribute('position',new THREE.BufferAttribute(flowPos,3));
+  flowGeo.setAttribute('edge',new THREE.BufferAttribute(flowEdge,1));
+  flowGeo.setAttribute('phase',new THREE.BufferAttribute(flowPhase,1));
+  flowGeo.setAttribute('travel',flowTravel);
+  flowGeo.setIndex(flowIndex);
+  const flow=new THREE.Mesh(flowGeo,new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{clock:{value:0}},
+    vertexShader:`attribute float edge,travel,phase;varying float e,t,s;
+      void main(){e=edge;t=travel;s=phase;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying float e,t,s;uniform float clock;
+      void main(){
+        float pulse=pow(fract((t-clock)*1.7+s),2.);
+        float core=1.-smoothstep(.25,.62,abs(e));
+        float ends=smoothstep(0.,.25,t);
+        vec3 col=mix(vec3(.03,.04,.07),mix(vec3(.52,.55,.6),vec3(1.,.8,.16),pulse),core);
+        gl_FragColor=vec4(col,ends*mix(.25+.5*pulse,.42+.58*pulse,core));
+        #include <colorspace_fragment>
+      }`
+  }));
+  flow.frustumCulled=false;
+  flow.renderOrder=5;
+  scene.add(flow);
+  function updateFlow(floor){
+    const dz=(FRONT-BACK)/PATH;
+    for(let n=0;n<LINES;n++){
+      let t=0;
+      for(let i=0;i<=PATH;i++){
+        const x=Math.abs(lineX[n][i]),z=FRONT-i*dz;
+        const inside=1-Math.max(0,Math.min(1,(x-.36)/.12));
+        if(i)t+=dz/(1+(speedAt(floor,z)-1)*inside);
+        const k=(n*(PATH+1)+i)*2;
+        flowTravel.array[k]=flowTravel.array[k+1]=t;
+      }
+    }
+    flowTravel.needsUpdate=true;
+  }
+  let lastSetup,floor,lastScale;
+  return function render(renderer,rect,time,mode,settings,wind,azimuth,elevation,threshold,scale=[0,false]){
     if(rect.width<1 || rect.height<1)return;
+    if(lastScale!==scale){
+      texture.image.data.set(rampTexels(...scale));
+      texture.needsUpdate=true;
+      lastScale=scale;
+    }
     if(lastSetup!==settings){
       fitAero(kart,settings);
+      floor=floorFlow(settings);
+      under.uniforms.cpLine.value.set(floor.cp);
+      updateFlow(floor);
       lastSetup=settings;
     }
     uniforms.nose.value=settings.nose-1;
@@ -174,10 +304,18 @@ export function windTunnel(root, environment){
     uniforms.speed.value=wind/25;
     sheet.visible=mode===1;
     wake.visible=mode===2;
+    grid.visible=mode!==4;
+    flow.visible=mode===4;
+    flow.material.uniforms.clock.value=time*wind/25*.55;
     if(wake.visible)updateCores(uniforms.attack.value,wind/25,threshold,time,settings.car===2);
-    for(const [part,mat] of solids)part.material=mode===0?mat:pressure;
+    for(const [part,source,wheel] of solids){
+      // The slice legend is speed, so the car stays grey there.
+      part.material=mode===0?source.material:mode===1?slate:mode===4?(wheel?plain:under):pressure;
+      part.geometry=source.geometry;
+      if(source.userData.finishOption)part.visible=source.visible;
+    }
     const angle=mode===1?Math.PI/2:azimuth;
-    const focus=new THREE.Vector3(0,.29,mode===2?-1.2:mode===1?-.32:0);
+    const focus=new THREE.Vector3(0,mode===4?.05:.29,mode===2?-1.2:mode===1?-.32:0);
     camera.position.set(6*Math.sin(angle),mode===1?0:elevation,6*Math.cos(angle)).add(focus);
     camera.lookAt(focus);
     const aspect=rect.width/rect.height;

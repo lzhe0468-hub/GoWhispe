@@ -83,7 +83,9 @@ def skin(x,y,z):
     # Spread plan-view curvature over the upper wing without moving the wheel opening.
     v=min(1,max(0,(y-1.85)/.85))
     if z<=8.66 and y<=arch(z)+.001:return (x,y,z)
-    start=8.66-2.57*v
+    # Outer flank starts later so the skin never folds over the arch lip.
+    o=min(1,max(0,(abs(x)-2.6)/1.6));o=o*o*(3-2*o)
+    start=8.66-(2.57-2.11*o)*v
     t=min(1,max(0,(z-start)/(10.62-start)))
     return (x,y,z+t*t*(2-t)*(endZ(x,min(3.01,y))-10.62))
 rows=[]
@@ -91,7 +93,9 @@ for z in zs:
     sec=profile(z)
     rows.append([skin(x,y,z) for x,y in sec]+[skin(-x,y,z) for x,y in reversed(sec[1:-1])])
 grid('Continuous shoulder and rolled arches',paint,rows,True)
-mesh('Tail closure',paint,rows[0],[tuple(range(len(rows[0])))],False)
+tail=mesh('Tail closure',paint,rows[0],[tuple(range(len(rows[0])))],False)
+# A single polygon has no inside: face it rearwards explicitly (+Y in Blender).
+if tail.data.polygons[0].normal.y<0:tail.data.flip_normals()
 # Transverse bumper skin follows the bonnet lip and slopes back at the chin.
 rows=[]
 sec=profile(10.62)

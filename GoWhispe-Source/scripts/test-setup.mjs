@@ -20,7 +20,7 @@ for(const shot of [60,100,150]){
   game.stepPhysics(1/60);
   assert.equal(s.nitro,1);
   game.notifyLightsOut();
-  for(let i=1;i<=310;i++){
+  for(let i=1;i<=s.setup.duration*60+10;i++){
     game.stepPhysics(1/60);
     if(i===15)speeds.push(s.speed);
     if(i===Math.round(s.setup.duration*30))assert(Math.abs(s.nitro-.5)<1e-6);
