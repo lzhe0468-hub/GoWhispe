@@ -42,6 +42,11 @@
 
 .hero-car{grid-area:2/1/3/-1;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;min-width:0;padding:0 0 clamp(16px,3vh,32px) clamp(84px,7.2vw,124px)}
 .hero-car p{position:absolute;top:clamp(20px,3.6vh,38px);left:clamp(84px,7.2vw,124px);color:#d6d5d1;font-size:16px;text-shadow:0 1px 6px #000c}
+.level-picker{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-bottom:clamp(10px,1.6vh,16px)}
+.level-picker button{padding:9px 18px;border:1px solid #ffffff2b;border-radius:8px;background:#0c0e12b0;color:#bdbcb8;font:600 16px/1.2 var(--sans);cursor:pointer;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.level-picker button:hover{color:var(--text)}
+.level-picker button[aria-pressed=true]{background:#e6e8ea;border-color:#e6e8ea;color:#14161a}
+.level-picker small{margin-left:10px;color:#d6d5d1;font-size:14px;text-shadow:0 1px 6px #000c}
 #car-facts{display:grid;grid-template-columns:repeat(3,auto);margin:0;padding:clamp(11px,1.7vh,17px) 0;border-radius:10px;text-align:left}
 #car-facts div{min-width:0;padding:0 clamp(16px,1.6vw,28px)}
 #car-facts div+div{border-left:1px solid #ffffff24}
@@ -141,6 +146,7 @@
  .hero-car{grid-area:car;padding:0 0 14px}
  .hero-car p{display:none}
  #car-facts{align-self:stretch}
+ .level-picker small{flex-basis:100%;margin:4px 0 0}
  #car-facts dt{font-size:12px}
  #car-facts dd{font-size:16px}
  .hero-track{justify-self:stretch;padding:14px 0 0}

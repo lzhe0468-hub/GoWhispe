@@ -433,10 +433,9 @@ export function createGoWhispeHybridAudio(options = {}) {
     const dt = Math.min(0.1, Math.max(0.004, (nowMs - prevTimeMs) * 0.001));
     prevTimeMs = nowMs;
 
-    // Calibrated to KartPhysicsController.js (V6.3 N-scale 0.204 m/s and V6.1
-    // 0.23 m/s)
+    // Pitch follows how close each car is to its own top speed.
     const rawSpeed = Math.abs(state.speed || 0.0);
-    const targetNormSpeed = Math.min(1.45, rawSpeed / 0.204);
+    const targetNormSpeed = Math.min(1.45, state.basic ? rawSpeed / 0.204 : 1.35 * rawSpeed / (state.topSpeed || 0.235));
     const rawAccel = (targetNormSpeed - prevSpeed) / dt;
     prevSpeed = targetNormSpeed;
 
@@ -448,7 +447,7 @@ export function createGoWhispeHybridAudio(options = {}) {
     smoothNormSpeed += (targetNormSpeed - smoothNormSpeed) * speedAlpha;
     smoothAccelRate += (rawAccel - smoothAccelRate) * accelAlpha;
 
-    const isBoostActive = (state.boostActive || 0) > 0 || rawSpeed > 0.245;
+    const isBoostActive = (state.boostActive || 0) > 0 || (state.basic && rawSpeed > 0.245);
     const targetBoost = isBoostActive ? 1.0 : 0.0;
     smoothBoostBlend += (targetBoost - smoothBoostBlend) * boostAlpha;
 

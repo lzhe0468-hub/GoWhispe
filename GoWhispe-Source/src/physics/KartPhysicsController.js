@@ -1,4 +1,6 @@
 import { tune, suspension } from './Setup.js';
+import {performance as carPerformance, cornerSpeed, overLimit} from './Cars.js';
+import { BASIC_FULL, basicCar, basicCurvatures, basicAutoSpeed, basicSpeed, basicExitPush } from './Basic.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 
@@ -60,6 +62,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
   // -------------------------------------------------------------------------
   // MUTABLE CIRCUIT DATA & PRECOMPUTED PERIODIC SPLINE TABLE
   // -------------------------------------------------------------------------
+  let basic = false; // true = Basic mode, the v2.0 driving. false = Pro.
   let samples = [];
   let N = 0;
   let totalLength = 3.8371;
@@ -69,6 +72,9 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
   let smoothRights = [];
   let smoothBanks = [];
   let smoothCurvatures = new Float32Array(0);
+  let feel = { basic: smoothCurvatures, pro: smoothCurvatures }; // steering curvature of each mode
+  let racingProfile = null; // Basic only
+  let turns = new Float32Array(0); // 1 / radius in metres, positive to the right
   let startFinishIdx = 0;
   let startFinishArc = 0;
   let sectorStartArcs = {};
@@ -78,12 +84,10 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
   let railLimitLat = 0.0090;
   let railZoneThreshold = 0.0089;
   let curbExitThreshold = 0.0086;
-  let cleanLineLimitLat = 0.0085;
   let apexGlideLat = 0.0085;
   let wallGrazeLat = 0.0084;
   let peelAwayLat = 0.0083;
   let insideApexTargetLat = 0.0058;
-  let racingProfile = null;
 
   const _tmpDiff = new THREE.Vector3();
 
@@ -113,7 +117,6 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     railLimitLat = halfTrackW - 0.0020;
     railZoneThreshold = railLimitLat - 0.0001;
     curbExitThreshold = railLimitLat - 0.0004;
-    cleanLineLimitLat = railLimitLat - 0.0005;
     apexGlideLat = railLimitLat - 0.0005;
     wallGrazeLat = railLimitLat - 0.0006;
     peelAwayLat = railLimitLat - 0.0007;
@@ -170,22 +173,32 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       }
     }
 
-    const rawCurvatures = new Float32Array(N);
-    smoothCurvatures = new Float32Array(N);
-    for (let i = 0; i < N; i++) {
-      const iPrev = (i - 3 + N) % N;
-      const iNext = (i + 3) % N;
-      _tmpDiff.subVectors(smoothTangents[iNext], smoothTangents[iPrev]);
-      rawCurvatures[i] = _tmpDiff.dot(smoothRights[i]) * 8.0;
+    // True turn rate in plan view: heading change divided by distance, averaged over about 40 mm.
+    // It depends on the road only, not on how densely a circuit is sampled.
+    const heading = [0];
+    for (let i = 1; i <= N; i++) {
+      const a = smoothTangents[i - 1], b = smoothTangents[i % N];
+      heading.push(heading[i - 1] + Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z));
     }
-    for (let i = 0; i < N; i++) {
-      let cSum = 0;
-      const weights = [1, 2, 3, 2, 1];
-      for (let k = -2; k <= 2; k++) {
-        cSum += rawCurvatures[(i + k + N) % N] * weights[k + 2];
+    // Heading at any distance, continued across the start of the loop.
+    const headingAt = (dist) => {
+      const loops = Math.floor(dist / totalLength), d = dist - loops * totalLength;
+      let lo = 0, hi = N;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (samples[mid].arc_length_m <= d) lo = mid; else hi = mid;
       }
-      smoothCurvatures[i] = cSum / 9.0;
-    }
+      const from = samples[lo].arc_length_m, to = hi === N ? totalLength : samples[hi].arc_length_m;
+      return loops * heading[N] + heading[lo] + (heading[hi] - heading[lo]) * (d - from) / Math.max(1e-9, to - from);
+    };
+    turns = Float32Array.from(samples, ({ arc_length_m: at }) => {
+      let sum = 0;
+      for (let k = -2; k <= 2; k++) sum += headingAt(at + k * 0.005 + 0.012) - headingAt(at + k * 0.005 - 0.012);
+      return sum / (5 * 0.024);
+    });
+    // Steering feel keeps the units tuned on Desk Coaster, now the same on every circuit.
+    feel = { pro: turns.map((turn) => turn * 0.183), basic: basicCurvatures(smoothTangents, smoothRights) };
+    smoothCurvatures = basic ? feel.basic : feel.pro;
 
     sectorStartArcs = {};
     for (let i = 0; i < N; i++) {
@@ -236,6 +249,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     normal: new THREE.Vector3(),
     bankDeg: 0,
     signedCurvature: 0,
+    turn: 0,
     slope: 0,
   };
   const _nextSampleOut = {
@@ -247,6 +261,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     normal: new THREE.Vector3(),
     bankDeg: 0,
     signedCurvature: 0,
+    turn: 0,
     slope: 0,
   };
 
@@ -290,6 +305,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     out.sector = s0.sector;
     out.bankDeg = bankDeg;
     out.signedCurvature = signedCurvature;
+    out.turn = THREE.MathUtils.lerp(turns[i0], turns[i1], alpha);
     out.slope = out.tangent.y;
     return out;
   }
@@ -328,12 +344,17 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     setup: tune(), nitro: 1, spraying: false,
     pitch:{angle:0,rate:0}, roll:{angle:0,rate:0},
     topSpeedMultiplier: 1.0,
+    basic: false, // set through setBasic()
+    cornerCleanTimer: 0.0, // Basic only
+    topSpeed: 0.235, // flat-out speed of this car and kit, m/s
+    slide: 0.0, // 0 = gripping, 1 = fully sliding wide
+    recover: 0.0, // seconds of weak drive left after hitting the outer rail
+    runWide: 0.0, // outward speed gained while past the limit, m/s
     steerInput: 0.0,
     isDrifting: false,
     driftDir: 0, // -1 left, +1 right
     driftAngle: 0.0,
     driftChargeTimer: 0.0,
-    cornerCleanTimer: 0.0,
     boostCharge: 1.0, // 0.0 to 1.0 (3 tiers)
     boostActive: 0.0, // remaining turbo boost timer
     hopHeight: 0.0,
@@ -419,7 +440,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     // Compute magnetic/aerodynamic downforce G-load (1.0G + speed^2 banking G)
     state.downforceG =
       1.0 +
-      (state.speed * state.speed) / 0.26 * state.setup.load/.48 +
+      (basic ? state.speed * state.speed / 0.26 : (state.speed / 0.235) ** 2 * 3.8) * state.setup.load/.48 +
       Math.abs(Math.sin(THREE.MathUtils.degToRad(newFrame.bankDeg))) * 0.65;
 
     // World 3D position = spline center + right * lateralOffset + normal * surfaceClearance
@@ -466,7 +487,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       state.railImpactActive = false;
       state.railHitCooldown = 0.0;
       if (state.speed < 0.10) {
-        state.speed = 0.187;
+        state.speed = basic ? 0.187 : 0.08;
       }
     }
     if (changed && onModeChangeCallback) {
@@ -501,7 +522,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     state.lastRoadTurnDeg = 0.0;
     state.lastSteerTurnDeg = 0.0;
     state.boostActive = 0.0;
-    state.speed = state.autopilot || state.victoryCruise ? 0.187 : 0.0;
+    state.speed = state.autopilot || state.victoryCruise ? (basic ? 0.187 : 0.08) : 0.0;
     syncPoseFromSpline();
   }
 
@@ -517,12 +538,14 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     state.countdownLocked = false;
     state.wasCountdownLocked = false;
     state.launchWindowTimer = 0.0;
-    state.cornerCleanTimer = 0.0;
     state.railImpactActive = false;
     state.railHitCooldown = 0.0;
     state.angledIntoRail = false;
     state.steeringAway = false;
     state.nitro=1;
+    state.slide=0;
+    state.runWide=0;
+    state.recover=0;
     state.spraying=false;
     teleportToSector(6);
     state.lapEligible = !state.autopilot;
@@ -540,9 +563,17 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     }
   }
 
+  // The right-hand brake key. The page decides when Enter means braking.
+  let brakeHeld = false;
+  function setBrakeHeld(value) {
+    brakeHeld = Boolean(value);
+    if (brakeHeld && state.autopilot) setAutopilot(false);
+    syncCombinedKeys();
+  }
+
   function syncCombinedKeys() {
     keys.forward = Boolean(kbKeys.forward || touchKeys.forward);
-    keys.backward = Boolean(kbKeys.backward || touchKeys.backward);
+    keys.backward = Boolean(kbKeys.backward || touchKeys.backward || brakeHeld);
     keys.left = Boolean(kbKeys.left || touchKeys.left);
     keys.right = Boolean(kbKeys.right || touchKeys.right);
     state.activeKeysStr = computeActiveKeysStr();
@@ -567,7 +598,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
   }
 
   let nitroHeld=false;
-  // Pure Grip Racing (W/A/S/D or Arrow Keys only, plus P for Autopilot and R for Reset)
+  // Pure Grip Racing (W/A/S/D or Arrow Keys only, plus P for Autopilot. The page handles R and Enter)
   if (bindInput && typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('blur',()=>{nitroHeld=false;});
     window.addEventListener('keydown', (e) => {
@@ -589,8 +620,6 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
         if (state.autopilot) setAutopilot(false);
       } else if (code === 'KeyP') {
         setAutopilot(!state.autopilot);
-      } else if (code === 'KeyR') {
-        resetToStart();
       }
       syncCombinedKeys();
     });
@@ -606,12 +635,28 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     });
 
     window.addEventListener('blur', () => {
+      brakeHeld = false;
       kbKeys.forward = false;
       kbKeys.backward = false;
       kbKeys.left = false;
       kbKeys.right = false;
       clearTouchKeys();
     });
+  }
+
+  // Fastest speed right now that still lets this car slow down in time for every bend ahead.
+  const _aheadOut = { position: new THREE.Vector3(), tangent: new THREE.Vector3(), right: new THREE.Vector3(), normal: new THREE.Vector3() };
+  function safeSpeed(margin = 1, reaction = 0) {
+    const car = carPerformance(state.setup, state.topSpeedMultiplier);
+    const lead = reaction * Math.abs(state.speed); // distance covered before the driver reacts
+    const reach = car.top ** 2 / (2 * car.brake) + 0.02 + lead;
+    let best = Infinity;
+    for (let d = 0; d <= reach; d += 0.008) {
+      const at = sampleTrackAtArcLength(state.s + d, _aheadOut);
+      const limit = cornerSpeed(car, at.turn, at.bankDeg) * margin;
+      best = Math.min(best, Math.sqrt(limit * limit + 2 * car.brake * 0.8 * Math.max(0, d - lead - 0.008)));
+    }
+    return best;
   }
 
   // -------------------------------------------------------------------------
@@ -623,16 +668,15 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     state.activeKeysStr = computeActiveKeysStr();
     state.signedCurvature = frame.signedCurvature;
 
-    // Calibrated speeds in real meters/second (scaled per circuit racing_profile)
+    // Pro: the car sets the speeds and the circuit only supplies its shape. Basic keeps the v2.0 numbers.
     const setup=state.setup;
     const initialSpeed=state.speed;
-    const manualMaxSpeed = setup.top * (racingProfile?.manualMaxSpeed ?? 0.195) * state.topSpeedMultiplier;
-    const boostMaxSpeed = (racingProfile?.boostMaxSpeed ?? 0.289) * state.topSpeedMultiplier;
-    const autopilotCruiseSpeed = (racingProfile?.autopilotCruiseSpeed ?? 0.204) * state.topSpeedMultiplier;
-    const manualAccel = racingProfile?.manualAccel ?? 0.204;
-    const steerResponseRate = (racingProfile?.steerResponseRate ?? 11.5)*setup.response;
-    const curbGripPenalty = (racingProfile?.curbGripPenalty ?? 0.12)*setup.curb;
-    const useLookaheadAutopilot = Boolean(racingProfile?.useLookaheadAutopilot);
+    const pace=state.topSpeedMultiplier;
+    const car=carPerformance(setup,pace);
+    const old=basic?basicCar(racingProfile,setup,pace):null;
+    state.topSpeed=old?BASIC_FULL:car.top;
+    const steerResponseRate = old?old.steer:12*setup.response;
+    const curbGripPenalty = old?old.curb:0.12*setup.curb;
 
     if (state.railHitCooldown > 0) {
       state.railHitCooldown = Math.max(0.0, state.railHitCooldown - clampedDt);
@@ -662,8 +706,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
 
     if (isAiCruise) {
       throttle = 1.0;
-      const apexCap = useLookaheadAutopilot ? Math.min(0.0026, curbStartLat * 0.28) : 0.0014;
-      const apexScale = useLookaheadAutopilot ? 0.00095 : 0.0005;
+      const apexCap = !old || old.lookahead ? Math.min(0.0026, curbStartLat * 0.28) : 0.0014;
+      const apexScale = !old || old.lookahead ? 0.00095 : 0.0005;
       const idealApexOffset = THREE.MathUtils.clamp(
         -frame.signedCurvature * apexScale,
         -apexCap,
@@ -693,7 +737,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
         state.driftAngle = THREE.MathUtils.lerp(state.driftAngle, 0.0, driftAlpha);
       }
 
-      if (frame.sector === 6 && state.boostCharge > 0.45) {
+      if (old && frame.sector === 6 && state.boostCharge > 0.45) {
         state.boostActive = 0.45;
         state.boostCharge = Math.max(0.2, state.boostCharge - clampedDt * 0.35);
       }
@@ -709,6 +753,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     } else {
       if (keys.forward) throttle += 1.0;
       if (keys.backward) throttle -= 1.0;
+      // Braking wins over a held W. In Basic, W + S still coasts as in v2.0.
+      if (keys.forward && keys.backward && (!old || brakeHeld)) throttle = -1.0;
       turnRight = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     }
 
@@ -725,131 +771,56 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       state.boostActive=Math.max(state.boostActive,clampedDt);
     }
 
-    // Longitudinal speed update
-    const sWrapped = ((state.s % totalLength) + totalLength) % totalLength;
-    const curvatureNorm = THREE.MathUtils.clamp(Math.abs(frame.signedCurvature) / 1.25, 0.0, 1.0);
-    const throttleCadenceWave =
-      0.032 * Math.sin(sWrapped * 11.2) + 0.021 * Math.cos(sWrapped * 18.7);
-    const slopeSpeedDelta = THREE.MathUtils.clamp(
-      frame.slope > 0 ? -frame.slope * 0.68 : -frame.slope * 0.42,
-      -0.25,
-      0.18
-    );
-
-    if (isAiCruise) {
-      let baseSlowdown = 0.0;
-      if (useLookaheadAutopilot) {
-        // Generic racing lookahead curvature braking for technical Apex GP corners & chicanes
-        const fNear = sampleTrackAtArcLength(state.s + 0.05, _nextSampleOut);
-        const nearCurv = Math.abs(fNear.signedCurvature);
-        const fMid = sampleTrackAtArcLength(state.s + 0.13, _nextSampleOut);
-        const midCurv = Math.abs(fMid.signedCurvature);
-        const fFar = sampleTrackAtArcLength(state.s + 0.22, _nextSampleOut);
-        const farCurv = Math.abs(fFar.signedCurvature);
-        const peakCurv = Math.max(
-          Math.abs(frame.signedCurvature),
-          nearCurv * 0.92,
-          midCurv * 0.78,
-          farCurv * 0.56
-        );
-        baseSlowdown = THREE.MathUtils.clamp((peakCurv / 1.45) * 0.36, 0.0, 0.38);
+    // Longitudinal: traction-limited off the line, then power / speed against air drag.
+    const v = Math.abs(state.speed);
+    const air = car.air * v * v;
+    const slopePull = -frame.slope * 0.09 * pace * pace;
+    if (old) {
+      state.speed = isAiCruise
+        ? basicAutoSpeed(state, frame, old, clampedDt, totalLength, (d) => sampleTrackAtArcLength(state.s + d, _nextSampleOut).signedCurvature)
+        : basicSpeed(state, frame, old, throttle, clampedDt);
+    } else if (isAiCruise) {
+      const safe = safeSpeed(0.9);
+      if (v < safe) {
+        state.speed = Math.min(safe, state.speed + (Math.min(car.launch, car.power / Math.max(v, 1e-3)) - air + slopePull) * clampedDt);
       } else {
-        const inCatEnvelope =
-          THREE.MathUtils.smoothstep(sWrapped, 0.40, 0.56) *
-          (1.0 - THREE.MathUtils.smoothstep(sWrapped, 1.20, 1.38));
-        const inLampEnvelope =
-          THREE.MathUtils.smoothstep(sWrapped, 1.46, 1.64) *
-          (1.0 - THREE.MathUtils.smoothstep(sWrapped, 2.34, 2.52));
-        const catProgress = THREE.MathUtils.clamp((sWrapped - 0.46) / 0.86, 0.0, 1.0);
-        const catDynamicSlowdown =
-          inCatEnvelope *
-          (0.34 * Math.exp(-Math.pow((catProgress - 0.24) / 0.26, 2.0)) +
-            0.14 * (1.0 - catProgress) +
-            0.045 * Math.sin(catProgress * Math.PI * 3.0));
-        const lampProgress = THREE.MathUtils.clamp((sWrapped - 1.50) / 0.98, 0.0, 1.0);
-        const lampDynamicSlowdown =
-          inLampEnvelope *
-          (0.36 * Math.exp(-Math.pow((lampProgress - 0.38) / 0.28, 2.0)) +
-            0.12 * (1.0 - lampProgress) +
-            0.05 * Math.cos(lampProgress * Math.PI * 2.5));
-        baseSlowdown = Math.max(
-          catDynamicSlowdown,
-          lampDynamicSlowdown,
-          curvatureNorm * 0.24
-        );
+        state.speed = Math.max(safe, state.speed - car.brake * clampedDt);
       }
-      const cornerSpeedFactor = THREE.MathUtils.clamp(
-        1.0 - baseSlowdown + slopeSpeedDelta + throttleCadenceWave,
-        0.56,
-        1.14
-      );
-
-      const baseAutoSpeed = autopilotCruiseSpeed * cornerSpeedFactor;
-      const targetAutoSpeed =
-        state.boostActive > 0 && (frame.sector === 6 || state.victoryCruise)
-          ? boostMaxSpeed * 0.90
-          : baseAutoSpeed;
-      const gravitySlopeAccel = -frame.slope * 0.16;
-      const speedErr = targetAutoSpeed - state.speed;
-      const autoAccel = THREE.MathUtils.clamp(speedErr * 4.2, -0.95, 0.54);
-      state.speed += (autoAccel + gravitySlopeAccel) * clampedDt;
-      state.speed = THREE.MathUtils.clamp(state.speed, 0.0, boostMaxSpeed);
+    } else if (state.raceFinished) {
+      state.speed = Math.sign(state.speed) * Math.max(0, v - 0.12 * clampedDt);
+    } else if (throttle > 0) {
+      const extra = state.spraying ? 0.04 * setup.thrust : state.boostActive > 0 ? 0.04 : 0;
+      const drive = state.speed < -0.005
+        ? car.brake
+        : (Math.min(car.launch, car.power / Math.max(v, 1e-3)) + extra * pace * pace) * (state.recover > 0 ? 0.2 : 1);
+      const next = state.speed + (drive - Math.sign(state.speed) * air + slopePull) * clampedDt;
+      state.speed = state.speed >= 0 ? Math.max(0, next) : next; // no rolling back with W held
+    } else if (throttle < 0) {
+      // S brakes first, then reverses gently.
+      state.speed = state.speed > 0.004
+        ? Math.max(0, state.speed - (car.brake + air - slopePull) * clampedDt)
+        : Math.max(-0.05 * pace, state.speed - 0.08 * clampedDt);
     } else {
-      // Manual mode: NO scripted Cat Helix or Lamp Corkscrew speed caps — player controls their own cornering speed!
-      const dynamicManualTopFactor = THREE.MathUtils.clamp(
-        1.0 + slopeSpeedDelta * 0.45,
-        0.88,
-        1.10
-      );
-      // Blend straight-line drag and available lateral grip at speed.
-      const aeroSpeed = Math.min(1, Math.max(0,state.speed)*setup.top/manualMaxSpeed);
-      // The AI's curvatureNorm saturates even in sweepers. Use the tighter
-      // 0.125 m radius as the reference for full cornering load on all tracks.
-      const turnLoad = Math.min(1, Math.abs(frame.signedCurvature)/8);
-      const cornerFactor = 1 + (setup.grip/setup.top-1)*aeroSpeed**2*turnLoad;
-      const currentManualMaxSpeed =
-        (state.boostActive > 0 ? boostMaxSpeed * setup.top * (state.spraying ? 1+.3*(setup.thrust-1) : 1) : manualMaxSpeed) * dynamicManualTopFactor * cornerFactor;
-      if (throttle === 0) {
-        // Coast: rolling and engine drag plus aero drag that grows with speed squared.
-        // Drag never exceeds the speed left in the step, so the car settles at rest.
-        const v = Math.abs(state.speed);
-        const coastDrag = state.raceFinished
-          ? 0.40
-          : 0.018 + 0.058 * (setup.cd / 0.571) * (v / manualMaxSpeed) ** 2;
-        const rolled = Math.sign(state.speed) * Math.max(0.0, v - coastDrag * clampedDt);
-        state.speed = v < 0.004 ? 0.0 : rolled - (v > 0.02 ? frame.slope * 0.10 * clampedDt : 0.0);
-        // The same speed ceiling applies on and off throttle, so lifting is no exploit.
-        if (state.speed > currentManualMaxSpeed) {
-          state.speed = THREE.MathUtils.lerp(
-            state.speed,
-            currentManualMaxSpeed,
-            1.0 - Math.exp(-8.5 * clampedDt)
-          );
-        }
-      } else {
-        const gravitySlopeAccel = -frame.slope * 0.22;
-        let engineAccel = 0.0;
-        if (throttle > 0) {
-          // If currently moving backward, brake briskly first, then accelerate at manualAccel (0.204 m/s²)
-          engineAccel =
-            state.speed < -0.01
-              ? 1.25 * throttle
-              : (state.spraying ? manualAccel+.23*setup.thrust : state.boostActive > 0 ? 0.36 : manualAccel) * throttle;
-        } else {
-          // Pressing S / Down: brake briskly if moving forward, or reverse gently
-          engineAccel = state.speed > 0.01 ? 1.35 * throttle : 0.19 * throttle;
-        }
-        state.speed += (engineAccel + gravitySlopeAccel) * clampedDt;
-        if (state.speed > currentManualMaxSpeed) {
-          state.speed = THREE.MathUtils.lerp(
-            state.speed,
-            currentManualMaxSpeed,
-            1.0 - Math.exp(-8.5 * clampedDt)
-          );
-        } else {
-          state.speed = Math.max(-0.12 * state.topSpeedMultiplier, state.speed);
-        }
-      }
+      // Lift: engine braking and air. Never more than the speed left, so the car settles at rest.
+      const rolled = Math.sign(state.speed) * Math.max(0, v - (car.engineBrake * (1 + 3 * v / car.base) + air) * clampedDt);
+      state.speed = v < 0.002 ? 0 : rolled + (v > 0.02 ? slopePull * clampedDt : 0);
+    }
+
+    // W + brake stops the car but never reverses it.
+    if (keys.forward && throttle < 0 && initialSpeed >= 0) state.speed = Math.max(0, state.speed);
+    state.recover = Math.max(0, state.recover - clampedDt);
+
+    // Too fast for the bend: the tyres run wide and scrub speed, more the further past the limit.
+    // The limit comes from the real radius, the bank and this car's grip and downforce.
+    const over = isAiCruise || old ? 0 : overLimit(car, state.speed, frame.turn, frame.bankDeg);
+    state.slide = THREE.MathUtils.clamp((over - 0.05) / 0.8, 0, 1);
+    if (over > 0.05) {
+      // The missing grip pushes the car outward. Scrubbing always slows less than the brakes do.
+      const missing = state.speed ** 2 * Math.abs(frame.turn) * (1 - 1 / (1 + over));
+      state.runWide += missing * clampedDt;
+      state.speed -= 0.15 * pace * pace * state.slide * clampedDt;
+    } else {
+      state.runWide *= Math.exp(-14 * clampedDt);
     }
 
     if (state.countdownLocked) {
@@ -874,14 +845,17 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       );
 
       // Speed factor so the kart doesn't spin in place at 35° while accelerating from low speed
-      const speedRatio = THREE.MathUtils.clamp(Math.abs(state.speed) / manualMaxSpeed, 0.0, 1.15);
-      const steerSpeedFactor = THREE.MathUtils.clamp(Math.abs(state.speed) / 0.11, 0.25, 1.0);
+      const speedRatio = old
+        ? THREE.MathUtils.clamp(Math.abs(state.speed) / old.top, 0.0, 1.15)
+        : THREE.MathUtils.clamp(Math.abs(state.speed) / (0.11 * pace), 0.3, 1.15);
+      const steerSpeedFactor = THREE.MathUtils.clamp(Math.abs(state.speed) / (old ? 0.11 : 0.05 * pace), 0.25, 1.0);
+      const grip = old ? setup.basicGrip : setup.grip;
 
       // Natural outward drift angle caused by track curvature when NOT steering (W only):
       // Right turn (signedCurvature > 0) -> positive headingYaw (drifts left into outside L-RAIL).
       // Left turn (signedCurvature < 0)  -> negative headingYaw (drifts right into outside R-RAIL).
       // Smoothly saturates via tanh so extreme spiral hairpins (|curv| ~ 5.4) never overpower player steering.
-      const roadDriftYaw = Math.tanh(frame.signedCurvature * 0.55) * 0.29 * Math.max(0.25, speedRatio) / (1+(setup.grip-1)*1.18*speedRatio**2);
+      const roadDriftYaw = Math.tanh(frame.signedCurvature * 0.55) * 0.29 * Math.max(0.25, speedRatio) / (1+(grip-1)*1.18*speedRatio**2);
 
       // Check if player is steering WITH the corner (D in right turn, A in left turn)
       const isSteeringWithCorner = turnRight !== 0 && turnRight * frame.signedCurvature > 0.20;
@@ -905,6 +879,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
         targetYaw = roadDriftYaw - state.steerSmooth * 0.185 * steerSpeedFactor;
       }
 
+      // Sliding tyres answer the wheel less and point the car wide.
+      targetYaw = targetYaw * (1 - 0.75 * state.slide) + Math.sign(frame.turn) * 0.30 * state.slide;
       targetYaw = THREE.MathUtils.clamp(targetYaw, -0.34, 0.34);
 
       const yawResponseRate = turnRight !== 0 ? steerResponseRate : Math.max(10.5, steerResponseRate - 1.0);
@@ -940,14 +916,14 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     );
 
     if (!isAiCruise) {
-      // Automatic Cornering Slip & Sparks when steering hard into a curve at speed
+      // Slip and sparks. Basic: steering hard into a bend at speed. Pro: only when the tyres are past their limit.
       if (
-        Math.abs(state.steerInput) > 0.35 &&
-        Math.abs(frame.signedCurvature) > 0.30 &&
-        state.speed > 0.11
+        old
+          ? Math.abs(state.steerInput) > 0.35 && Math.abs(frame.signedCurvature) > 0.30 && state.speed > 0.11
+          : state.slide > 0.08 && state.speed > 0.03
       ) {
         state.isDrifting = true;
-        state.driftDir = Math.sign(turnRight) || Math.sign(state.steerInput) || 1;
+        state.driftDir = (old ? Math.sign(turnRight) || Math.sign(state.steerInput) : Math.sign(frame.turn)) || 1;
         state.driftAngle = THREE.MathUtils.lerp(
           state.driftAngle,
           -state.driftDir * 0.18,
@@ -963,29 +939,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
           1.0 - Math.exp(-11.0 * clampedDt)
         );
       }
-
-      // Clean Apex Exit Surge: reward carving a curve cleanly without hitting the guardrail
-      if (
-        state.railImpactActive ||
-        state.speed <= 0.08 ||
-        Math.abs(state.lateralOffset) >= railZoneThreshold
-      ) {
-        state.cornerCleanTimer = 0.0;
-      } else if (
-        Math.abs(frame.signedCurvature) > 0.35 &&
-        state.speed > 0.11 &&
-        Math.abs(state.lateralOffset) < cleanLineLimitLat &&
-        !state.railImpactActive
-      ) {
-        state.cornerCleanTimer += clampedDt;
-      } else if (Math.abs(frame.signedCurvature) < 0.26) {
-        if (state.cornerCleanTimer >= 0.42 && throttle > 0) {
-          state.boostActive = Math.max(state.boostActive, 0.65);
-          state.cornerCleanTimer = 0.0;
-        } else {
-          state.cornerCleanTimer = Math.max(0.0, state.cornerCleanTimer - clampedDt * 2.0);
-        }
-      }
+      if (old) basicExitPush(state, frame, throttle, clampedDt, railLimitLat - 0.0005, railZoneThreshold);
     }
 
     // 2. Pure Nose-Driven Lateral Velocity (zero sideways magnet pull)
@@ -993,9 +947,9 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     if (isAiCruise) {
       lateralDot =
         state.speed * (-Math.sin(state.headingYaw)) +
-        turnRight * 0.024 * (0.35 + 0.65 * Math.min(1.0, Math.abs(state.speed) / 0.10));
+        turnRight * 0.024 * (0.35 + 0.65 * Math.min(1.0, Math.abs(state.speed) / (old ? 0.10 : 0.05)));
     } else {
-      lateralDot = state.speed * (-Math.sin(state.headingYaw)) * 0.82;
+      lateralDot = state.speed * (-Math.sin(state.headingYaw)) * 0.82 - Math.sign(frame.turn) * state.runWide;
     }
     state.lateralVel = lateralDot;
     state.lateralOffset += lateralDot * clampedDt;
@@ -1038,7 +992,22 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
         const steeringIntoWall =
           (signLat > 0 && turnRight > 0) || (signLat < 0 && turnRight < 0);
 
-        if (insideApexContact && !steeringIntoWall) {
+        if (state.slide > 0 && signLat * frame.turn < 0) {
+          // Slid into the outer rail. The car leaves slower than if it had braked for the bend.
+          state.lateralOffset = signLat * peelAwayLat;
+          state.headingYaw = signLat * 0.05;
+          state.curbRumble = 1.0;
+          state.boostActive = 0.0;
+          state.runWide = 0.0;
+          if (state.railHitCooldown <= 0.0) {
+            state.railHitCooldown = 0.3;
+            // Hard hits also cost traction for a moment, so bouncing off the rail never beats braking.
+            state.recover = Math.max(state.recover, 0.1 + 1.1 * state.slide);
+            state.speed = Math.min(state.speed, Math.max(0.025 * pace, cornerSpeed(car, frame.turn, frame.bankDeg) * (0.8 - 0.4 * state.slide)));
+            state.hopVel = Math.max(state.hopVel, 0.006 + 0.005 * state.slide);
+            if (onRailImpactCallback) onRailImpactCallback(0.35 + 0.65 * state.slide);
+          }
+        } else if (insideApexContact && !steeringIntoWall) {
           state.lateralOffset = signLat * apexGlideLat;
           state.headingYaw = signLat > 0
             ? Math.max(0.0, state.headingYaw)
@@ -1079,7 +1048,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
               const impactSeverity = THREE.MathUtils.clamp(
                 0.5 +
                   Math.abs(state.headingYaw) * 1.2 +
-                  (Math.abs(state.speed) / manualMaxSpeed) * 0.4,
+                  (Math.abs(state.speed) / (old ?? car).top) * 0.4,
                 0.4,
                 1.0
               );
@@ -1090,13 +1059,13 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
 
             if (angledIntoRail && !steeringAway) {
               state.headingYaw = -signLat * THREE.MathUtils.clamp(Math.abs(state.headingYaw), 0.14, 0.22);
-              state.speed = Math.max(0.0, state.speed - 0.55 * clampedDt);
+              state.speed = Math.max(0.0, state.speed - (old ? 0.55 : 0.25) * clampedDt);
               state.curbRumble = 1.0;
             } else if (steeringAway) {
               state.railImpactActive = false;
               state.headingYaw = signLat * 0.13;
               state.lateralOffset = signLat * peelAwayLat;
-              state.speed = Math.max(state.speed, 0.085 * state.topSpeedMultiplier);
+              state.speed = Math.max(state.speed, (old ? 0.085 : 0.04) * pace);
             }
           }
         }
@@ -1187,8 +1156,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     }
 
     const acceleration=(state.speed-initialSpeed)/Math.max(clampedDt,.0001);
-    suspension(state.pitch,clampedDt,THREE.MathUtils.clamp(-acceleration*.065,-.034,.034),setup);
-    suspension(state.roll,clampedDt,state.steerInput*.046*Math.min(1,Math.abs(state.speed)/.16),setup);
+    suspension(state.pitch,clampedDt,THREE.MathUtils.clamp(-acceleration*(old?.065:.13),-.034,.034),setup);
+    suspension(state.roll,clampedDt,state.steerInput*.046*Math.min(1,Math.abs(state.speed)/(old?.16:.10)),setup);
     // Vertical hop suspension spring
     if (state.hopHeight > 0 || state.hopVel !== 0) {
       state.hopHeight += state.hopVel * clampedDt;
@@ -1210,18 +1179,28 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     resetToStart();
   }
 
+  // Swap between the two ways of driving. Both share the car, its setup and the circuit.
+  function setBasic(value) {
+    state.basic = basic = Boolean(value);
+    smoothCurvatures = basic ? feel.basic : feel.pro;
+    resetToStart();
+  }
+
   return {
     world,
     state,
+    setBasic,
     keys,
     stepPhysics,
     sampleTrackAtArcLength,
+    safeSpeed,
     setTrack,
     teleportToSector,
     resetToStart,
     setAutopilot,
     setTouchKey,
     setNitroHeld: value => { nitroHeld=Boolean(value); },
+    setBrakeHeld,
     clearTouchKeys,
     notifyLightsOut,
     onLapComplete: (cb) => {

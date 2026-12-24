@@ -26,9 +26,12 @@ export function tune(input = {}) {
   const cd=.54+.034*n+.021*p+.039*r+.026*f+.00048*wing**2*rearEffect;
   const load=.2+.035*wing*rearEffect+(.076*n+.041*p+.047*r+.082*f+.018*p*Math.max(0,f))*(.6+.4*Math.min(1,wing/8));
   const balance=.074*n-.028*f-.043*r-.006*(wing-8)*rearEffect;
-  // A mismatched axle pair loses usable grip. Extra load has diminishing returns.
-  const grip=1+.26*Math.tanh((load-.48)*2.3)-.62*Math.abs(balance);
-  return {...setup,cd,load,balance,grip,top:Math.cbrt(.57072/cd),
+  // A mismatched axle pair loses usable grip. Extra downforce helps less and less while its drag keeps growing,
+  // so each circuit has its own best kit. Cars.js applies this same number to the corner limits.
+  const grip=(load/.48)**.2*(1-.62*Math.abs(balance));
+  // Basic mode keeps the grip curve of v2.0.
+  const basicGrip=1+.26*Math.tanh((load-.48)*2.3)-.62*Math.abs(balance);
+  return {...setup,cd,load,balance,grip,basicGrip,top:Math.cbrt(.57072/cd),
     response: Math.sqrt(spring/100)*(1-(damping-70)*.002),
     curb:1+(spring-100)*.006+Math.abs(damping-70)*.005,
     duration:450/shot, thrust:shot/100};

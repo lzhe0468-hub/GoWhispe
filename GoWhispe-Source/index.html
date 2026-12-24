@@ -90,6 +90,10 @@
             <div class="model-picker"><button data-car="1" aria-pressed="true">G</button><button data-car="3" aria-pressed="false">H</button><button data-car="2" aria-pressed="false">O</button><button disabled title="Coming soon">S</button><button disabled title="Coming soon">T</button></div>
           </nav>
           <section class="hero-car">
+            <div class="level-picker" role="group" aria-label="Driving mode">
+              <button type="button" data-level="basic" aria-pressed="true">Basic</button><button type="button" data-level="pro" aria-pressed="false">Pro</button>
+              <small id="level-note" data-live></small>
+            </div>
             <p data-live><span id="car-class">Petrol Formula</span><span id="car-name" hidden>G</span></p>
             <dl id="car-facts">
               <div><dt>Best lap</dt><dd id="fact-lap" data-live></dd></div>
@@ -162,7 +166,7 @@
               <details>
                 <summary>Keys</summary>
                 <div class="help-keys">
-                  <div><kbd>W</kbd> Accelerate</div><div><kbd>S</kbd> Brake</div>
+                  <div><kbd>W</kbd> Accelerate</div><div><kbd>S</kbd><kbd>Enter</kbd> Brake</div>
                   <div><kbd>A D</kbd> Steer</div><div><kbd>Shift</kbd> Nitrous</div>
                   <div><kbd>R</kbd> Restart</div><div><kbd>P</kbd> Auto drive</div>
                 </div>
@@ -197,7 +201,7 @@
           <div class="finish-actions-row">
             <button id="btn-finish-race-again" class="welcome-start-btn finish-action-btn" type="button">
               <span class="welcome-start-text">RACE AGAIN</span>
-              <kbd class="welcome-enter-kbd">ENTER ↵</kbd>
+              <kbd class="welcome-enter-kbd">R</kbd>
             </button>
             <button id="btn-finish-autopilot" class="welcome-start-btn finish-action-btn finish-autopilot-btn" type="button">
               <span class="welcome-start-text">AUTO-PILOT</span>

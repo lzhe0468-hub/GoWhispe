@@ -1039,6 +1039,9 @@ body {
     0 0 28px rgba(0, 0, 0, 0.78);
 }
 
+/* Too fast for the next bend: lift or brake. */
+.speedo-digits.too-fast { color: #ff8a4c; }
+
 /* Hidden on Desktop 16:9 Viewports — Only shown in Mobile Responsive View */
 .mobile-touch-controls {
   display: none !important;

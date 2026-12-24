@@ -12,6 +12,8 @@ import { createGarage } from './Garage.js';
 import { installSettings, effectsChannel } from './Settings.js';
 import { createHomePlace } from './scene/HomePlace.js';
 import { createBestLapGhost } from './BestLapGhost.js';
+import { KMH } from './physics/Cars.js';
+import { BASIC_KMH } from './physics/Basic.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -874,12 +876,40 @@ async function initApp() {
 
   const nitroHUD = createGarage(physics,microKart,renderWelcome,scene.environment,cancelF1StartCountdown,
     ()=>({track:activeSplineData,manifest,road:activeCoaster.roadGeo,title:TRACK_CATALOG.find(item=>item.id===activeTrackId).title}));
-  const ghost = createBestLapGhost(microKart, document.querySelectorAll('.ghost-switch'), activeTrackId, physics.state);
+  // Basic is the driving of v2.0, Pro has corner limits. Remembered on this device, Basic for a first visit.
+  const levelKey='gowhispe.mode.v1';
+  try{physics.setBasic(localStorage.getItem(levelKey)!=='pro')}catch{physics.setBasic(true)}
+  // Laps of the two modes cannot be compared. Basic goes on with the v2.0 records, Pro has its own.
+  // Separate the revised T8 layout records from earlier layouts.
+  const recordId=()=> (physics.state.basic?'':'v21.') + (physics.state.setup.car===2?'gw02.':physics.state.setup.car===3?'gw03.':'') +
+    (activeTrackId==='shadow'?'shadow.v5':activeTrackId);
+  const ghost = createBestLapGhost(microKart, document.querySelectorAll('.ghost-switch'), recordId(), physics.state);
   scene.add(ghost.mesh);
   installFinish(microKart.kartRoot,renderWelcome);
-  // Separate the revised T8 layout records from earlier layouts.
-  const recordId=()=> (physics.state.setup.car===2?'gw02.':physics.state.setup.car===3?'gw03.':'') +
-    (activeTrackId==='shadow'?'shadow.v5':activeTrackId);
+  const levelButtons=document.querySelectorAll('[data-level]');
+  function showLevel(){
+    const {basic}=physics.state;
+    for(const b of levelButtons)b.setAttribute('aria-pressed',String((b.dataset.level==='basic')===basic));
+    document.getElementById('level-note').textContent=t(basic?'Hold W and steer':'Lift or brake for corners');
+  }
+  onLanguageChange(showLevel);
+  showLevel();
+  for(const button of levelButtons){
+    button.onclick=()=>{
+      const basic=button.dataset.level==='basic';
+      if(basic===physics.state.basic)return;
+      try{localStorage.setItem(levelKey,button.dataset.level)}catch{ /* private window */ }
+      physics.setAutopilot(false);
+      cancelF1StartCountdown();
+      hideFinishOverlay();
+      hideLapSplit();
+      physics.setBasic(basic);
+      keepGrid();
+      ghost.select(recordId(),physics.state);
+      showLevel();
+      showCarFacts();
+    };
+  }
   for(const button of document.querySelectorAll('[data-car]')){
     button.onclick=()=>{
       if(physics.state.setup.car===+button.dataset.car)return;
@@ -2327,6 +2357,14 @@ async function initApp() {
 
   window.addEventListener('keydown', (e) => {
     if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName) && !e.target.readOnly) return;
+    // Enter starts the race from the home page. On the track it is the right-hand brake and never restarts anything.
+    if (e.key === 'Enter' && elWelcomeOverlay?.classList.contains('hidden')) {
+      const finished = !elFinishOverlay.classList.contains('hidden');
+      if (finished && e.target?.closest?.('button')) return;
+      e.preventDefault(); // a button clicked earlier must not fire while braking
+      physics.setBrakeHeld(!finished);
+      return;
+    }
     if (e.repeat) return;
     if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') {
       if (e.target?.closest?.('.cam-pill, [data-car], .track-select-btn, #track-toggle, .ghost-switch, #open-garage, #open-lab, #open-controls, [data-lang]')) return;
@@ -2351,11 +2389,10 @@ async function initApp() {
       hideWelcomeDialog();
     } else if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       ghost.toggle();
-    } else if (e.code === 'KeyR') {
-      hideWelcomeDialog();
-      hideFinishOverlay();
-      hideLapSplit();
-      cancelF1StartCountdown();
+    } else if (e.code === 'KeyR' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Return: the whole race again, from the start lights.
+      if (elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden')) return;
+      startF1StartCountdown();
     } else if (e.code === 'KeyP') {
       hideWelcomeDialog();
       hideFinishOverlay();
@@ -2364,6 +2401,8 @@ async function initApp() {
     }
   });
 
+  window.addEventListener('keyup', (e) => { if (e.key === 'Enter') physics.setBrakeHeld(false); });
+
   let lastScaleKmh = -1;
   let lastActiveSegs = -1;
   let lastLapCurr = -1;
@@ -2371,19 +2410,21 @@ async function initApp() {
   let lastVisorStr = '';
 
   function updateHUD(st) {
-    // 1:150 N-Scale Speed in km/h (calibrated so 0.204 m/s cruise = 75 km/h, 0.289 m/s boost = 106 km/h)
     const absSpeed = Math.abs(st.speed);
-    const scaleKmh = Math.round(absSpeed * 102.35 * 3.6);
+    const scaleKmh = Math.round(absSpeed * (st.basic ? BASIC_KMH : KMH));
 
+    // Pro: the digits warn, .35 s early, when the car is too fast for the next bend. The bar is full at this car's top speed.
+    const fill = Math.min(1, absSpeed / st.topSpeed);
+    elScaleSpeed?.classList.toggle('too-fast', !st.basic && !st.autopilot && !st.raceFinished && absSpeed > physics.safeSpeed(1.08, .35));
     if (elScaleSpeed && scaleKmh !== lastScaleKmh) {
       lastScaleKmh = scaleKmh;
       elScaleSpeed.textContent = String(scaleKmh);
-      elScaleSpeed.closest('.hud-speedo-gauge').style.setProperty('--speed', Math.min(1, scaleKmh / 104).toFixed(3));
+      elScaleSpeed.closest('.hud-speedo-gauge').style.setProperty('--speed', fill.toFixed(3));
     }
 
     // Light up 0..18 angled speed segments (white to orange)
     const activeSegs =
-      scaleKmh <= 0 ? 0 : Math.min(18, Math.max(1, Math.round((scaleKmh / 104.0) * 18)));
+      scaleKmh <= 0 ? 0 : Math.min(18, Math.max(1, Math.round(fill * 18)));
     if (activeSegs !== lastActiveSegs && speedoSegEls.length === 18) {
       lastActiveSegs = activeSegs;
       for (let i = 0; i < 18; i++) {
@@ -2516,7 +2557,7 @@ async function initApp() {
   setCameraMode(urlParams.has('cam') ? (urlParams.get('cam') === '2' ? 2 : 1) : options.view);
   if (urlParams.get('sparks') === '1') {
     physics.setAutopilot(true);
-    physics.state.speed = 0.215;
+    physics.state.speed = 0.12;
     physics.state.isDrifting = true;
     physics.state.boostActive = 1.2;
     for (let step = 0; step < 26; step++) {

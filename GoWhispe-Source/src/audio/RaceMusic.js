@@ -28,7 +28,7 @@ function loadPack(track, src) {
 }
 
 // Pure mapping from car state to the mix, so it can be tested without audio.
-export function mixFor(state, topSpeed = .222) {
+export function mixFor(state, topSpeed = state.basic ? .222 : state.topSpeed || .235) {
   if (state.raceFinished) return { beat: 0, melody: .8, heat: 0, cutoff: 900 };
   const pace = clamp((state.speed || 0)/topSpeed);
   const last = (state.lapCount || 1) >= 3 ? .55 : 0;

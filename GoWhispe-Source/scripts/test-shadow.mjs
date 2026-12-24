@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildCoasterTrack} from '../src/scene/CoasterTrackBuilder.js';
 import {createKartPhysicsController} from '../src/physics/KartPhysicsController.js';
+import {drive} from '../src/physics/Driver.js';
 const context = new Proxy({}, {get(o,k){
   if(k in o)return o[k];
   if(k==='getImageData'||k==='createImageData')return (...args)=>({data:new Uint8ClampedArray(4*args.at(-2)*args.at(-1))});
@@ -18,26 +19,24 @@ const game=await createKartPhysicsController(track,manifest,buildCoasterTrack(tr
 const s=game.state;
 console.log(track.total_length_m,track.start_finish_index);
 const results=[];
-for(const mode of ['straight','flat','lift']){
+for(const mode of ['W only','W held, steering','driver']){
   game.resetToStart();
-  game.keys.forward=true;
+  game.clearTouchKeys();
+  game.setTouchKey('forward',true);
   game.notifyLightsOut();
   let hits=0,i=0;
   game.onRailImpact(()=>hits++);
   for(;i<3600 && s.lapCount===1;i++){
-    game.keys.left=mode!=='straight' && s.signedCurvature<-.25;
-    game.keys.right=mode!=='straight' && s.signedCurvature>.25;
-    const load=Math.abs(s.signedCurvature)*(s.speed/.195)**2;
-    game.keys.forward=mode!=='lift' || load<1.05;
+    if(mode!=='W only')drive(game,.95,{lift:mode==='driver'});
     game.stepPhysics(1/60);
   }
   assert.equal(s.lapCount,2);
   results.push({mode,hits,time:i/60});
 }
 console.table(results);
-const [straight,flat,lift]=results;
-assert(straight.time>flat.time);
-assert(flat.hits===0 && lift.hits===0);
+const [straight,flat,driver]=results;
+assert(straight.time>flat.time && flat.time>driver.time);
+assert(driver.hits===0);
 // Compare non-neighbouring centreline samples over the entire closed lap.
 const points=track.samples.map(p=>p.position);
 let gap=Infinity;
@@ -81,13 +80,11 @@ for(const course of [classic,track]){
   for(const car of [1,2]){
     s.setup=tune({car,wing:20,nose:2,floor:2,pod:2,tail:2});
     game.resetToStart();
-    game.keys.forward=true;
     game.notifyLightsOut();
     let hits=0;
     game.onRailImpact(()=>hits++);
     for(let i=0;i<3600 && s.lapCount===1;i++){
-      game.keys.left=s.signedCurvature<-.25;
-      game.keys.right=s.signedCurvature>.25;
+      drive(game,.95);
       game.stepPhysics(1/60);
     }
     console.log(course.id,car,s.setup.grip,hits,s.lastLapTime);

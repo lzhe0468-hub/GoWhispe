@@ -105,7 +105,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
     if(trial.signature!==signature()){clearTest();return}
     report.hidden=section!==0;
     if(!report.hidden&&report.dataset.angle!==String(draft.wing)){
-      renderTest(report,trial.rows,course().title,draft.wing);
+      renderTest(report,trial.rows,course().title,draft.wing,physics.state.basic);
       report.dataset.angle=String(draft.wing);
     }
   }
@@ -115,7 +115,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
     mode=3;azimuth=2.35;elevation=2.4;wind=25;
     refresh();
     try{
-      const rows=await wingTest(course(),draft);
+      const rows=await wingTest(course(),draft,physics.state.basic);
       if(id!==request||base!==signature())return;
       delete report.dataset.angle;
       trial={rows,signature:base};
@@ -177,7 +177,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
     get('cd').textContent='Cd '+draft.cd.toFixed(3);
     get('cl').textContent='−Cl '+draft.load.toFixed(3);
     showTest();
-    for(const [id,v] of [['straight',draft.top],['grip',draft.grip]]){
+    for(const [id,v] of [['straight',draft.top],['grip',physics.state.basic?draft.basicGrip:draft.grip]]){
       const change=Math.round((v-1)*1000)/10;
       get(id).textContent=(change>0?'+':'')+change.toFixed(1)+'%';
       get(id).style.color=change<0?'#ff9a80':change>0?'#8fd3a0':'';

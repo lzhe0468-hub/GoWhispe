@@ -5,6 +5,7 @@ import {buildMicroKart} from '../src/scene/MicroKartBuilder.js';
 import {buildCoasterTrack} from '../src/scene/CoasterTrackBuilder.js';
 import {buildApexGpSplineData,buildSuzukaGpSplineData} from '../src/scene/TrackPresets.js';
 import {createKartPhysicsController} from '../src/physics/KartPhysicsController.js';
+import {drive} from '../src/physics/Driver.js';
 import {parts,tune,fitAero} from '../src/physics/Setup.js';
 globalThis.document={createElement:()=>({getContext:()=>new Proxy({}, {get:(o,k)=>k in o?o[k]:String(k).endsWith('ImageData')?(...args)=>({data:new Uint8ClampedArray(4*args.at(-2)*args.at(-1))}):String(k).includes('Gradient')?()=>({addColorStop(){}}):()=>{}})})};
 const model=readFileSync('models/GW-01.glb');
@@ -42,12 +43,11 @@ for(const track of [classic,buildApexGpSplineData(),buildSuzukaGpSplineData()]){
     game.resetToStart();
     s.setup=tune({nose:v,pod:v,tail:v,floor:v});
     game.notifyLightsOut();
-    game.setTouchKey('forward',true);
-    for(let j=0;j<7200&&!s.lapTimes.length;j++)game.stepPhysics(1/60);
+    for(let j=0;j<7200&&!s.lapTimes.length;j++){drive(game);game.stepPhysics(1/60)}
     assert(s.lastLapValid);
     times.push(+s.lastLapTime.toFixed(3));
   }
-  console.log(track.id,'W only, 8 degrees, sprint / stock / high load',times);
+  console.log(track.id,'test driver, 8 degrees, sprint / stock / high load',times);
   assert(new Set(times).size===3);
   game.world.free();
 }

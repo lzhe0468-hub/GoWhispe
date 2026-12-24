@@ -53,6 +53,8 @@ const zh = {
   "Figure-eight crossover": "立体八字弯",
   "TIME TRIAL": "开始计时赛",
   "Driving controls": "驾驶操作",
+  "Driving mode":"驾驶模式","Basic":"基础","Pro":"进阶",
+  "Hold W and steer":"按住 W，只管转向","Lift or brake for corners":"进弯前要松油或刹车",
   "Accelerate": "加速",
   "Steer": "转向",
   "Brake": "刹车",
