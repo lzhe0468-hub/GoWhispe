@@ -1,14 +1,31 @@
 // Adaptive race music. Three seamless stems share one clock: beat, melody and heat (top layer).
 // The tempo is set by the start gantry: one lamp = two beats, so the hook lands as the lights go out.
-import beatURL from './music/suzuka-beat.mp3?url&inline';
-import melodyURL from './music/suzuka-melody.mp3?url&inline';
-import heatURL from './music/suzuka-heat.mp3?url&inline';
-import introURL from './music/suzuka-intro.mp3?url&inline';
-
-const songs = { suzuka_gp: { loop: 54.4, stems: { beat: beatURL, melody: melodyURL, heat: heatURL, intro: introURL } } };
+const songs = { suzuka_gp: { loop: 54.4, src: './music/suzuka_gp.js' } };
 const HEAD = .2;            // loop points sit inside the file, away from the MP3 edges
 const key = 'gowhispe.music.v1', switchKey = 'gowhispe.music.on.v1';
 const clamp = v => Math.max(0, Math.min(1, v));
+
+const packPromises = {};
+function decodeBase64(b64) {
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+function loadPack(track, src) {
+  const cached = window.__GOWHISPE_MUSIC__?.[track];
+  if (cached) return Promise.resolve(cached);
+  return packPromises[track] ??= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.onload = () => {
+      const data = window.__GOWHISPE_MUSIC__?.[track];
+      data ? resolve(data) : reject(new Error(`Missing music pack: ${track}`));
+    };
+    script.onerror = () => { delete packPromises[track]; reject(new Error(`Failed to load ${src}`)); };
+    document.head.appendChild(script);
+  });
+}
 
 // Pure mapping from car state to the mix, so it can be tested without audio.
 export function mixFor(state, topSpeed = .222) {
@@ -27,10 +44,12 @@ export function createRaceMusic(isSoundOn) {
   function preload(track) {
     const song = songs[track];
     if (!song) return null;
-    return loaded[track] ??= Promise.all(Object.entries(song.stems).map(async ([name, url]) => {
-      const data = await (await fetch(url)).arrayBuffer();
-      return [name, await new OfflineAudioContext(2, 1, 44100).decodeAudioData(data)];
-    })).then(Object.fromEntries).catch(error => { console.error('Music unavailable', error); delete loaded[track]; return null; });
+    return loaded[track] ??= loadPack(track, song.src)
+      .then(stems => Promise.all(Object.entries(stems).map(async ([name, b64]) => (
+        [name, await new OfflineAudioContext(2, 1, 44100).decodeAudioData(decodeBase64(b64))]
+      ))))
+      .then(Object.fromEntries)
+      .catch(error => { console.error('Music unavailable', error); delete loaded[track]; return null; });
   }
   function open() {
     if (!ctx) {

@@ -1,4 +1,7 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { buildMusicPacks } from './build-music.mjs';
+
+await buildMusicPacks();
 
 const dist = new URL('../dist/', import.meta.url);
 const [html, assetNames, manifest, track] = await Promise.all([
