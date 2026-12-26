@@ -14,9 +14,11 @@ import ninjagoPodLeftURL from './textures/gw03-ninjago-pod-left.webp?url&inline'
 import carbonPodURL from './textures/gw01-carbon-pod.webp?url&inline';
 import rossoPodURL from './textures/gw01-rosso-pod.webp?url&inline';
 import {t} from './i18n.js';
+import {hybridLivery,gold} from './HybridLivery.js';
+import {sharkPaints,setSharkPaint} from './scene/ChameleonPaint.js';
 import './finish.css';
 
-const paints=[['Factory','Carbon Drift','Rosso Whisper'],['Factory','Graphite cheetah','Sandstorm copper'],['Factory','Violet phantom','NINJAGO LEGENDS']];
+const paints=[['Factory','Carbon Drift','Rosso Whisper'],['Factory','Graphite cheetah','Sandstorm copper'],['Factory','Violet phantom','NINJAGO LEGENDS'],sharkPaints];
 // Options are saved by index: only ever append to these lists.
 // [name, face, accent, metalness, roughness]
 const shared=[['Factory'],['Ice','#eef3fb','#8fa9c9',.5,.24],['Carbon','#23262f','#8b95a5',.55,.34],['Gold','#eeb03a','#fff1c4',.68,.22],['Scarlet','#e3141f','#ffe3dc',.42,.26],['Turquoise','#0fd9b8','#0c3a3c',.45,.24]];
@@ -25,7 +27,7 @@ const wheelColors={
   gt:[...shared,['Bronze','#a56a35','#f3ddb0',.7,.27],['Black red','#15171c','#ff2a1c',.5,.3],['Champagne','#d9c39a','#6b5330',.66,.24]],
 };
 const brakeColors=[['Factory'],['Ice','#f0f5ff'],['Carbon','#202331'],['Gold','#ffb323'],['Scarlet','#ff1924'],['Turquoise','#00ffcf'],['Orange','#ff6a1a'],['Cobalt','#1f62ff'],['Lime','#b4f52a']];
-const setOf=id=>id===1?'gt':'open';
+const setOf=id=>id===1||id===3?'gt':'open';
 const swatch=(list,j)=>!j?'linear-gradient(125deg,#777,#fff,#333)':list[j][2]?`linear-gradient(125deg,${list[j][1]} 62%,${list[j][2]} 63%)`:list[j][1];
 
 // Sidepod emblems. The projection leans inboard, so a tall emblem runs up the flank and
@@ -94,7 +96,7 @@ function without(mesh,wheel,test){
 
 function finishModel(model,kind,maps,decals){
   if(!model)return ()=>{};
-  const gt=kind===1,hybrid=kind===2;
+  const gt=kind===1,hybrid=kind===2,shark=kind===3;
   model.updateWorldMatrix(true,true);
   const updates=[];
   const set=setOf(kind),palette=wheelColors[set];
@@ -102,15 +104,15 @@ function finishModel(model,kind,maps,decals){
     m.color.copy(stock.color);m.metalness=stock.metalness;m.roughness=stock.roughness;
     if(index){m.color.set(palette[index][1]);m.metalness=palette[index][3];m.roughness=palette[index][4]}
   };
-  const alloy=hybrid?'Brushed Alloy':gt?'Bright smoked aluminium':'Machined titanium';
-  const stockTrim=hybrid?'#d98a4e':gt?'#e0212b':'#ff7a1c';
-  const stockBrake=hybrid?'#c8763c':gt?'#dc0912':'#4b515c';
+  const alloy=shark?'Wheel grey':hybrid?'Brushed Alloy':gt?'Bright smoked aluminium':'Machined titanium';
+  const stockTrim=shark?'#aeb5b9':hybrid?gold:gt?'#e0212b':'#ff7a1c';
+  const stockBrake=shark?'#b3121a':hybrid?gold:gt?'#dc0912':'#4b515c';
   for(const name of ['FrontL','FrontR','RearL','RearR']){
     const wheel=model.getObjectByName(name);
     if(!wheel)continue;
     const front=name.startsWith('Front'),d=Math.sign(wheel.position.x),radius=wheel.position.y;
-    const h=gt ? .733 : hybrid ? (front?.82:1.13) : front ? .845 : 1.105;
-    const R=gt?1.375:radius*.585;
+    const h=shark ? (front?.74:.90) : gt ? .733 : hybrid ? (front?.82:1.13) : front ? .845 : 1.105;
+    const R=shark?(radius-.33)/1.025:gt?1.375:radius*.585;
     const swap=(mesh,test)=>{
       const original=mesh.geometry,bare=without(mesh,wheel,test);
       updates.push(([,style])=>{mesh.geometry=style?bare:original});
@@ -125,7 +127,9 @@ function finishModel(model,kind,maps,decals){
         mesh.material=stock.clone();
         // On H this material also covers the disc, which stays bare metal behind a new wheel.
         updates.push(([,style,color])=>colorize(mesh.material,hybrid&&style?0:color,stock));
-        swap(mesh,gt?r=>r>.19&&r<1.38:hybrid?(r,x)=>x>h-.13&&r>.12:r=>r>.19&&r<radius*.54);
+        swap(mesh,shark?r=>r>.32:gt?r=>r>.19&&r<1.38:hybrid?(r,x)=>x>h-.13&&r>.12:r=>r>.19&&r<radius*.54);
+      }else if(shark&&n==='Brushed steel'){
+        swap(mesh,r=>r>.2&&r<radius-.375);
       }else if(hybrid&&n==='Forged Carbon'){
         swap(mesh,r=>r>.34&&r<radius*.61);
       }else if(hybrid&&n==='HV Copper'){
@@ -156,6 +160,7 @@ function finishModel(model,kind,maps,decals){
       trim.material.color.set(color?palette[color][2]:stockTrim);
       trim.material.metalness=.45;trim.material.roughness=.25;
     });
+    if(shark)continue; // its own calipers stay visible behind every wheel and are painted below
     // The caliper belongs to the upright, so it stays still while the wheel turns.
     const paint=new T.MeshStandardMaterial({metalness:.25,roughness:.3});
     const caliper=buildCaliper(gt,R,h,d,front?-1:1,paint);
@@ -166,6 +171,18 @@ function finishModel(model,kind,maps,decals){
       paint.color.set(brake?brakeColors[brake][1]:stockBrake);
     });
   }
+  if(shark)updates.push(([paint])=>setSharkPaint(model,sharkPaints[paint]));
+  if(shark)model.traverse(mesh=>{
+    if(mesh.material?.name!=='Caliper red')return;
+    const paint=mesh.material=mesh.material.clone(),stock=paint.color.clone();
+    updates.push(([,,,brake])=>brake?paint.color.set(brakeColors[brake][1]):paint.color.copy(stock));
+  });
+  // The cut corner of the G on the rear endplates has to stand out from the plate of each livery.
+  if(kind===0)model.traverse(mesh=>{
+    if(mesh.material?.name!=='Race accent')return;
+    const accent=mesh.material=mesh.material.clone(),stock=accent.color.clone();
+    updates.push(([paint])=>paint?accent.color.set(paint===1?'#1fc4a0':'#e0212b'):accent.color.copy(stock));
+  });
   const inv=model.matrixWorld.clone().invert();
   model.traverse(mesh=>{
     if(!mesh.material)return;
@@ -175,7 +192,7 @@ function finishModel(model,kind,maps,decals){
       parent=parent.parent;
     }
     const stock=mesh.material,n=stock.name;
-    const match=hybrid?['Titanium Mist','Forged Carbon','HV Copper','ERS Teal']:gt?['Torch red','Onyx black','Racing scarlet']:['Ice pearl','Solar flare'];
+    const match=shark?[]:hybrid?['Titanium Mist','Forged Carbon','HV Copper','ERS Teal']:gt?['Torch red','Onyx black','Racing scarlet']:['Ice pearl','Solar flare'];
     if(!match.includes(n))return;
     const geo=mesh.geometry.clone(),p=geo.attributes.position;
     const local=inv.clone().multiply(mesh.matrixWorld),v=new T.Vector3(),coords=[],uv=[];
@@ -196,12 +213,15 @@ function finishModel(model,kind,maps,decals){
     const variants=new Map();
     updates.push(([paint,,,brake])=>{
       const key=n==='Torch red'?paint*10+brake:paint;
-      if(!key){mesh.material=stock;return}
+      // The factory finish of H: teal and gold on white. Wings keep their plain white, only their metal turns gold.
+      const own=hybrid&&!key&&(!wing||n==='HV Copper')?hybridLivery(n):null;
+      if(!key&&!own){mesh.material=stock;return}
       if(!variants.has(key)){
         const m=stock.clone();
-        m.emissive.set(0);m.emissiveIntensity=1;
+        if(!own){m.emissive.set(0);m.emissiveIntensity=1}
         let code='';
-        if(hybrid){
+        if(own){code=own.code??'';if(own.tint)m.color.set(own.tint)}
+        else if(hybrid){
           if(n==='Titanium Mist'){
             m.color.set(0xffffff);
             m.map=maps[paint===1?2:3];
@@ -212,7 +232,8 @@ function finishModel(model,kind,maps,decals){
               m.map=maps[paint===1?2:3];
               m.color.set(0xffffff);
               m.metalness=.35;m.roughness=.26;
-              code='if(q.z> -8.0 && q.y<3.2) diffuseColor.rgb=vec3('+new T.Color(paint===1?'#180d33':'#0b1d4a').toArray().join(',')+');';
+              code='if(q.z> -8.0 && q.y<3.2) diffuseColor.rgb=vec3('+new T.Color(paint===1?'#180d33':'#0b1d4a').toArray().join(',')+');'
+                +'if(q.z< -8. && abs(q.x)>4.2) diffuseColor.rgb=diffuse*texture2D(map,vec2(.062,.884)).rgb;'; // plain endplate under the letter
             }else if(!pod){
               m.map=maps[paint===1?2:3];
               m.color.set(0xffffff);
@@ -273,10 +294,11 @@ function finishModel(model,kind,maps,decals){
         if(code){
           m.customProgramCacheKey=()=>code;
           m.onBeforeCompile=s=>{
+            for(const k in own?.maps)s.uniforms[k]={value:own.maps[k]};
             if(other)s.uniforms.otherSide={value:other};
             if(emblem){s.uniforms.emblemRight={value:emblem[0]};s.uniforms.emblemLeft={value:emblem[1]??emblem[0]}}
             s.vertexShader='attribute vec4 finishPos; varying vec4 q;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nq=finishPos;');
-            s.fragmentShader='varying vec4 q;\n'+(other?'uniform sampler2D otherSide;\n':'')+(emblem?'uniform sampler2D emblemRight,emblemLeft;\n':'')+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+code);
+            s.fragmentShader='varying vec4 q;\n'+Object.keys(own?.maps??{}).map(k=>`uniform sampler2D ${k};\n`).join('')+(other?'uniform sampler2D otherSide;\n':'')+(emblem?'uniform sampler2D emblemRight,emblemLeft;\n':'')+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+code).replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n'+(own?.metal??''));
           };
         }
         variants.set(key,m);
@@ -291,7 +313,7 @@ export function installFinish(kart,showcase){
   const maps=[flank(false),flank(true),loadWrap(violetRightURL),loadWrap(ninjagoRightURL),loadWrap(carbonRightURL),loadWrap(rossoRightURL),loadWrap(violetLeftURL),loadWrap(ninjagoLeftURL),loadWrap(carbonLeftURL),loadWrap(rossoLeftURL)];
   const ninjago=[loadDecal(ninjagoPodRightURL),loadDecal(ninjagoPodLeftURL)];
   const decals={0:[null,[loadDecal(carbonPodURL)],[loadDecal(rossoPodURL)]],2:[null,[loadDecal(violetPodURL)],ninjago]};
-  const cars=['GW-01','GW-02','GW-03'].map((name,i)=>{
+  const cars=['GW-01','GW-02','GW-03','GW-04'].map((name,i)=>{
     const apply=[kart,showcase.preview,showcase.reflection].map(root=>finishModel(root.getObjectByName(name),i,maps,decals));
     const key='gowhispe.finish.v1.'+(i+1);
     let stored;
@@ -310,7 +332,7 @@ export function installFinish(kart,showcase){
   const panel=document.createElement('section');
   panel.id='finish';panel.hidden=true;panel.dataset.live='';
   home.before(panel);
-  const slotToId=[0,2,1,-1,-1];
+  const slotToId=[0,2,1,3,-1];
   let id=0;
   function draw(){
     const {groups,config}=cars[id];
@@ -320,7 +342,7 @@ export function installFinish(kart,showcase){
       <nav>${[...'GHOST'].map((letter,i)=>`<button data-slot="${i}" aria-pressed="${i===activeSlot}" ${slotToId[i]>=0?'':'disabled'}>${letter} ${slotToId[i]>=0?'':'<span>'+t('Coming soon')+'</span>'}</button>`).join('')}</nav>
       <div id="turntable"><small>${t('Drag to rotate')}</small><button id="angle">${t('Side view')}</button></div>
       <aside>${groups.map((g,k)=>`<section class="${['livery','wheel','tone','tone'][k]}"><h3>${t(['Livery','Wheel style','Wheel color','Caliper color'][k])} <em>${k?t(g[config[k]]):''}</em></h3>
-        <div>${g.map((label,j)=>`<button data-group="${k}" data-option="${j}" aria-label="${t(label)}" title="${t(label)}" aria-pressed="${j===config[k]}">${k>1?`<i style="background:${swatch(k===2?wheelColors[setOf(id)]:brakeColors,j)}">${j?'':'↺'}</i>`:k?wheelIcon(setOf(id),j):t(label)}</button>`).join('')}</div></section>`).join('')}</aside>`;
+        <div>${g.map((label,j)=>`<button data-group="${k}" data-option="${j}" aria-label="${t(label)}" title="${t(label)}" aria-pressed="${j===config[k]}">${k>1?`<i style="background:${swatch(k===2?wheelColors[setOf(id)]:brakeColors,j)}">${j?'':'↺'}</i>`:k?wheelIcon(setOf(id),j,id===3):t(label)}</button>`).join('')}</div></section>`).join('')}</aside>`;
     const view=panel.querySelector('#turntable');
     let start;
     view.onpointerdown=e=>{if(e.target!==view)return;view.setPointerCapture(e.pointerId);start=e.clientX};

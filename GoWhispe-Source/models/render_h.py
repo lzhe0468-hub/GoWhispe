@@ -1,4 +1,4 @@
-"""Render studio preview angles of GW-03.glb (H Hybrid Formula) into Previews/."""
+"""Render studio preview angles of GW-03.glb (H Hybrid Formula) into Previews/H/."""
 import math
 import sys
 from pathlib import Path
@@ -6,11 +6,16 @@ import bpy
 from mathutils import Vector
 
 root = Path(__file__).resolve().parent
-previews = root.parent.parent / "Previews"
+previews = root.parent.parent / "Previews" / "H"
 previews.mkdir(parents=True, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(root / "GW-03.glb"))
+
+# Alternates share the pivot of the stock parts, so show the stock kit only.
+for o in bpy.data.objects:
+    if o.parent and o.parent.name in {"Floor2", "Tail0", "Tail2", "Nose0", "Nose0L", "Nose0R", "Nose2", "Nose2L", "Nose2R"}:
+        o.hide_render = True
 
 s = bpy.context.scene
 s.render.engine = "CYCLES"

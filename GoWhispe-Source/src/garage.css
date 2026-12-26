@@ -39,11 +39,11 @@
 }
 #garage [hidden]{display:none!important}
 #q-note{padding-bottom:0}
-@media(min-width:821px) and (max-height:850px){
+@media(min-width:821px) and (max-height:900px){
  #garage{padding:18px 3vw}
  #garage header{padding-bottom:12px}
  .lab-form{gap:8px;padding:16px}
- .lab-screen{min-height:calc(100dvh - 100px)}
+ .lab-screen{min-height:calc(100dvh - 108px)}
  .lab-screen nav{padding:9px}
  #garage .inlet{padding-top:9px}
  .lab-screen p{padding-block:6px}
@@ -88,23 +88,8 @@
 #garage #coeff button{font:600 13px Consolas,monospace;padding:5px;color:#f4f2ee;margin-left:4px}
 #aero-tip{position:fixed;z-index:2147483646;pointer-events:none;box-sizing:border-box;width:min(324px,calc(100vw - 20px));border:1px solid #828280;border-radius:7px;box-shadow:0 12px 36px #0008;background:#222221fc;color:#ebeae6;font:14px/1.65 Arial,sans-serif;padding:14px 16px;white-space:normal;text-align:left}
 #aero-tip strong{display:block;color:#f4f2ee;margin-bottom:5px}
-#garage #run-test{margin-left:auto}
 #garage .lab-screen nav button{padding:9px 10px}
-#test-report{background:#282827;border-top:1px solid #515150;padding:8px 16px}
-.test-line{display:flex;align-items:center;justify-content:space-between;color:#8fd3a0}
-#test-report table{width:100%;font:13px/1.5 Consolas,monospace;text-align:right;font-variant-numeric:tabular-nums}
-#test-report th{font-weight:400;color:#b8b8b5}
-#test-report th:first-child{text-align:left}
-#test-report .win{color:#8fd3a0;font-weight:bold}
-#garage #test-report button{font-size:12px;padding:4px 9px}
-#garage #test-report p{padding:4px 0 0;line-height:1.5;color:#d6d5d2}
-#garage .lab-screen:has(#test-report:not([hidden])) .lab-model{min-height:245px}
-#garage .lab-screen:has(#test-report:not([hidden])) #q-note{display:none}
-@media(max-width:580px){#garage .lab-screen nav button{padding:7px 6px}#test-report{padding:8px}#test-report table{font-size:11px}#garage #test-report button{padding:4px}}
-
-@media(max-width:510px){#test-report tr>:nth-child(2),#test-report tr>:nth-child(3){display:none}}
-
-.test-insight{color:#f3f2ef;font-size:13px;line-height:1.5;margin-top:3px}
+@media(max-width:580px){#garage .lab-screen nav button{padding:7px 6px}}
 
 #legend i.scale{display:block;width:auto;height:12px;border-radius:2px;margin:4px 10px 0}
 #legend .ticks{position:relative;display:block;height:16px;margin:0 10px}
@@ -131,3 +116,15 @@
 #garage #floor-read small{margin-left:10px;font:12px Consolas,monospace;color:#b6b5b2}
 #garage #floor-read p{grid-column:1/-1;padding:0}
 @media(max-width:580px){#floor-read{grid-template-columns:1fr}}
+/* Hold to compare with the stock aero kit. */
+#garage #peek{margin-left:auto;min-width:138px;touch-action:none;user-select:none;-webkit-user-select:none}
+#garage #peek:disabled{opacity:.45;cursor:default}
+#garage #peek[aria-pressed=true]{background:#eceae6;border-color:#eceae6;color:#1b1b1b}
+.lab-model.peeking{box-shadow:inset 0 0 0 2px #eceae6}
+
+/* Three angles share the panel with the parts, so each one takes a single row. */
+#garage [data-field="0"] label{display:grid;grid-template-columns:auto minmax(60px,1fr) 5.6em;gap:10px}
+#garage [data-field="0"] label>span{min-width:8.6em}
+#garage [data-field="0"] label input{grid-row:1;grid-column:2;margin:0}
+#garage [data-field="0"] label output{grid-row:1;grid-column:3;text-align:right;white-space:nowrap;font-size:13px}
+#garage .unused{display:none}

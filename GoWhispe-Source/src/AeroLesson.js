@@ -1,8 +1,3 @@
-import {t} from './i18n.js';
-import {tune} from './physics/Setup.js';
-import {createKartPhysicsController} from './physics/KartPhysicsController.js';
-import { drive } from './physics/Driver.js';
-
 const say=(zh,en)=>document.documentElement.lang==='zh-CN'?zh:en;
 const tips={
   q:['Q 准则 · 哪里有涡？','Q criterion · Where is the swirl?',
@@ -30,8 +25,14 @@ const tips={
     '风洞里吹向赛车的空气速度。增大后，速度色带和车底流速会变化。对比两种空套时保持一致。它不会改变赛道上的车速。',
     'The air speed approaching the car. Increasing it changes the velocity colors and underbody speeds. Keep it fixed between setups. It does not change driving speed.'],
   wing:['尾翼攻角 · 直道还是弯道？','Wing angle · Straights or corners?',
-    '提高攻角会同时增加阻力和下压力。直道可能损失时间，高速弯可能追回时间。先猜哪种更快，再运行左侧尾翼实验。',
-    'Increasing angle adds both drag and downforce. You can lose time on straights and recover it in fast corners. Predict the winner, then run the wing test.'],
+    '层数决定这片尾翼能给多少下压力，攻角在范围内微调。攻角越大，下压力和阻力都越大。太陡时气流贴不住翼面，下压力反而减少，阻力继续增加，这叫失速：单层约 10°、双层约 12°、三层约 17° 开始。只加大尾翼，车尾更稳，车头更难转进弯。这是 G、H 进阶模式的游戏设定，不是 CFD。',
+    'Elements set how much downforce the wing can give. The angle tunes within that range and adds drag too. Too steep and the flow lets go: downforce falls while drag keeps rising. That is stall, from about 10° with one element, 12° with two, 17° with three. A bigger rear wing alone steadies the tail but makes the nose slower to turn in. Game tuning for G and H in Pro, not CFD.'],
+  pitch:['前翼俯仰角 · 车头听不听话','Front wing angle · Does the nose obey?',
+    '角度越大，前翼下压力越大，车头越容易转进弯，阻力也越大，进车底的空气越少。用它微调：觉得推头就加一点，觉得车头太灵敏就减一点。太陡会失速：单层约 9°、双层约 11°、多层约 12° 开始。这是 G、H 进阶模式的游戏设定，不是 CFD。',
+    'More angle gives more front downforce and a nose that turns in more easily, but adds drag and leaves less air for the floor. Use it to fine-tune: add a little if the car pushes wide, take some off if the nose is nervous. Too steep and it stalls, from about 9° with one element, 11° with two, 12° with a cascade. Game tuning for G and H in Pro, not CFD.'],
+  plate:['端板外扩角 · 用涡推开前轮的乱流','Endplate outwash · A vortex against tyre wake',
+    '端板后缘往外张，会卷起一股涡，把前轮的乱流推到车外：前轮阻力变小，进车底的空气更干净。但涡自己也要消耗能量，这就是诱导阻力，角度越大涨得越快，前翼自己的下压力也会少一点。翼片越多，涡越强，需要的角度越小。在表面压力里看前轮的红色：越淡，阻力越小。这是 G、H 进阶模式的游戏设定，不是 CFD。',
+    'Turning the rear edge of the endplate outward rolls up a vortex that pushes the front tyre wake away from the car: less tyre drag and cleaner air for the floor. The vortex itself costs energy, which is induced drag. That cost grows quickly with angle, and the wing loses a little downforce. More elements make a stronger vortex and need less angle. In the pressure view, watch the red on the front tyres: paler means less drag. Game tuning for G and H in Pro, not CFD.'],
   grip:['高速弯抓地力 · 相对原厂','Fast corner grip · Relative to stock',
     '这是游戏的高速弯抓地指标，综合下压力和前后平衡。正数表示提升。它随实际速度和弯道曲率起作用，提升 10% 不等于圈速快 10%。',
     'A game estimate combining load and aero balance. Positive means more grip. Its effect depends on speed and curvature. A 10% gain does not mean a 10% faster lap.'],
@@ -77,47 +78,4 @@ export function explain(panel){
   window.addEventListener('scroll',hide,true);
   window.addEventListener('resize',hide);
   return hide;
-}
-
-// A separate controller has no keyboard listeners, ghost recorder or race callbacks.
-export async function wingTest({track,manifest,road},draft,basic=false){
-  const game=await createKartPhysicsController(track,manifest,road,false);
-  try{
-    game.setBasic(basic);
-    return [0,20].map(wing=>{
-      game.resetToStart();
-      const s=game.state;
-      s.setup=tune({...draft,wing});
-      game.notifyLightsOut();
-      const marks=[0];
-      for(let i=0;i<7200&&!s.lapTimes.length;i++){
-        if(basic)game.setTouchKey('forward',true);else drive(game);
-        game.stepPhysics(1/60);
-        if(marks.length<3&&s.lapDistance>=track.total_length_m*marks.length/3)marks.push(s.currentLapTime);
-      }
-      if(!s.lastLapValid||marks.length!==3)throw Error('Incomplete test lap');
-      return {setup:s.setup,values:[marks[1],marks[2]-marks[1],s.lastLapTime-marks[2],s.lastLapTime]};
-    });
-  }finally{game.world.free()}
-}
-
-export function renderTest(box,rows,title,angle,basic=false){
-  const [a,b]=rows;
-  const diff=b.values.map((v,i)=>v-a.values[i]);
-  const delta=diff[3];
-  const winner=delta<0?'B':'A';
-  const gap=Math.abs(delta).toFixed(3);
-  const summary=Math.abs(delta)<.0005?say('两组同速','Tie'):say(winner+' 快 '+gap+' 秒',winner+' faster by '+gap+' s');
-  const splitNames=say(['前段','中段','后段'],['first','middle','last']);
-  const insight=diff.slice(0,3).map((d,i)=>{
-    const name=splitNames[i];
-    if(Math.abs(d)<.0005)return name+say('持平',' tied');
-    const value=Math.abs(d).toFixed(3);
-    return name+say((d<0?'快 ':'慢 ')+value+' 秒',(d<0?' gained ':' lost ')+value+' s');
-  }).join(say('，',', '));
-  const cell=(v,i)=>'<td class="'+(Math.abs(diff[i])<.0005?'':(diff[i]<0)===(v===b)?'win':'')+'">'+v.values[i].toFixed(3)+'</td>';
-  box.innerHTML='<div class="test-line"><strong>'+t(title)+' · '+t(basic?'Basic':'Pro')+'　·　'+summary+'</strong><button id="end-test">'+say('收起','Close')+'</button></div>'+
-    '<table><thead><tr><th>'+say('试装','Preview')+'</th><th>Cd</th><th>−Cl</th>'+say('<th>前段</th><th>中段</th><th>后段</th><th>整圈 / 秒</th>','<th>First</th><th>Middle</th><th>Last</th><th>Lap / s</th>')+'</tr></thead><tbody>'+
-    rows.map((v,i)=>'<tr><th><button data-trial="'+i+'" aria-pressed="'+(v.setup.wing===angle)+'">'+(i?'B · 20°':'A · 0°')+'</button></th><td>'+v.setup.cd.toFixed(3)+'</td><td>'+v.setup.load.toFixed(3)+'</td>'+v.values.map((_,j)=>cell(v,j)).join('')+'</tr>').join('')+
-    '</tbody></table><div class="test-insight">'+say('B 相对 A　','B vs A　')+insight+'</div><p>'+(basic?say('基础模式：仅改变尾翼攻角，静止起步只按 W，按里程三等分，青色更快。这个模式没有过弯限速。不转向时，下压力让车少往外漂；转向熟练后，差别主要来自阻力。结果不计入纪录。','Basic mode. Only wing angle changes. Standing start, W only, equal distance thirds. Cyan wins each column. There is no corner limit here. Without steering, downforce keeps the car from drifting wide. Steered well, the difference is mostly drag. No records saved.'):say('进阶模式：仅改变尾翼攻角，静止起步，模拟车手按弯道限速收油和刹车，按里程三等分，青色更快。点 A / B 试装，比较云图和系数，再换赛道复测。结果不计入纪录。','Pro mode. Only wing angle changes. Standing start. A simulated driver lifts and brakes for the corner limits. Equal distance thirds. Cyan wins each column. Preview A / B, compare the map and coefficients, then try another track. No records saved.'))+'</p>';
 }

@@ -1,7 +1,7 @@
 // One palette per circuit. The home page track and the race HUD read the same two colours.
 export const themes = {
   coaster: { main: '#19e5ff', second: '#ffb43c' },   // desk at night: cyan and amber
-  apex_gp: { main: '#b58cff', second: '#5ffaff' },   // desk grand prix: violet and ice
+  apex_gp: { main: '#9ad2f2', second: '#e2b65c' },   // snow peaks: moonlit ice and gilt
   suzuka_gp: { main: '#ff3fa4', second: '#2ff3ff' }, // rainy Tokyo: neon pink and cyan
   shadow: { main: '#f2c25a', second: '#35d3bd' },    // Gulf dusk: brass and tile turquoise
 };

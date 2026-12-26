@@ -6,11 +6,13 @@ export const KMH = 320/.235;
 
 // top: km/h on the flat with the stock kit. The rest are desk m/s².
 // launch: traction limit off the line. drag: air drag at top speed, which also sets engine power.
-// brake: tyres on the brakes. grip: cornering without downforce. aero: extra cornering at top speed from downforce.
-const formula = { top: 320, launch: .16, drag: .09, brake: .24, grip: .065, aero: .25 };
+// brake: tyres on the brakes without downforce. Downforce adds the same aero·v² as in a bend. grip: cornering without downforce. aero: extra cornering at top speed from downforce.
+const formula = { top: 320, launch: .16, drag: .09, brake: .11, grip: .065, aero: .25 };
 export const cars = {
   1: formula,
-  2: { top: 215, launch: .10, drag: .055, brake: .19, grip: .058, aero: .035 },
+  2: { top: 215, launch: .10, drag: .055, brake: .14, grip: .058, aero: .035 },
+  // S sits between O and G on purpose: more downforce than O, far less than a formula car. Placeholder numbers until it has been driven.
+  4: { top: 250, launch: .125, drag: .065, brake: .13, grip: .062, aero: .09 },
   3: formula, // H keeps G's numbers until its energy recovery is designed
 };
 
@@ -25,13 +27,27 @@ export function performance(setup, pace = 1) {
   const balanced = 1-.62*Math.abs(setup.balance);
   return {
     top: base*setup.top, base,
-    launch: car.launch*p2, brake: car.brake*p2, power: car.drag*p2*base,
+    launch: car.launch*p2, brake: car.brake*p2*balanced, power: car.drag*p2*base,
     air: car.drag*p2*setup.cd/STOCK_CD/base**2,
     engineBrake: ENGINE_BRAKE*p2, bank: BANK_PULL*p2,
     grip: car.grip*p2*balanced,
     aero: car.aero*p2*setup.grip/base**2,
   };
 }
+
+// Full braking at a given speed, air drag not included. Downforce presses the tyres down, so it bites at speed
+// and turns gentle in slow corners, where a tap must not stop the car.
+export const brakeForce = (car, speed) => car.brake + car.aero*speed*speed;
+// Seconds from touching the brake to full force.
+export const PEDAL = .15;
+// How far ahead of the last braking point the digits turn orange: time to react, plus half the pedal travel.
+export const WARNING = .35+PEDAL/2;
+// Fastest speed from which full braking times share still reaches limit after a distance.
+export function brakingSpeed(car, limit, distance, share = 1) {
+  const k = car.brake/car.aero;
+  return Math.sqrt((limit*limit+k)*Math.exp(2*share*car.aero*distance)-k);
+}
+export const brakingDistance = (car, speed) => Math.log(1+speed*speed*car.aero/car.brake)/(2*car.aero);
 
 // Sideways acceleration the tyres can hold: grip + aero·v², both helped by a bank that leans into the turn.
 function hold(car, turn, bankDeg) {

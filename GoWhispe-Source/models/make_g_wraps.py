@@ -1,4 +1,4 @@
-"""Compose the G car side wraps after the concept art in Previews/.
+"""Compose the G car side wraps after the concept art in Previews/G/概念稿/.
 
 Graphics only: no baked wheels, Halo or line art, because the model supplies those.
 u runs tail (z=-11) to nose (z=11), v runs floor to y=5.5, matching Finish.js.
@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 here = Path(__file__).resolve().parent
-art = here.parent.parent / 'Previews'
+art = here.parent.parent / 'Previews' / 'G' / '概念稿'
 out = here.parent / 'src' / 'textures'
 W, H, S = 2048, 768, 2
 

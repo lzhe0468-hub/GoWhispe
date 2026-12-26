@@ -1,9 +1,14 @@
 import { buildRainCity } from './scene/RainCity.js';
 import { buildGulfCity } from './scene/GulfCity.js';
+import { buildSnowPeaks } from './scene/SnowPeaks.js';
+import tibetanURL from './textures/tibetan.webp?url&inline';
 import prototypeURL from '../models/GW-02.glb?url&inline';
 import formulaURL from '../models/GW-01.glb?url&inline';
 import hybridURL from '../models/GW-03.glb?url&inline';
+import sharkURL from '../models/GW-04.glb?url&inline';
 import './grid.css';
+import './testlog.css'; // test log
+import { installTestLog } from './TestLog.js'; // test log
 import wordmark from '../brand/GoWhispe.svg?inline';
 import icon from '../brand/GoWhispe-icon.svg?inline';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
@@ -12,7 +17,7 @@ import { createGarage } from './Garage.js';
 import { installSettings, effectsChannel } from './Settings.js';
 import { createHomePlace } from './scene/HomePlace.js';
 import { createBestLapGhost } from './BestLapGhost.js';
-import { KMH } from './physics/Cars.js';
+import { KMH, WARNING } from './physics/Cars.js';
 import { BASIC_KMH } from './physics/Basic.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -296,7 +301,7 @@ async function initApp() {
   }
   scene.add(coaster1.debugGroup);
 
-  const coaster2 = buildCoasterTrack(splineData2, diorama.root);
+  const coaster2 = buildCoasterTrack(splineData2);
   coaster2.trackGroup.visible = false;
   if (coaster2.underTrackLedGroup) {
     coaster2.underTrackLedGroup.visible = false;
@@ -323,8 +328,9 @@ async function initApp() {
   const deskFog = scene.fog;
   const gulfFog = new THREE.FogExp2(0xe59780,.49);
   const rainFog = new THREE.FogExp2(0x285362,1.74);
-  let gulfCity, rainCity;
-  const isCityTrack=()=>activeTrackId==='suzuka_gp'||activeTrackId==='shadow';
+  let gulfCity, rainCity, snowPeaks;
+  // Tracks with a world of their own. Only 01 stands on the desk.
+  const isCityTrack=()=>activeTrackId!=='coaster';
   const shadowCourse = buildCoasterTrack(shadowData);
   shadowCourse.trackGroup.visible = false;
   if (shadowCourse.underTrackLedGroup) {
@@ -348,7 +354,8 @@ async function initApp() {
   const formula = await new GLTFLoader().loadAsync(formulaURL);
   const endurance=await new GLTFLoader().loadAsync(prototypeURL);
   const hybrid = await new GLTFLoader().loadAsync(hybridURL);
-  const microKart = buildMicroKart(formula.scene,endurance.scene,hybrid.scene);
+  const shark = await new GLTFLoader().loadAsync(sharkURL);
+  const microKart = buildMicroKart(formula.scene,endurance.scene,hybrid.scene,shark.scene);
   microKart.kartRoot.scale.setScalar(0.38);
   scene.add(microKart.kartRoot);
   const renderWelcome = createWelcomeShowcase(renderer, microKart.kartRoot, [
@@ -874,18 +881,24 @@ async function initApp() {
     activeCoaster.roadGeo
   );
 
-  const nitroHUD = createGarage(physics,microKart,renderWelcome,scene.environment,cancelF1StartCountdown,
-    ()=>({track:activeSplineData,manifest,road:activeCoaster.roadGeo,title:TRACK_CATALOG.find(item=>item.id===activeTrackId).title}));
+  const nitroHUD = createGarage(physics,microKart,renderWelcome,scene.environment,cancelF1StartCountdown);
   // Basic is the driving of v2.0, Pro has corner limits. Remembered on this device, Basic for a first visit.
   const levelKey='gowhispe.mode.v1';
   try{physics.setBasic(localStorage.getItem(levelKey)!=='pro')}catch{physics.setBasic(true)}
   // Laps of the two modes cannot be compared. Basic goes on with the v2.0 records, Pro has its own.
   // Separate the revised T8 layout records from earlier layouts.
-  const recordId=()=> (physics.state.basic?'':'v21.') + (physics.state.setup.car===2?'gw02.':physics.state.setup.car===3?'gw03.':'') +
+  const recordId=()=> (physics.state.basic?'':'v21.') + (physics.state.setup.car===1?'':`gw0${physics.state.setup.car}.`) +
     (activeTrackId==='shadow'?'shadow.v5':activeTrackId);
+  // Light over track 02: moonlight, first sun, or moonlight with now and then a sunrise during the race.
+  const SUNRISE={chance:.2,seconds:24};
+  let sunrise=false;
+  const peaksMode=()=>document.documentElement.dataset.peaks;
+  const lightPeaks=()=>{sunrise=false;snowPeaks?.light(peaksMode()==='gold')};
+  document.addEventListener('peakschange',lightPeaks);
   const ghost = createBestLapGhost(microKart, document.querySelectorAll('.ghost-switch'), recordId(), physics.state);
   scene.add(ghost.mesh);
   installFinish(microKart.kartRoot,renderWelcome);
+  const testLog = installTestLog({tracks:TRACK_CATALOG,state:physics.state,trackId:()=>activeTrackId,after:document.getElementById('track-menu'),circuit:()=>({data:activeSplineData,road:activeCoaster.roadGeo}),bestLap:()=>ghost.best}); // test log
   const levelButtons=document.querySelectorAll('[data-level]');
   function showLevel(){
     const {basic}=physics.state;
@@ -920,7 +933,7 @@ async function initApp() {
   }
   // Three live facts under the car: its record here and its current setup.
   function showCarFacts(){
-    const {cd,load}=physics.state.setup, lap=ghost.best;
+    const {setup,basic}=physics.state, {cd,load}=basic?setup.basic:setup, lap=ghost.best;
     document.getElementById('fact-lap').textContent=lap?lap.time.toFixed(2)+' s':'—';
     document.getElementById('fact-cd').textContent=cd.toFixed(3);
     document.getElementById('fact-cl').textContent=load.toFixed(3);
@@ -942,6 +955,7 @@ async function initApp() {
 
   if (physics.onRailImpact) {
     physics.onRailImpact((severity = 0.7) => {
+      testLog.hit(); // test log
       if (audioSynth.playRailImpact) {
         audioSynth.playRailImpact(severity);
       }
@@ -1798,6 +1812,8 @@ async function initApp() {
     physics.resetToStart();
     physics.state.countdownLocked = true;
     physics.state.raceClockActive = false;
+    lightPeaks();
+    sunrise = activeTrackId === 'apex_gp' && peaksMode() === 'chance' && Math.random() < SUNRISE.chance;
 
     f1CountdownState.active = true;
     music.arm(activeTrackId);
@@ -1851,6 +1867,7 @@ async function initApp() {
       physics.state.countdownLocked = false;
       physics.state.raceClockActive = true; // Lap timer immediately starts ticking!
       music.drop(activeTrackId);
+      if (sunrise) snowPeaks?.light(true, SUNRISE.seconds);
       if (physics.notifyLightsOut) {
         physics.notifyLightsOut();
       }
@@ -2082,6 +2099,10 @@ async function initApp() {
   syncMobileTouchControlsVisibility();
 
   function showWelcomeDialog() {
+    // The race loop pauses behind the home page, so a running countdown would leave its number on screen.
+    cancelF1StartCountdown();
+    hideLapSplit();
+    lightPeaks();
     music.stop();
     showCarFacts();
     if (elWelcomeOverlay) {
@@ -2263,12 +2284,19 @@ async function initApp() {
       gulfCity=buildGulfCity(shadowData);
       scene.add(gulfCity.root);
     }
+    if (isApex && !snowPeaks) {
+      snowPeaks=buildSnowPeaks(splineData2, tibetanURL);
+      scene.add(snowPeaks.root);
+      lightPeaks();
+    }
+    if(snowPeaks) snowPeaks.root.visible=isApex;
     if(gulfCity) gulfCity.root.visible=isShadow;
     if(rainCity) rainCity.root.visible=isSuzuka;
+    microKart.kartRoot.getObjectByName('Headlight').intensity=isApex ? 2.6 : 9.5; // snow throws the beam back
     camera.fov=urban ? 54 : 41.5;
     camera.updateProjectionMatrix();
-    scene.fog=isSuzuka ? rainFog : isShadow ? gulfFog : deskFog;
-    scene.environmentIntensity=isSuzuka ? .18 : isShadow ? .48 : .08+.55*settings.sunIntensity;
+    scene.fog=isSuzuka ? rainFog : isShadow ? gulfFog : isApex ? snowPeaks.fog : deskFog;
+    scene.environmentIntensity=isSuzuka ? .18 : isShadow ? .48 : isApex ? .15 : .08+.55*settings.sunIntensity;
     glbContainerGroup.visible=!urban;
     roomEnv.roomRoot.visible=!urban;
     atmosphere.atmosphereGroup.visible=!urban;
@@ -2367,7 +2395,7 @@ async function initApp() {
     }
     if (e.repeat) return;
     if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') {
-      if (e.target?.closest?.('.cam-pill, [data-car], .track-select-btn, #track-toggle, .ghost-switch, #open-garage, #open-lab, #open-controls, [data-lang]')) return;
+      if (e.target?.closest?.('.cam-pill, [data-car], .track-select-btn, #track-toggle, #open-log, .ghost-switch, #open-garage, #open-lab, #open-controls, [data-lang]')) return;
       e.preventDefault();
       dismissWelcomeAndStartRace();
     } else if (
@@ -2415,7 +2443,7 @@ async function initApp() {
 
     // Pro: the digits warn, .35 s early, when the car is too fast for the next bend. The bar is full at this car's top speed.
     const fill = Math.min(1, absSpeed / st.topSpeed);
-    elScaleSpeed?.classList.toggle('too-fast', !st.basic && !st.autopilot && !st.raceFinished && absSpeed > physics.safeSpeed(1.08, .35));
+    elScaleSpeed?.classList.toggle('too-fast', !st.basic && !st.autopilot && !st.raceFinished && absSpeed > physics.safeSpeed(1.08, WARNING));
     if (elScaleSpeed && scaleKmh !== lastScaleKmh) {
       lastScaleKmh = scaleKmh;
       elScaleSpeed.textContent = String(scaleKmh);
@@ -2667,13 +2695,15 @@ async function initApp() {
     ghost.mesh.visible=false;
     if(isCityTrack()){
       const night=activeTrackId==='suzuka_gp';
-      bloomPass.strength=night?.11:.02;
-      bloomPass.threshold=night?.88:1.12;
+      const peaks=activeTrackId==='apex_gp';
+      bloomPass.strength=night?.11:peaks?.05:.02;
+      bloomPass.threshold=night?.88:peaks?1:1.12;
     }else atmosphere.updateAtmosphere(elapsedTime,settings,renderer,bloomPass,scene,diorama);
     activeCoaster.updateUnderTrackLed?.(elapsedTime,settings.trackGlowIntensity??1);
     renderPlace(elapsedTime,grid,activeSplineData,renderWelcome.turn(elapsedTime),physics.state.setup,()=>{
       if(activeTrackId==='suzuka_gp')rainCity.update(elapsedTime,camera);
       if(activeTrackId==='shadow')gulfCity.update(elapsedTime,camera);
+      if(activeTrackId==='apex_gp')snowPeaks.update(elapsedTime,camera);
     });
     microKart.setCockpitRoadOnly?.(activeCameraMode===2);
   }
@@ -2706,14 +2736,16 @@ async function initApp() {
     microKart.kartRoot.quaternion.copy(st.quaternion);
     microKart.updateKartVisuals(dt, st);
     ghost.update(st);
+    testLog.update(st); // test log
     nitroHUD(st);
 
     // 3. Update Warm Night-Time Lamp Key Lighting, Under-Track LEDs & #1E6BFF Mic Aura
     if(isCityTrack()){
       const night=activeTrackId==='suzuka_gp';
-      renderer.toneMappingExposure=night ? .82 : .84;
-      bloomPass.strength=night ? .145 : settings.bloomStrength;
-      bloomPass.threshold=night ? .79 : 1.12;
+      const peaks=activeTrackId==='apex_gp';
+      renderer.toneMappingExposure=night ? .82 : peaks ? .92 : .84;
+      bloomPass.strength=night ? .145 : peaks ? .10 : settings.bloomStrength;
+      bloomPass.threshold=night ? .79 : peaks ? .98 : 1.12;
     } else {
       atmosphere.updateAtmosphere(elapsedTime, settings, renderer, bloomPass, scene, diorama);
     }
@@ -2730,6 +2762,13 @@ async function initApp() {
         camera.lookAt(.07,.085,.136);
       }
       rainCity.update(elapsedTime,camera);
+    }
+    if(activeTrackId==='apex_gp'){
+      if(isScreenshotMode && urlParams.has('district')){
+        const [from,to]={stupa:[[-.02,.13,.36],[-.30,.13,.02]],range:[[-.30,.30,.62],[-.42,.24,-1]],above:[[.62,.86,1.02],[-.10,.04,0]]}[urlParams.get('district')]??[[0,.3,.9],[0,.1,0]];
+        camera.position.set(...from);camera.up.set(0,1,0);camera.lookAt(...to);
+      }
+      snowPeaks.update(elapsedTime,camera);
     }
     if(activeTrackId==='shadow'){
       if(isScreenshotMode && urlParams.has('district')){

@@ -316,7 +316,7 @@ export function buildApexGpSplineData() {
       steerResponseRate: 15.0,
       curbGripPenalty: 0.14,
       useLookaheadAutopilot: true,
-      ledPalette: 'apex_gp',
+      ledPalette: 'snow_gp',
     },
     sectors: [
       { id: 1, name: 'Turn 1 Kink & Hairpin Climb' },

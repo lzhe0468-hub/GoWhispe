@@ -1,6 +1,6 @@
 // The settings dialog behind the gear on the home page: driving, sound and which home display is shown.
 // Everything applies at once and is kept on this device.
-const KEYS = { gauges: 'gowhispe.hud.gauges.v1', view: 'gowhispe.view.v1', home: 'gowhispe.home.v1' };
+const KEYS = { gauges: 'gowhispe.hud.gauges.v1', view: 'gowhispe.view.v1', home: 'gowhispe.home.v1', peaks: 'gowhispe.peaks.v1' };
 const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 
@@ -22,6 +22,7 @@ export function installSettings() {
     set(options.includes(kept) ? kept : options[0]);
   }
   choice('gauges', 'gauges', ['right', 'center'], (place) => { document.documentElement.dataset.gauges = place; });
+  choice('peaks', 'peaks', ['chance', 'moon', 'gold'], (light) => { document.documentElement.dataset.peaks = light; document.dispatchEvent(new Event('peakschange')); });
   choice('home', 'home', ['grid', 'wall'], (name) => { document.documentElement.dataset.homeView = name; });
 
   return {

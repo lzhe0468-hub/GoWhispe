@@ -1,13 +1,13 @@
-import {explain,wingTest,renderTest} from './AeroLesson.js';
+import {explain} from './AeroLesson.js';
 import { t, bindLabels, languagePicker, onLanguageChange } from './i18n.js';
-import {fields, stock, tune, parts, fitAero, suspension} from './physics/Setup.js';
+import {fields, stock, tune, parts, fitAero, suspension, openWheel} from './physics/Setup.js';
 import {floorFlow} from './physics/Floor.js';
 import {windTunnel} from './scene/WindTunnel.js';
 import {ramps,rampCss,ranges} from './scene/Ramps.js';
 import './garage.css';
 
 const scaleKey='gowhispe.lab.scale.v1';
-export function createGarage(physics,kart,showcase,environment,cancelCountdown,course){
+export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   const panel=document.getElementById('garage');
   const home=document.querySelector('.showcase-layout');
   const open=document.getElementById('open-lab');
@@ -27,7 +27,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
   saved.car=1;
   apply();
   function caption(){
-    document.getElementById('car-class').textContent=t(saved.car===2?'GT Coupé':saved.car===3?'Hybrid Formula':'Petrol Formula');
+    document.getElementById('car-class').textContent=t(['Petrol Formula','GT Coupé','Hybrid Formula','Concept Coupé'][saved.car-1]);
     // Keep numeric car IDs stable for existing setups and lap records.
     const badge=home.querySelector('[data-car="'+saved.car+'"]').textContent;
     document.getElementById('car-name').textContent=panel.querySelector('header b').textContent=badge;
@@ -36,18 +36,26 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
   onLanguageChange(caption);
   function selectCar(car){
     setups.set(saved.car,saved);
-    key=car===2?'gowhispe.gw02.setup.v1':car===3?'gowhispe.gw03.setup.v1':'deskrace.setup.v1';
+    key=car===1?'deskrace.setup.v1':`gowhispe.gw0${car}.setup.v1`;
     let old;
     try{old=JSON.parse(localStorage.getItem(key))}catch{}
     saved=setups.get(car)??tune({...old,car});
     apply();
     caption();
   }
+  // Tab, heading, tip and what follows each slider.
+  const layout={
+    pitch:[0,'','pitch'],plate:[0,'','plate'],
+    wing:[0,'','wing',`<div id="aero"><div><span>vs stock</span><span id="coeff"><button data-tip="cd" id="cd"></button><button data-tip="cl" id="cl"></button></span></div><div><span data-tip="top">Top speed</span><output id="straight"></output></div><div><span data-tip="grip">Fast corner grip</span><output id="grip"></output></div><p id="balance"></p></div>`],
+    spring:[1,'Suspension'],
+    damping:[1,'','',`<canvas id="response" width="640" height="100"></canvas><p>Step response · 0–1 s · Dashed line shows stock setup</p>`],
+    shot:[2,'Nitrous','','<p id="shot-info"></p>'],
+  };
   panel.innerHTML=`
     <header><div><b></b>　Laboratory</div>${languagePicker()}<button id="discard">Back · Esc</button></header>
     <div class="lab-grid">
       <section class="lab-screen">
-        <nav>${[['Car',0],['Surface pressure',3,'cp'],['Underbody',4,'under'],['Velocity slice',1,'speed']].map(([v,i,tip])=>`<button data-mode="${i}" ${tip?`data-tip="${tip}"`:''}>${v}</button>`).join('')}<button id="run-test">Wing test · A/B</button></nav>
+        <nav>${[['Car',0],['Surface pressure',3,'cp'],['Underbody',4,'under'],['Velocity slice',1,'speed']].map(([v,i,tip])=>`<button data-mode="${i}" ${tip?`data-tip="${tip}"`:''}>${v}</button>`).join('')}<button id="peek"></button></nav>
         <div class="lab-model"><span id="lab-hint"></span><div id="scale-key"><div id="scales"><div role="group" aria-label="Colour scale">${ramps.map(([name],i)=>`<button data-ramp="${i}"><i style="background:${rampCss(i,false)}"></i><span>${name}</span></button>`).join('')}<button data-bands>Bands</button></div></div><div id="legend" tabindex="0"></div></div></div>
         <label class="inlet"><span data-tip="wind">Inlet speed</span><input id="wind" type="range" min="10" max="35" value="25"><output></output></label>
         <label class="inlet" id="q-control"><span data-tip="cut">Q* threshold</span><input id="qcut" type="range" min="0.05" max="2" step="0.05" value="0.40"><output></output></label>
@@ -55,11 +63,10 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
           <div><span>Throat speed</span><output id="floor-speed"></output></div>
           <div><span>Throat Cp</span><output id="floor-cp"></output></div>
           <div><span>Floor suction · mean −Cp</span><output id="floor-suction"></output></div>
-          <p>1D teaching model. Set by front wing and diffuser only. Assumed values, not yet used in lap times.</p>
+          <p id="floor-note"></p>
         </section>
         <p id="q-note">Independent axisymmetric vortices · Q* = Q / (25 m·s⁻¹ / car length)² · Color shows core values</p>
         <p id="model-note">Illustrative model only. No CFD solve. Inlet speed affects the preview only.</p>
-        <section id="test-report" aria-live="polite" hidden></section>
       </section>
       <section class="lab-form">
         <h2>Setup <button id="stock">Reset to stock</button></h2>
@@ -67,15 +74,15 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
         <section data-field="0" class="aero-kit">
           ${parts.map(([k,title,choices])=>`<div><span>${title}</span><div role="group" aria-label="${title}">${choices.map((name,i)=>`<button data-kit="${k}" data-choice="${i}">${name}</button>`).join('')}</div></div>`).join('')}
         </section>
-        ${fields.map(([k,title,min,max,step],i)=>`
-          <section data-field="${[0,1,1,2][i]}">
-          ${['','Suspension','','Nitrous'][i]?`<h3>${['Aerodynamics','Suspension','','Nitrous'][i]}</h3>`:''}
-          <label>${i===0?`<span data-tip="wing">${title}</span>`:title}<output id="out-${k}"></output>
+        ${fields.map(([k,title,min,max,step])=>{const [group,head,tip,after='']=layout[k];return `
+          <section data-field="${group}">
+          ${head?`<h3>${head}</h3>`:''}
+          <label>${tip?`<span data-tip="${tip}">${title}</span>`:title}<output id="out-${k}"></output>
             <input type="range" id="${k}" min="${min}" max="${max}" step="${step}">
           </label>
-          ${['<div id="aero"><div><span>vs stock</span><span id="coeff"><button data-tip="cd" id="cd"></button><button data-tip="cl" id="cl"></button></span></div><div><span data-tip="top">Top speed</span><output id="straight"></output></div><div><span data-tip="grip">Fast corner grip</span><output id="grip"></output></div><p id="balance"></p></div>','','<canvas id="response" width="640" height="100"></canvas><p>Step response · 0–1 s · Dashed line shows stock setup</p>','<p id="shot-info"></p>'][i]}
+          ${after}
           </section>
-        `).join('')}
+        `}).join('')}
         <button id="save-setup">Apply and return</button>
         <p>Restarts the race and keeps your best lap.</p>
       </section>
@@ -83,57 +90,12 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
   bindLabels(panel);
   caption();
   const hideTip=explain(panel);
-  onLanguageChange(()=>{hideTip();delete report.dataset.angle;if(!panel.hidden)refresh()});
+  onLanguageChange(()=>{hideTip();if(!panel.hidden)refresh()});
   const get=id=>panel.querySelector('#'+id);
   const viewport=panel.querySelector('.lab-model');
   const tabs=panel.querySelectorAll('[data-mode]');
   const systems=panel.querySelectorAll('[data-part]');
-  const report=get('test-report');
-  let trial,request=0;
-  function clearTest(){
-    request++;
-    trial=null;
-    delete report.dataset.angle;
-    report.hidden=true;
-    get('run-test').disabled=false;
-  }
-  function signature(){
-    return JSON.stringify([course().track.id,...Object.keys(stock).filter(k=>k!=='wing').map(k=>draft[k])]);
-  }
-  function showTest(){
-    if(!trial)return;
-    if(trial.signature!==signature()){clearTest();return}
-    report.hidden=section!==0;
-    if(!report.hidden&&report.dataset.angle!==String(draft.wing)){
-      renderTest(report,trial.rows,course().title,draft.wing,physics.state.basic);
-      report.dataset.angle=String(draft.wing);
-    }
-  }
-  get('run-test').onclick=async()=>{
-    const id=++request,base=signature();
-    get('run-test').disabled=true;
-    mode=3;azimuth=2.35;elevation=2.4;wind=25;
-    refresh();
-    try{
-      const rows=await wingTest(course(),draft,physics.state.basic);
-      if(id!==request||base!==signature())return;
-      delete report.dataset.angle;
-      trial={rows,signature:base};
-      refresh();
-      report.scrollIntoView({block:'nearest'});
-    }catch(error){
-      console.error(error);
-      if(id===request){report.hidden=false;report.textContent=t('Test failed. Please retry.')}
-    }finally{if(id===request)get('run-test').disabled=false}
-  };
-  report.onclick=e=>{
-    if(e.target.id==='end-test'){clearTest();return}
-    const b=e.target.closest('[data-trial]');
-    if(!b||!trial)return;
-    draft=trial.rows[+b.dataset.trial].setup;
-    refresh();
-    report.querySelector('[data-trial="'+b.dataset.trial+'"]').focus({preventScroll:true});
-  };
+  let peek=null;
   let section=0;
   function setSection(index){
     section=index;
@@ -160,40 +122,64 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
       c.stroke();
     }
   }
+  // Hold to see the stock aero kit from the same angle, with the same colours and wind. The draft is never touched.
+  const peekButton=get('peek'),aeroKeys=[...parts.map(p=>p[0]),'pitch','plate','wing'];
+  const changed=()=>aeroKeys.some(k=>draft[k]!==stock[k]);
+  function hold(on){
+    if(on===!!peek||on&&(section!==0||!changed()))return;
+    peek=on?tune({...draft,...Object.fromEntries(aeroKeys.map(k=>[k,stock[k]]))}):null;
+    viewport.classList.toggle('peeking',on);
+    refresh();
+  }
   function refresh(){
-    const gt=[['Front splitter',['Short','Sport','Flicks']],['Side skirts',['Slim','Standard','Flared']],['Ducktail',['Low','Sport','Raised']]];
+    const shown=peek??draft;
+    const own={2:[['Front splitter',['Short','Sport','Flicks']],['Side skirts',['Slim','Standard','Flared']],['Ducktail',['Low','Sport','Raised']]],
+      4:[['Front splitter',['Short','Sport','Flicks']],['Side skirts',['Slim','Standard','Flared']],['Rear wing',['Tail lip','Low wing','Swan neck']]]}[draft.car];
     panel.querySelectorAll('.aero-kit > div').forEach((row,i)=>{
-      const [name,choices]=draft.car===2&&gt[i]?gt[i]:parts[i].slice(1);
+      const [name,choices]=own?.[i]??parts[i].slice(1);
       row.firstElementChild.textContent=t(name);
       row.lastElementChild.setAttribute('aria-label',t(name));
       row.querySelectorAll('button').forEach((button,j)=>button.textContent=t(choices[j]));
     });
     for(const [k,,,,,unit] of fields){
-      get(k).value=draft[k];
-      get('out-'+k).textContent=k==='damping'?(draft[k]/100).toFixed(2):draft[k]+unit;
+      get(k).value=shown[k];
+      get('out-'+k).textContent=k==='damping'?(shown[k]/100).toFixed(2):shown[k]+unit;
     }
     for(const b of panel.querySelectorAll('[data-kit]'))
-      b.setAttribute('aria-pressed',String(draft[b.dataset.kit]===+b.dataset.choice));
-    get('cd').textContent='Cd '+draft.cd.toFixed(3);
-    get('cl').textContent='−Cl '+draft.load.toFixed(3);
-    showTest();
-    for(const [id,v] of [['straight',draft.top],['grip',physics.state.basic?draft.basicGrip:draft.grip]]){
+      b.setAttribute('aria-pressed',String(shown[b.dataset.kit]===+b.dataset.choice));
+    // Each mode reads its own numbers from the shared kit.
+    const basic=physics.state.basic,aero=basic?shown.basic:shown;
+    const lean=aero.turnIn??aero.balance;
+    if(aero.rear.stall>.05)get('out-wing').textContent+=' · '+t('stall');
+    if(!basic&&aero.front.stall>.05)get('out-pitch').textContent+=' · '+t('stall');
+    // O, S and Basic keep fixed front wing values, so these two angles would do nothing there.
+    for(const k of ['pitch','plate'])get(k).closest('section').classList.toggle('unused',basic||!openWheel(draft.car));
+    get('cd').textContent='Cd '+aero.cd.toFixed(3);
+    get('cl').textContent='−Cl '+aero.load.toFixed(3);
+    for(const [id,v] of [['straight',aero.top],['grip',aero.grip]]){
       const change=Math.round((v-1)*1000)/10;
       get(id).textContent=(change>0?'+':'')+change.toFixed(1)+'%';
       get(id).style.color=change<0?'#ff9a80':change>0?'#8fd3a0':'';
     }
-    get('balance').textContent=t(draft.balance>.035?'Front bias · Sharper turn-in':draft.balance<-.035?'Rear bias · Slower turn-in':'Balanced · Neutral turn-in');
+    get('balance').textContent=t(lean>.035?'Front bias · Sharper turn-in':lean<-.035?'Rear bias · Slower turn-in':'Balanced · Neutral turn-in');
     get('shot-info').textContent=t('{n} s per bottle · One per race · Hold W + Shift',draft.duration.toFixed(2));
     graph();
+    peekButton.disabled=!changed();
+    peekButton.title=changed()?'':t('Change a part to compare');
+    peekButton.setAttribute('aria-pressed',String(!!peek));
+    peekButton.textContent=t(peek?'Showing stock':'Hold for stock · R');
     for(const tab of tabs)tab.setAttribute('aria-pressed',String(+tab.dataset.mode===mode));
     panel.querySelector('.inlet').hidden=mode===0;
     get('model-note').hidden=mode===0||mode===4;
     get('floor-read').hidden=mode!==4;
     if(mode===4){
-      const now=floorFlow(draft),base=floorFlow(tune({car:draft.car}));
+      const now=floorFlow(shown),base=floorFlow(tune({car:draft.car}));
       const show=(id,v,b,unit='')=>{
         get(id).innerHTML=`${v}${unit}<small>${t('Stock')} ${b}${unit}</small>`;
       };
+      get('floor-note').textContent=t(openWheel(draft.car)&&!basic
+        ?'1D teaching model with assumed values, not CFD. The diffuser here sets your downforce, corner limits and lap time.'
+        :'1D teaching model. Set by front wing and diffuser only. Assumed values, not used in lap times here.');
       show('floor-speed',(now.throatSpeed*wind).toFixed(1),(base.throatSpeed*wind).toFixed(1),' m/s');
       show('floor-cp',now.throatCp.toFixed(2),base.throatCp.toFixed(2));
       show('floor-suction',now.suction.toFixed(2),base.suction.toFixed(2));
@@ -228,7 +214,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
   };
   function close(){
     hideTip();
-    clearTest();
+    hold(false);
     panel.hidden=true;
     home.hidden=false;
     open.focus({preventScroll:true});
@@ -254,13 +240,25 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
     physics.resetToStart();
     close();
   };
-  for(const [k] of fields)get(k).oninput=e=>{draft=tune({...draft,[k]:+e.target.value});refresh()};
+  // The first touch of a front wing angle turns the camera to it. After that the view stays where the user puts it.
+  let looking='';
+  for(const [k] of fields)get(k).oninput=e=>{
+    draft=tune({...draft,[k]:+e.target.value});
+    if(looking!==k&&(k==='pitch'||k==='plate')&&(mode===0||mode===3)){
+      // From above, the endplates' angle and the front tyres they shield are both in view.
+      azimuth=k==='plate'?1.15:.95;elevation=k==='plate'?7:mode===3?-1.7:1.6;
+    }
+    looking=k;
+    refresh();
+  };
   for(const b of panel.querySelectorAll('[data-kit]'))b.onclick=()=>{
     const part=b.dataset.kit;
+    looking='';
     draft=tune({...draft,[part]:+b.dataset.choice});
     if(mode===0||mode===3){
       azimuth={nose:.61,pod:1.36,tail:2.48,floor:2.92}[part];
-      elevation={nose:2.7,pod:2.8,tail:2.4,floor:.46}[part];
+      // Wings pull with their underside, so the pressure map looks up at them.
+      elevation={nose:mode===3?-1.7:2.7,pod:2.8,tail:mode===3?-1.7:2.4,floor:.46}[part];
     }
     refresh();
   };
@@ -276,7 +274,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
   viewport.onpointermove=e=>{
     if(!drag||mode===1)return;
     azimuth-=(e.clientX-drag[0])*.009;
-    const [low,high]=mode===4?[-20,-1.5]:[.2,10];
+    const [low,high]=mode===4?[-20,-1.5]:mode===3?[-4,10]:[.2,10];
     elevation=Math.max(low,Math.min(high,elevation+(e.clientY-drag[1])*(mode===4?.06:.03)));
     drag=[e.clientX,e.clientY];
   };
@@ -284,11 +282,19 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown,c
   window.addEventListener('keydown',e=>{
     if(panel.hidden)return;
     e.stopImmediatePropagation();
+    if(e.code==='KeyR'&&!e.ctrlKey&&!e.metaKey&&!e.altKey||e.target===peekButton&&(e.key===' '||e.key==='Enter')){e.preventDefault();hold(true)}
     if(e.key==='Escape'){e.preventDefault();if(!hideTip())close();}
   },true);
+  window.addEventListener('keyup',e=>{if(e.code==='KeyR'||e.key===' '||e.key==='Enter')hold(false)},true);
+  window.addEventListener('blur',()=>hold(false));
+  // Any other control ends the comparison first, so a click always changes the own kit.
+  panel.addEventListener('pointerdown',e=>{if(e.target!==peekButton&&e.target.closest('button,input'))hold(false)},true);
+  peekButton.onpointerdown=e=>{peekButton.setPointerCapture(e.pointerId);hold(true)};
+  peekButton.onlostpointercapture=()=>hold(false);
+  peekButton.oncontextmenu=e=>e.preventDefault();
   showcase.lab=(renderer,time)=>{
     if(panel.hidden)return false;
-    draw(renderer,viewport.getBoundingClientRect(),time,mode,draft,wind,azimuth,elevation,+get('qcut').value,scale);
+    draw(renderer,viewport.getBoundingClientRect(),time,mode,peek??draft,wind,azimuth,elevation,+get('qcut').value,scale,physics.state.basic?(peek??draft).basic:peek??draft);
     return true;
   };
   const update=s=>{

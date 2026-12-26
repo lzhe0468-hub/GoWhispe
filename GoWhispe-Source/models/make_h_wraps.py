@@ -1,4 +1,4 @@
-"""Compose the H car side wraps from the concept art in Previews/.
+"""Compose the H car side wraps from the concept art in Previews/H/概念稿/.
 
 One texture per flank. u runs tail to nose, v runs top to floor, matching the
 side projection in Finish.js. The left flank samples the same u, so its lettering
@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 here = Path(__file__).resolve().parent
-art = here.parent.parent / 'Previews'
+art = here.parent.parent / 'Previews' / 'H' / '概念稿'
 out = here.parent / 'src' / 'textures'
 W, H = 2048, 768
 

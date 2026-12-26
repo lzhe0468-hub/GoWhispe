@@ -1,4 +1,4 @@
-"""Blender --background --factory-startup --python build_formula.py -- GW-01 (or GW-02)."""
+"""Blender --background --factory-startup --python build_formula.py -- GW-01 (or GW-02, GW-04)."""
 import bpy,bmesh,math
 from math import sin,cos,pi
 from mathutils import Vector
@@ -98,8 +98,10 @@ def foil(name,m,p,width,chord,h,sweep,dihedral=0):
     mesh(name,m,vs,fs)
 import sys
 proto='GW-02' in sys.argv
-model='GW-02' if proto else 'GW-01'
-if proto:
+model='GW-02' if proto else 'GW-04' if 'GW-04' in sys.argv else 'GW-01'
+if model=='GW-04':
+    exec(compile((out/'hyper.py').read_text(encoding='utf8'),'hyper.py','exec'))
+elif proto:
     exec(compile((out/'gt.py').read_text(encoding='utf8'),'gt.py','exec'))
 else:
     exec(compile((out/'petrol.py').read_text(encoding='utf8'),'petrol.py','exec'))
@@ -129,7 +131,7 @@ if proto:
                 v.co=inv@q
             part.data.update()
     bpy.ops.object.select_all(action='DESELECT')
-alternates=[o for o in scene.objects if o.parent and o.parent.name in {'Pod0','Pod2','Tail0','Tail2','Nose0','Nose2','Floor2'}]
+alternates=[o for o in scene.objects if o.type=='MESH' and o.parent and o.parent.name in {'Pod0','Pod2','Tail0','Tail2','Nose0','Nose0L','Nose0R','Nose2','Nose2L','Nose2R','Floor2'}]
 for o in alternates:
     o.hide_set(True)
     o.hide_render=True
@@ -138,7 +140,7 @@ for o in alternates:
     o.hide_set(False)
     o.hide_render=False
 for node in [o for o in scene.objects if o.type=='EMPTY']:
-    parts=list(node.children)
+    parts=[o for o in node.children if o.type=='MESH']
     bpy.ops.object.select_all(action='DESELECT')
     for o in parts:
         o.select_set(True)

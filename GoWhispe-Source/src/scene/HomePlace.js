@@ -9,7 +9,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 // are turned down; reflection strength, how much water ripples it and how far behind the car it reaches (the road climbs there); shadow strength.
 const LOOKS = {
   coaster: { side: -.68, high: .0029, lamp: .28, sky: .62, head: .1, env: .22, wet: .42, ripple: .25, far: .4, shade: .85, exposure: 1.05 },
-  apex_gp: { side: -.68, high: .0029, lamp: .28, sky: .62, head: .1, env: .22, wet: .42, ripple: .25, far: .4, shade: .85, exposure: 1.05 },
+  apex_gp: { side: -.68, high: .0029, lamp: .55, sky: .8, head: .1, env: .15, wet: .34, ripple: .3, far: .4, shade: .85, exposure: .86 },
   suzuka_gp: { side: .6, high: .0028, lamp: .62, sky: .7, head: .1, env: .2, wet: .66, ripple: 1, far: .4, shade: .9, exposure: .95 },
   shadow: { side: .6, high: .0031, lamp: .3, sky: 1.05, head: 0, env: .3, wet: .4, ripple: .2, far: .22, shade: .8, exposure: .8 },
 };

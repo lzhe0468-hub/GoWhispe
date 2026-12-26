@@ -12,7 +12,7 @@ const inletHeight = 1.5;
 const smooth = t => t*t*(3-2*t);
 
 export function floorFlow(setup, shape = {}) {
-  const k = shape.inflow ?? inflow[setup.nose];
+  const k = shape.inflow ?? setup.air ?? inflow[setup.nose]; // G and H in Pro bring their own air from Wing.js
   const he = shape.exit ?? exitHeight[setup.floor];
   const hi = shape.inlet ?? inletHeight;
   const start = diffuserStart[setup.floor];

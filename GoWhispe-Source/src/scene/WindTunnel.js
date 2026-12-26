@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fitAero } from '../physics/Setup.js';
+import { fitAero, openWheel } from '../physics/Setup.js';
 import { ranges, rampTexels } from './Ramps.js';
 import { floorFlow, speedAt, floorSpan, STATIONS } from '../physics/Floor.js';
 
@@ -33,7 +33,7 @@ export function windTunnel(root, environment){
   texture.minFilter=texture.magFilter=THREE.NearestFilter;
   texture.needsUpdate=true;
   const ramp={value:texture};
-  const uniforms={ramp,tail:{value:0},nose:{value:0},pod:{value:0},floorKit:{value:0},tick:{value:0},attack:{value:0},speed:{value:1}};
+  const uniforms={ramp,tail:{value:0},nose:{value:0},pod:{value:0},floorKit:{value:0},tick:{value:0},attack:{value:0},stall:{value:0},speed:{value:1}};
   const pressure = new THREE.ShaderMaterial({
     uniforms,side:THREE.DoubleSide,
     vertexShader:`
@@ -62,6 +62,32 @@ export function windTunnel(root, environment){
         gl_FragColor=vec4(contour(cp,${span(3)})*(.86+.14*normalDir.y),1.);
       }`
   });
+  // Wing maps, one for the front and one for the rear. The pressure gap between the two faces is the wing's own downforce, the number behind −Cl:
+  // about two thirds from suction below, one third from pressure above. Suction peaks near the leading edge.
+  // In stall that peak collapses and the underside goes flat. The spread along the chord is an assumed shape.
+  const wingMap=(lift,z0,z1)=>new THREE.ShaderMaterial({
+    uniforms:{ramp,lift:{value:lift},stall:{value:0},chord:{value:new THREE.Vector2(z0,z1)}},side:THREE.DoubleSide,
+    vertexShader:pressure.vertexShader,
+    fragmentShader:palette+`
+      varying vec3 n;
+      varying vec3 p;
+      uniform float lift,stall;
+      uniform vec2 chord;
+      void main(){
+        vec3 normalDir=normalize(n)*(gl_FrontFacing?1.:-1.);
+        float c=clamp((chord.x-p.z)/(chord.x-chord.y),0.,1.);
+        float below=-1.1*lift*mix(1.7*exp(-3.*c)+.46,.75,stall);
+        float above=.5*lift*(1.3-.6*c);
+        float side=.12*max(normalDir.z,0.);
+        float cp=mix(side,normalDir.y>0.?above:below,smoothstep(.12,.5,abs(normalDir.y)));
+        gl_FragColor=vec4(contour(cp,${span(3)})*(.9+.1*normalDir.y),1.);
+      }`
+  });
+  const wings={rear:wingMap(.28,-.8,-1.06),front:wingMap(.2,1.1,.8)};
+  // Front tyres of G and H in Pro. The endplate vortex pushes their wake aside: the stronger the shield, the less red.
+  const tyre=pressure.clone();
+  tyre.uniforms={...uniforms,shield:{value:0}};
+  tyre.fragmentShader=pressure.fragmentShader.replace('uniform float attack','uniform float shield,attack').replace('.92*pow(max(front,0.),2.)','.98*(1.-.45*shield)*pow(max(front,0.),2.)');
   // Underbody map. cpLine is the exact Cp list whose integral gives the readout.
   const under=new THREE.ShaderMaterial({
     side:THREE.DoubleSide,uniforms:{ramp,cpLine:{value:new Float32Array(STATIONS)}},
@@ -93,16 +119,17 @@ export function windTunnel(root, environment){
   const slate=plain.clone();
   slate.fragmentShader=plain.fragmentShader.replace('vec3(.17,.18,.20)','vec3(.40,.42,.46)');
   // clone() preserves traversal order. Follow cosmetic swaps without copying setup groups.
-  const originals=[],solids=[];
+  const originals=[],solids=[],blades={rear:[],front:[]};
   root.traverse(o=>originals.push(o));
   let index=0;
   kart.traverse(o=>{
     const source=originals[index++];
     if(o.isLight || o.material?.transparent || o.material?.isShaderMaterial) o.visible=false;
     else if(o.isMesh){
-      let wheel=false;
-      for(let q=o;q&&!wheel;q=q.parent)wheel=/^(Front|Rear)[LR]$/.test(q.name);
-      solids.push([o,source,wheel]);
+      let wheel=false,blade=null;
+      for(let q=o;q&&!wheel;q=q.parent){wheel=/^(Front|Rear)[LR]$/.test(q.name)&&q.name;if(/^(Tail0|Tail2|Adjustable wing)$/.test(q.name))blade='rear';else if(/^(Nose0|Nose2|NoseWing)$/.test(q.name))blade='front'}
+      if(blade)blades[blade].push(o);
+      solids.push([o,source,wheel,blade]);
     }
   });
   const grid=new THREE.GridHelper(20,80,0x55585c,0x2a2c2f);
@@ -118,15 +145,15 @@ export function windTunnel(root, environment){
       }`,
     fragmentShader:palette+`
       varying vec2 xy;
-      uniform float tick,attack,speed,nose,pod,floorKit;
+      uniform float tick,attack,stall,speed,nose,pod,floorKit;
       float bell(vec2 v){ return exp(-dot(v,v)); }
       void main(){
         float x=xy.x,y=xy.y;
         float roof=bell(vec2(x*1.7,(y-.58)*4.));
         float fore=bell(vec2((x+1.13)*5.,(y-.19)*4.));
         float trail=smoothstep(.76,1.06,x)*exp(-max(0.,x-.9)*.69);
-        float center=.25+.13*sin(5.*x-tick*2.)*trail+attack*.13;
-        float wake=trail*exp(-pow(abs(y-center)/(.32+attack*.16),2.));
+        float center=.25+(.13+.1*stall)*sin(5.*x-tick*2.)*trail+attack*.13;
+        float wake=trail*exp(-pow(abs(y-center)/(.32+attack*.16+stall*.2),2.));
         float v=speed*(1.+.31*roof-.82*fore-.74*wake+.22*bell(vec2((x-.95)*6.,(y-.53)*9.)));
         float channel=bell(vec2((x-.57)*1.8,(y-.08)*13.));
         float flank=bell(vec2(x*2.1,(y-.27)*6.));
@@ -174,18 +201,19 @@ export function windTunnel(root, environment){
         void main(){gl_FragColor=vec4(c,1.);}`
     }));
     core.frustumCulled=false;
-    cores.push({geometry,kind,side});
+    cores.push({geometry,kind,side,mesh:core});
     wake.add(core);
   }
-  function updateCores(attack,speed,threshold,time,gt){
+  function updateCores(attack,speed,threshold,time,gt,swirl=0,plate=0){
     for(const {geometry,kind,side} of cores){
+      if(swirl&&kind!=='nose')continue;
       const {position,color}=geometry.attributes;
       const wing=kind==='wing',wheel=kind==='wheel';
       for(let i=0;i<=slices;i++){
         const u=i/slices;
         const phase=11*u-2*time+(wheel?1:0);
         const fore=kind==='nose';
-        const strength=wing?1.2+attack*1.6:wheel?1.75-.42*uniforms.pod.value:fore?1.44+.56*uniforms.nose.value:1.24+.69*uniforms.floorKit.value;
+        const strength=wing?1.2+attack*1.6:wheel?1.75-.42*uniforms.pod.value:fore?(swirl?.62+.9*Math.sqrt(swirl):1.44+.56*uniforms.nose.value):1.24+.69*uniforms.floorKit.value;
         const omega=speed*strength*(1-.68*u)*(1+.07*Math.sin(phase));
         const q=omega*omega;
         let lo=0,hi=1;
@@ -195,7 +223,7 @@ export function windTunnel(root, environment){
           else hi=b;
         }
         const radius=Math.sqrt(lo)*(wing?.13:wheel?.104:.062)*(.46+.62*Math.sin(u*2.8))*Math.min(1,(1-u)*20,u*32);
-        const x=side*((wing?(gt?.35+.02*uniforms.tail.value:.44+.06*uniforms.tail.value):wheel?(gt?.41:.53)+.04*uniforms.pod.value:fore?(gt?.425:.61)+.046*uniforms.nose.value+.107*(1-Math.exp(-45*u)):.28)+.09*u+.054*u*Math.cos(phase));
+        const x=side*((wing?(gt?.35+.02*uniforms.tail.value:.44+.06*uniforms.tail.value):wheel?(gt?.41:.53)+.04*uniforms.pod.value:fore?(gt?.425:.61)+.046*uniforms.nose.value+.107*(1-Math.exp(-45*u))+(swirl?.016*(plate-5)*(1-Math.exp(-4*u)):0):.28)+.09*u+.054*u*Math.cos(phase));
         const y=(wing?(gt?.398:.43)+.23*attack*u+(gt?.016:.044)*attack:wheel?.19:fore?.144:.082)+.066*u*Math.sin(phase);
         const z=fore?.88-u*1.82:-(wing?1.05:.88)-u*(wing?2.5:2.16);
         const t=4*Math.min(q/6,1);
@@ -203,7 +231,8 @@ export function windTunnel(root, environment){
         for(let j=0;j<=sides;j++){
           const a=j*2*Math.PI/sides,idx=i*(sides+1)+j;
           position.setXYZ(idx,x+radius*Math.cos(a),y+radius*Math.sin(a),z);
-          color.setXYZ(idx,channel(3),channel(2),channel(1));
+          if(swirl)color.setXYZ(idx,.86,.88,.92);
+          else color.setXYZ(idx,channel(3),channel(2),channel(1));
         }
       }
       position.needsUpdate=color.needsUpdate=true;
@@ -281,7 +310,7 @@ export function windTunnel(root, environment){
     flowTravel.needsUpdate=true;
   }
   let lastSetup,floor,lastScale;
-  return function render(renderer,rect,time,mode,settings,wind,azimuth,elevation,threshold,scale=[0,false]){
+  return function render(renderer,rect,time,mode,settings,wind,azimuth,elevation,threshold,scale=[0,false],{rear,front}=settings){
     if(rect.width<1 || rect.height<1)return;
     if(lastScale!==scale){
       texture.image.data.set(rampTexels(...scale));
@@ -290,27 +319,44 @@ export function windTunnel(root, environment){
     }
     if(lastSetup!==settings){
       fitAero(kart,settings);
+      kart.updateMatrixWorld(true);
+      for(const end in blades){
+        const box=new THREE.Box3();
+        for(const o of blades[end]){
+          let on=true;
+          for(let q=o;q;q=q.parent)on&&=q.visible;
+          if(on)box.expandByObject(o);
+        }
+        if(!box.isEmpty())wings[end].uniforms.chord.value.set(box.max.z,box.min.z);
+      }
       floor=floorFlow(settings);
       under.uniforms.cpLine.value.set(floor.cp);
       updateFlow(floor);
       lastSetup=settings;
     }
-    uniforms.nose.value=settings.nose-1;
+    // −.5 one element, 0 stock, 1 cascade, from the same downforce as the numbers. O and S keep their three steps.
+    uniforms.nose.value=!openWheel(settings.car)?settings.nose-1:(front.load-.2)/.2;
     uniforms.tail.value=settings.tail-1;
     uniforms.pod.value=settings.pod-1;
     uniforms.floorKit.value=settings.floor-1;
     uniforms.tick.value=time*wind/25;
-    uniforms.attack.value=settings.wing/20*(1+.32*uniforms.tail.value)+.09*uniforms.tail.value;
+    uniforms.attack.value=rear.load/.7;
+    uniforms.stall.value=rear.stall;
+    for(const [end,{load,stall}] of [['rear',rear],['front',front]]){wings[end].uniforms.lift.value=load;wings[end].uniforms.stall.value=stall}
     uniforms.speed.value=wind/25;
     sheet.visible=mode===1;
-    wake.visible=mode===2;
-    grid.visible=mode!==4;
+    // The pressure view also shows the two endplate vortices, in plain grey because the legend there is Cp.
+    const swirl=mode===3&&openWheel(settings.car)&&front.vortex!==undefined?front.vortex:0;
+    tyre.uniforms.shield.value=front.shield??0;
+    wake.visible=mode===2||swirl>.02;
+    for(const core of cores)core.mesh.visible=mode===2||core.kind==='nose';
+    grid.visible=mode!==4&&elevation>0;
     flow.visible=mode===4;
     flow.material.uniforms.clock.value=time*wind/25*.55;
-    if(wake.visible)updateCores(uniforms.attack.value,wind/25,threshold,time,settings.car===2);
-    for(const [part,source,wheel] of solids){
+    if(wake.visible)updateCores(uniforms.attack.value,swirl?1:wind/25,swirl?.4:threshold,time,!openWheel(settings.car),swirl,settings.plate);
+    for(const [part,source,wheel,blade] of solids){
       // The slice legend is speed, so the car stays grey there.
-      part.material=mode===0?source.material:mode===1?slate:mode===4?(wheel?plain:under):pressure;
+      part.material=mode===0?source.material:mode===1?slate:mode===4?(wheel?plain:under):blade&&openWheel(settings.car)?wings[blade]:wheel&&wheel[0]==='F'&&front.shield!==undefined?tyre:pressure;
       part.geometry=source.geometry;
       if(source.userData.finishOption)part.visible=source.visible;
     }

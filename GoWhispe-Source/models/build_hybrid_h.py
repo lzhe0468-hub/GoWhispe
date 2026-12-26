@@ -18,6 +18,7 @@ Outputs:
   GW-03.blend, GW-03.glb
 """
 import math
+import sys
 from math import sin, cos, pi
 from pathlib import Path
 import bpy
@@ -26,6 +27,8 @@ from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 
 out = Path(__file__).resolve().parent
+sys.path.insert(0, str(out))
+from wordmark import letter_plates
 MODEL = "GW-03"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -62,6 +65,7 @@ copper = make_mat("HV Copper", "dc7624", metal=0.86, rough=0.24, coat=0.3)
 teal = make_mat("ERS Teal", "00e5c8", metal=0.22, rough=0.18, emit=1.15)
 rubber = make_mat("Slick Rubber", "101218", metal=0.02, rough=0.78)
 visor = make_mat("Visor Mirror", "0d3b5c", metal=0.90, rough=0.08, coat=0.8)
+letter = make_mat("Race letter", "f3efe7", metal=0.10, rough=0.35)
 red_led = make_mat("ERS Red LED", "ff1738", metal=0.0, rough=0.18, emit=3.2)
 
 
@@ -538,8 +542,14 @@ for d in [-1, 1]:
         box("Cooling gill", dark, (d * 2.76, 2.86 - i * 0.055, 0.82 - i * 0.42), (1.02, 0.085, 0.16), 0.015, (0, 0, d * 0.30))
 
 # ==============================================================================
-# 4. GULL-WING MULTI-ELEMENT FRONT WING (NoseWing)
+# 4. GULL-WING MULTI-ELEMENT FRONT WING (NoseWing standard, Nose0 single, Nose2 cascade)
 # ==============================================================================
+def endplate_axis(wing, d, x):
+    axis = group(wing + ("L" if d > 0 else "R"), (d * x, 1.06, 9.64))
+    axis.parent = bpy.data.objects[wing]
+    return axis
+
+
 parent = group("NoseWing")
 # Wide, swept, gently upturned gull-wing mainplane + 2 cascade flaps
 foil("Mainplane", carbon, (0, 0.52, 10.62), 12.60, 1.76, 0.25, 0.98, dihedral=0.34, aoa_deg=2.5)
@@ -559,14 +569,55 @@ for d in [-1, 1]:
         (0.32, 0.72),
         (1.12, 0.12),
     ]
+    # Each endplate has its own upright axis, so the game can turn it outward.
+    parent = endplate_axis("NoseWing", d, 6.32)
     curved_plate("Front endplate", titanium, d * 6.32, 1.06, 9.64, 0.16, fw_endplate)
     # Upper teal LED diveplane lip on the outside of the endplate
     rail(teal, sym_pts([(6.41, 0.76, 10.74), (6.41, 1.28, 9.62), (6.41, 1.66, 8.64)], d), 0.044, "Front endplate LED")
     # Outwash diveplane fin
     box("Outwash diveplane", copper, (d * 6.46, 1.08, 9.72), (0.28, 0.07, 1.28), 0.02, (0.12, 0, d * 0.18))
+    parent = parent.parent
     # Subtle slotted aero strakes
     for j in range(2):
         box("Front strake", carbon, (d * (3.10 + j * 1.48), 0.88, 10.02), (0.068, 0.72, 1.18), 0.015)
+
+# Alternates. Nose0: one element and shallow endplates. Nose2: four stacked elements, tall endplates and cascades.
+def alternate_nose(name, span, planes, plate, led):
+    global parent
+    parent = group(name)
+    for title, m, y, z, chord, h, sweep_amt, rise, angle in planes:
+        foil(title, m, (0, y, z), span, chord, h, sweep_amt, dihedral=rise, aoa_deg=angle)
+    x = span / 2 + 0.02
+    for d in [-1, 1]:
+        box("Nose pylon", carbon, (d * 0.34, 0.74, 10.48), (0.09, 0.54, 0.86), 0.025)
+        parent = endplate_axis(name, d, x)
+        curved_plate("Front endplate", titanium, d * x, 1.06, 9.64, 0.16, plate)
+        rail(teal, sym_pts([(x + 0.09, y, z) for y, z in led], d), 0.044, "Front endplate LED")
+        parent = parent.parent
+
+
+alternate_nose(
+    "Nose0", 11.60, [("Mainplane", carbon, 0.52, 10.50, 1.50, 0.22, 0.90, 0.30, 2.5)],
+    [(1.10, -0.44), (0.30, -0.62), (-0.86, -0.56), (-0.98, -0.10), (-0.40, 0.10), (0.62, 0.02), (1.06, -0.12)],
+    [(0.80, 10.62), (0.98, 9.92), (0.94, 8.86)],
+)
+alternate_nose(
+    "Nose2", 12.80,
+    [
+        ("Mainplane", carbon, 0.52, 10.62, 1.80, 0.26, 0.98, 0.34, 2.5),
+        ("Second plane", titanium, 0.92, 9.88, 1.14, 0.25, 0.86, 0.46, 0.0),
+        ("Third plane", carbon, 1.32, 9.32, 0.84, 0.22, 0.74, 0.50, -8.0),
+        ("Upper flap", titanium, 1.72, 8.92, 0.62, 0.18, 0.62, 0.52, -18.0),
+    ],
+    [(1.26, -0.44), (0.42, -0.62), (-1.10, -0.58), (-1.42, 0.40), (-1.24, 1.62), (-0.40, 1.60), (0.62, 1.06), (1.18, 0.20)],
+    [(0.80, 10.78), (1.62, 9.98), (2.30, 9.06), (2.54, 8.50)],
+)
+for d in [-1, 1]:
+    foil("Cascade blade", carbon, (d * 5.42, 1.62, 10.16), 1.90, 0.70, 0.14, 0.0, aoa_deg=-6.0)
+    foil("Cascade blade", copper, (d * 5.42, 2.00, 9.78), 1.90, 0.50, 0.12, 0.0, aoa_deg=-14.0)
+    box("Cascade fence", titanium, (d * 4.46, 1.58, 9.98), (0.07, 1.10, 1.20), 0.02)
+    for j in range(3):
+        box("Front strake", carbon, (d * (2.60 + j * 1.20), 0.88, 10.02), (0.068, 0.72, 1.18), 0.015)
 
 # ==============================================================================
 # 5. SWAN-NECK MODERN REAR WING (RearWing)
@@ -601,6 +652,12 @@ box("DRS cap", copper, (0, 4.82, -10.02), (0.28, 0.08, 0.52), 0.02)
 # Subtle teal trailing gurney trim
 box("Trailing trim", teal, (0, 4.82, -10.62), (8.94, 0.068, 0.082), 0.01)
 
+# The H of the wordmark on the outer face of each endplate, one corner in the metal accent.
+def letter_h(x, y, z, height, d):
+    for accent, vs, fs in letter_plates("H", x, y, z, height, d):
+        mesh("Letter H", copper if accent else letter, vs, fs, smooth=False)
+
+
 # Modern curved/swept rear wing endplates (distinct silhouette vs G's boxy 01 plate)
 rw_endplate = [
     (1.48, -0.45),
@@ -615,17 +672,50 @@ rw_endplate = [
 ]
 for d in [-1, 1]:
     curved_plate("Rear endplate", carbon, d * 4.58, 4.22, -9.45, 0.16, rw_endplate)
-    # Clean sleek titanium "H" graphic motif on the outer face of each endplate
-    def plate_pt(u, v):
-        return (d * 4.675, 4.22 + v, -9.45 - d * (u + 0.10 * v))
-    rail(titanium, [plate_pt(-0.48, -0.54), plate_pt(-0.48, 0.56)], 0.060, "Badge H left")
-    rail(titanium, [plate_pt(0.48, -0.54), plate_pt(0.48, 0.56)], 0.060, "Badge H right")
-    rail(copper, [plate_pt(-0.48, 0.02), plate_pt(0.48, 0.02)], 0.046, "Badge H bar")
+    letter_h(d * 4.66, 3.88, -9.46, 1.40, d)
     # Integrated vertical LED rain strips on rear endplate trailing edges
     box("Endplate LED", red_led, (d * 4.58, 4.18, -10.82), (0.105, 1.22, 0.08), 0.015)
 
+# Alternates on the same pivot. Tail0: one element and shallow endplates. Tail2: three elements and tall ones.
+def alternate_wing(name, span, planes, plate, low, badge):
+    global parent
+    parent = group(name, (0, 4.18, -9.45))
+    for d in [-1, 1]:
+        sweep(
+            "Swan-neck pylon",
+            carbon,
+            [(d * 0.54, 1.72, -7.70, 0.16), (d * 0.58, 3.10, -7.92, 0.14), (d * 0.58, 4.02, -8.02, 0.13),
+             (d * 0.58, 4.44, -8.34, 0.12), (d * 0.58, 4.42, -8.86, 0.11), (d * 0.58, 4.20, -9.20, 0.10)],
+            flatten=0.45, segs=8, n=12,
+        )
+    for title, m, y, z, chord, h, angle in planes:
+        foil(title, m, (0, y, z), span, chord, h, 0.20, dihedral=-0.18, aoa_deg=angle)
+    if low:
+        foil("Beam wing", carbon, (0, 2.18, -9.75), 6.20, 1.15, 0.18, 0.10, dihedral=0.0, aoa_deg=6.0)
+    for d in [-1, 1]:
+        x = d * (span / 2 + 0.01)
+        curved_plate("Rear endplate", carbon, x, 4.22, -9.45, 0.16, plate)
+        letter_h(x + d * 0.08, 4.22 + badge[0], -9.45 + badge[1], badge[2], d)
+
+
+alternate_wing(
+    "Tail0", 8.60, [("Rear mainplane", carbon, 4.08, -9.40, 1.70, 0.22, 3.0)],
+    [(1.30, -0.42), (0.80, -0.62), (-0.90, -0.62), (-1.30, -0.30), (-1.26, 0.38), (-0.80, 0.50), (0.70, 0.42), (1.22, 0.14)],
+    False, (-0.09, 0.0, 0.66),
+)
+box("Trailing trim", teal, (0, 4.31, -10.45), (8.42, 0.060, 0.074), 0.01)
+alternate_wing(
+    "Tail2", 9.40,
+    [("Rear mainplane", carbon, 3.92, -9.30, 2.10, 0.30, 4.0), ("Lower flap", titanium, 4.50, -10.08, 1.00, 0.23, 12.0), ("Upper flap", carbon, 5.06, -10.52, 0.66, 0.18, 22.0)],
+    [(1.58, -0.60), (1.42, -1.86), (0.90, -2.24), (-0.94, -1.98), (-1.60, -0.90), (-1.58, 1.24), (-1.02, 1.52), (0.62, 1.16), (1.44, 0.48)],
+    True, (-0.36, 0.0, 1.62),
+)
+box("Trailing trim", teal, (0, 5.27, -10.90), (9.22, 0.068, 0.082), 0.01)
+for d in [-1, 1]:
+    box("Endplate LED", red_led, (d * 4.72, 4.18, -11.00), (0.105, 1.36, 0.08), 0.015)
+
 # ==============================================================================
-# 6. DIFFUSER (Floor1)
+# 6. DIFFUSERS (Floor1 standard, Floor2 extended)
 # ==============================================================================
 parent = group("Floor1")
 loft("Diffuser ramp", carbon, [(-10.12, 3.86, 1.14, 1.32), (-8.90, 3.56, 0.68, 0.88), (-7.20, 3.32, 0.32, 0.52)], ex=0.20)
@@ -638,6 +728,19 @@ for d in [-1, 1]:
             ex=0.24,
         )
     rail(copper, sym_pts([(0.68, 1.28, -10.08), (3.62, 1.28, -10.08)], d), 0.048, "Diffuser lip")
+
+# Extended: the ramp starts further forward and leaves higher and wider, with one more strake a side.
+parent = group("Floor2")
+loft("Long diffuser ramp", carbon, [(-11.15, 4.02, 1.40, 1.58), (-9.70, 3.72, 0.90, 1.10), (-8.10, 3.48, 0.50, 0.70), (-6.60, 3.30, 0.32, 0.52)], ex=0.20)
+for d in [-1, 1]:
+    for x in [0.52, 1.18, 1.90, 2.62, 3.34]:
+        loft(
+            "Long diffuser strake",
+            carbon,
+            [(-11.12, 0.07, 0.34, 1.52, d * x * 1.08), (-9.40, 0.07, 0.28, 1.00, d * x), (-6.80, 0.07, 0.26, 0.50, d * x * 0.96)],
+            ex=0.24,
+        )
+    rail(copper, sym_pts([(0.52, 1.54, -11.11), (3.78, 1.54, -11.11)], d), 0.048, "Long diffuser lip")
 
 # ==============================================================================
 # 7. WHEELS WITH SEMI-CLOSED AERO COVERS & ERS CHARGE RINGS
@@ -706,7 +809,7 @@ bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{MODEL}.blend"))
 
 # Join children per assembly Empty for clean glTF export
 for node in [o for o in scene.objects if o.type == "EMPTY"]:
-    parts = list(node.children)
+    parts = [o for o in node.children if o.type == "MESH"]
     if not parts:
         continue
     bpy.ops.object.select_all(action="DESELECT")

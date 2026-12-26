@@ -114,6 +114,7 @@
 #drive-options .cam-key-row{min-height:42px;justify-content:center;border:1px solid #ffffff2e;border-radius:8px;background:#ffffff0d;font-size:14px}
 #drive-options .cam-key-row.active{border-color:var(--accent);background:#ff5a2624;color:#fff}
 .pictures{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pictures:has(>:nth-child(3)){grid-template-columns:1fr 1fr 1fr}
 .pictures button{display:grid;justify-items:center;gap:9px;padding:14px 6px 12px;border:1px solid #ffffff2e;border-radius:8px;background:#ffffff0d;color:#d9d8d4;font:500 14px/1.2 var(--sans);cursor:pointer}
 .pictures button:hover,#drive-options .cam-key-row:hover{border-color:#ffffff80}
 .pictures button[aria-pressed=true]{border-color:var(--accent);background:#ff5a2624;color:#fff}

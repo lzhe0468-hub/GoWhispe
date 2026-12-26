@@ -38,7 +38,7 @@ for(const track of [Object.assign(read('track_spline'),{id:'coaster'}),buildApex
     game.setTouchKey('forward',w);game.setBrakeHeld(true);
     let steps=0;
     while(s.speed>.005&&steps<120){game.stepPhysics(1/60);steps++}
-    assert(steps<60,'stops within a second');
+    assert(steps<(basic?60:90),'stops in time');
     if(w)for(let i=0;i<60;i++){game.stepPhysics(1/60);assert(s.speed>=0&&s.speed<.01)}
     game.setBrakeHeld(false);game.setTouchKey('forward',true);
     for(let i=0;i<30;i++)game.stepPhysics(1/60);

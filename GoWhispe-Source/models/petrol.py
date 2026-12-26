@@ -2,12 +2,16 @@
 
 Kept apart from H on purpose: blunt raised nose on two struts, upright short sidepods,
 an exposed V10 with its header pipes, a tall airbox without a shark fin, straight wings.
-Side silhouette and the thick body-coloured Halo follow Previews/GW-01-concept-*.jpg.
+Side silhouette and the thick body-coloured Halo follow Previews/G/概念稿/GW-01-concept-*.jpg.
 """
+import sys
 from math import radians
+sys.path.insert(0,str(out))
+from wordmark import letter_plates
 burnt=mat('Burnt titanium','b98a5e',.86,.27)
 block=mat('Cast engine','3a3d42',.6,.48)
 letter=mat('Race letter','f3efe7',.1,.35)
+accent=mat('Race accent','15171b',.2,.35)  # recoloured per livery in Finish.js
 bpy.data.materials['Solar flare'].node_tree.nodes['Principled BSDF'].inputs['Coat Weight'].default_value=.5
 
 def spline(rows,k=6):
@@ -76,10 +80,7 @@ def element(name,m,y,z,span,chord,aoa,root=0,camber=.09,thick=.1,lift=0):
         fs.extend([tuple(range(n)),tuple(range(len(vs)-n,len(vs)))])
         mesh(name,m,vs,fs).data.set_sharp_from_angle(angle=radians(50))
 def letter_g(x,y,z,h,d):
-    pts=[(1,1),(.8,1.2),(.2,1.2),(0,1),(0,.2),(.2,0),(.8,0),(1,.2),(1,.68),(.5,.68),(.5,.46),(.75,.46),(.75,.3),(.67,.23),(.33,.23),(.25,.3),(.25,.9),(.33,.97),(.67,.97),(.75,.9),(.75,.84),(1,.84)]
-    q=[(z-d*(u-.5+.14*(v-.6))*h/1.2,y+(v-.6)*h/1.2) for u,v in pts]
-    n=len(q)
-    mesh('Letter G',letter,[(x+d*s,b,a) for s in (0,.025) for a,b in q],[tuple(range(n)),tuple(range(n,2*n))]+[(i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n)],False)
+    for cut,vs,fs in letter_plates('G',x,y,z,h,d):mesh('Letter G',accent if cut else letter,vs,fs,False)
 def side(pts,d):return [(p[0]*d,*p[1:]) for p in pts]
 
 # --- Tub and nose
@@ -163,10 +164,14 @@ def front(node,span,flaps,height,vanes):
     parent=group(node)
     element('Mainplane',black,.52,10.0,span,1.5,3,0,.07,.11,.1)
     for i,(m,y,z,chord,a) in enumerate(flaps):element('Flap',m,y,z,span,chord,a,.95,.08,.09)
+    wing=parent
     for d in [-1,1]:
         x=d*span/2
+        # Each endplate has its own upright axis, so the game can turn it outward.
+        parent=group(node+('L' if d>0 else 'R'),(x,.7,9.6));parent.parent=wing
         plate('Endplate',paint,x,[(10.85,.34),(8.15,.34),(8.15,height),(9.1,height),(10.5,height*.66),(10.85,.7)],.12,.05)
         plate('Footplate',black,x+d*.1,[(10.7,.3),(8.1,.3),(8.1,.4),(10.7,.4)],.42,.05)
+        parent=wing
         plate('Flap root',black,d*.95,[(9.9,.5),(8.7,.62),(8.55,height*.72),(9.0,height*.72)],.06)
         for q in vanes:plate('Under-wing fence',black,d*q,[(10.5,.24),(8.7,.24),(8.7,.52),(10.4,.48)],.06,.1)
 front('Nose0',10.2,[(paint,.74,9.05,.72,16)],.98,[])
@@ -186,7 +191,7 @@ def rear(node,span,planes,low,high):
     for m,y,z,chord,a in planes:element('Rear plane',m,y,z,span,chord,a,0,.1,.12)
     for d in [-1,1]:
         plate('Rear endplate',paint,d*span/2,[(-8.0,low+.12),(-8.12,low),(-9.7,low),(-10.6,low+.5),(-10.6,high),(-8.75,high),(-8.0,high-.3)],.13)
-        letter_g(d*(span/2+.065),(low+high)/2-.02,-9.4,min(1.15,(high-low)*.62),d)
+        letter_g(d*(span/2+.065),(low+high)/2-.02,-9.36,min(1.5,(high-low)*.72),d)
 rear('RearWing',7.9,[(black,4.05,-8.95,1.62,4),(paint,4.6,-9.98,.86,30)],3.1,5.0)
 rear('Tail0',7.4,[(black,4.2,-9.2,1.35,3)],3.72,4.62)
 rear('Tail2',8.3,[(black,3.95,-8.92,1.7,5),(paint,4.52,-9.86,.95,28),(white,5.05,-10.28,.62,44)],2.85,5.42)

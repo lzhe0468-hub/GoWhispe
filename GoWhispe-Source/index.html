@@ -87,7 +87,7 @@
           </header>
           <div id="welcome-car-viewport" aria-hidden="true"></div>
           <nav class="car-rail" aria-label="Car">
-            <div class="model-picker"><button data-car="1" aria-pressed="true">G</button><button data-car="3" aria-pressed="false">H</button><button data-car="2" aria-pressed="false">O</button><button disabled title="Coming soon">S</button><button disabled title="Coming soon">T</button></div>
+            <div class="model-picker"><button data-car="1" aria-pressed="true">G</button><button data-car="3" aria-pressed="false">H</button><button data-car="2" aria-pressed="false">O</button><button data-car="4" aria-pressed="false">S</button><button disabled title="Coming soon">T</button></div>
           </nav>
           <section class="hero-car">
             <div class="level-picker" role="group" aria-label="Driving mode">
@@ -176,6 +176,16 @@
               <h3 id="set-sound">Sound</h3>
               <div class="sound-row" id="set-music"><button type="button" role="switch" aria-checked="true" aria-labelledby="set-music-name"><i></i></button><span id="set-music-name">Music · Suzuka F1</span><input type="range" min="0" max="100" step="5" aria-label="Music volume"><output data-live></output></div>
               <div class="sound-row" id="set-effects"><button type="button" role="switch" aria-checked="true" aria-labelledby="set-effects-name"><i></i></button><span id="set-effects-name">Sound effects</span><input type="range" min="0" max="100" step="5" aria-label="Sound effects volume"><output data-live></output></div>
+            </section>
+            <section aria-labelledby="set-surprise">
+              <h3 id="set-surprise">Surprises</h3>
+              <h4 id="set-peaks">Light over Apex GP</h4>
+              <div class="pictures" role="group" aria-labelledby="set-peaks">
+                <button type="button" data-peaks="chance" aria-pressed="true"><svg viewBox="0 0 64 38" aria-hidden="true"><rect x="1" y="1" width="62" height="36" rx="3"/><path d="M5 31l13-15 6 6 11-14 9 12 5-5 10 16"/><path class="thin" d="M9 8a4 4 0 1 0 4 5 4 4 0 0 1-4-5M54 6v5M54 14v.1"/></svg><span>By chance</span></button>
+                <button type="button" data-peaks="moon" aria-pressed="false"><svg viewBox="0 0 64 38" aria-hidden="true"><rect x="1" y="1" width="62" height="36" rx="3"/><path d="M5 31l13-15 6 6 11-14 9 12 5-5 10 16"/><circle class="thin" cx="13" cy="10" r="4"/></svg><span>Moonlight</span></button>
+                <button type="button" data-peaks="gold" aria-pressed="false"><svg viewBox="0 0 64 38" aria-hidden="true"><rect x="1" y="1" width="62" height="36" rx="3"/><path d="M5 31l13-15 6 6 11-14 9 12 5-5 10 16"/><path class="thin" d="M30 14l5-6 5 6M52 20l3-4"/><path class="thin" d="M7 9h8M11 5v8"/></svg><span>Golden sunrise</span></button>
+              </div>
+              <small>By chance: moonlight, and about one race in five the sun rises while you drive.</small>
             </section>
             <section aria-labelledby="set-interface">
               <h3 id="set-interface">Interface</h3>

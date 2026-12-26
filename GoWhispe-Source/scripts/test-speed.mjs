@@ -5,7 +5,7 @@ import {buildCoasterTrack} from '../src/scene/CoasterTrackBuilder.js';
 import {buildApexGpSplineData,buildSuzukaGpSplineData,buildShadowSplineData} from '../src/scene/TrackPresets.js';
 import {createKartPhysicsController} from '../src/physics/KartPhysicsController.js';
 import {tune} from '../src/physics/Setup.js';
-import {KMH,performance as able,cornerSpeed,overLimit} from '../src/physics/Cars.js';
+import {KMH,performance as able,cornerSpeed,overLimit,brakeForce,brakingSpeed,brakingDistance,WARNING} from '../src/physics/Cars.js';
 import {drive} from '../src/physics/Driver.js';
 globalThis.document={createElement:()=>({getContext:()=>new Proxy({}, {get:(o,k)=>k in o?o[k]:String(k).endsWith('ImageData')?(...args)=>({data:new Uint8ClampedArray(4*args.at(-2)*args.at(-1))}):String(k).includes('Gradient')?()=>({addColorStop(){}}):()=>{}})})};
 const read=name=>JSON.parse(readFileSync('public/assets/data/'+name+'.json'));
@@ -18,6 +18,16 @@ assert(cornerSpeed(g,-20,-15)===cornerSpeed(g,20,15)&&cornerSpeed(g,20,15)>corne
 assert(cornerSpeed(able(tune({wing:20})),12)>cornerSpeed(able(tune({wing:0})),12));
 assert(cornerSpeed(g,10)>cornerSpeed(o,10)&&g.top>o.top);
 assert(cornerSpeed(g,3)===Infinity);
+
+// The brake: harder at speed, gentle in slow corners, helped by downforce. The look-ahead formula matches it step by step.
+for(const car of [g,o]){
+  assert(brakeForce(car,car.top)>brakeForce(car,60/KMH));
+  let v=car.top,d=0;while(v>60/KMH){d+=v/6000;v-=brakeForce(car,v)/6000}
+  assert(Math.abs(brakingSpeed(car,60/KMH,d)-car.top)<.001);
+  assert(Math.abs(brakingDistance(car,car.top)-brakingDistance(car,60/KMH)-d)<.001);
+}
+assert(brakeForce(g,g.top)>2.5*brakeForce(g,60/KMH));
+assert(brakeForce(able(tune({floor:2})),g.top)>brakeForce(g,g.top));
 
 const rows=[];
 for(const track of [Object.assign(read('track_spline'),{id:'coaster'}),buildApexGpSplineData(),buildSuzukaGpSplineData(),buildShadowSplineData()]){
@@ -50,13 +60,23 @@ for(const track of [Object.assign(read('track_spline'),{id:'coaster'}),buildApex
     game.resetToStart();game.clearTouchKeys();s.setup=tune({car});game.notifyLightsOut();
     const orange=[];
     for(let i=0;i<15000&&s.lapTimes.length<2;i++){
-      orange.push(s.speed>game.safeSpeed(1.08,.35));
+      orange.push(s.speed>game.safeSpeed(1.08,WARNING));
       drive(game,1,{lift:false});game.setTouchKey('forward',!orange[Math.max(0,orange.length-16)]);
       game.stepPhysics(1/60);
     }
     const held=rows.find(r=>r.track===track.id&&r.car==='GO'[car-1]&&r.style==='W held').lap;
     rows.push({track:track.id,car:'GO'[car-1],style:'lift at orange',lap:+s.lapTimes[1].toFixed(2)});
     assert(s.lapTimes[1]<held,'lifting at the warning must beat holding W: '+s.lapTimes[1]+' '+held);
+  }
+  // Real key presses in a slow corner, 60 km/h with W still held: a tap trims the speed, a longer press does not stop the car.
+  if(track.id==='coaster')for(const [press,low,high] of [[.08,52,58],[.15,42,52],[.25,25,40]]){
+    game.clearTouchKeys();game.resetToStart();s.setup=tune();game.notifyLightsOut();s.boostActive=0;s.launchWindowTimer=0;s.speed=60/KMH;
+    game.setTouchKey('forward',true);game.setBrakeHeld(true);
+    for(let i=0;i<Math.round(press*120);i++)game.stepPhysics(1/120);
+    game.setBrakeHeld(false);
+    const now=s.speed*KMH;
+    assert(now>low&&now<high,'tap '+press+' s: '+now);
+    game.stepPhysics(1/120);assert.equal(s.pedal,0);
   }
   // Autopilot laps cleanly with the same limits.
   game.clearTouchKeys();game.resetToStart();game.setAutopilot(true);hits=0;

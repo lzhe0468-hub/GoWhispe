@@ -1088,7 +1088,7 @@ export function buildCoasterTrack(splineData, deskRoot) {
   }
 
   function getUnderlyingSupportElevation(x, z, trackY) {
-    if(splineData.id==='shadow'||splineData.id==='suzuka_gp')return -.002;
+    if(!isPrimaryCoaster)return -.002;
     // A foot fully inside the lamp disc can rest on its top.
     if (isPrimaryCoaster && trackY > 0.026 && Math.hypot(x - 0.355, z + 0.095) < 0.082) {
       return 0.016;
@@ -1178,7 +1178,7 @@ export function buildCoasterTrack(splineData, deskRoot) {
     dummy.updateMatrix();
 
     // Vertical uprights must stop below the low edge of a steep, banked deck.
-    const bankClearance = splineData.id==='suzuka_gp'
+    const bankClearance = splineData.id==='suzuka_gp'||splineData.id==='apex_gp'
       ? Math.max(0, .0048*(Math.abs(normal.x)+Math.abs(normal.z))/Math.max(.4,normal.y)-.0013) : 0;
     const attachY = dummy.position.y-bankClearance;
     const colHeight = Math.max(0.006, attachY - baseY);
@@ -1406,6 +1406,15 @@ export function buildCoasterTrack(splineData, deskRoot) {
         if (idx == 1) return mix(cGold, cCyan, f);
         if (idx == 2) return mix(cCyan, cWhite, f);
         return mix(cWhite, cRed, f);
+      }`
+      : ledPaletteMode === 'snow_gp'
+        ? `
+      vec3 evalTrackLedPalette(float phaseNorm, float timeSec) {
+        float p = fract(phaseNorm - timeSec * 0.05) * 3.0, f = smoothstep(0.0, 1.0, fract(p));
+        vec3 cIce = vec3(0.46, 0.78, 1.00), cTeal = vec3(0.06, 0.72, 0.66), cGilt = vec3(1.00, 0.70, 0.26);
+        if (p < 1.0) return mix(cIce, cTeal, f);
+        if (p < 2.0) return mix(cTeal, cIce, f);
+        return mix(cIce, cGilt, f * (1.0 - f) * 4.0);
       }`
       : ledPaletteMode === 'apex_gp'
         ? `
@@ -1666,7 +1675,7 @@ export function buildCoasterTrack(splineData, deskRoot) {
   deskGlowMesh.name = 'UnderTrackDeskGlowMesh';
   deskGlowMesh.castShadow = false;
   deskGlowMesh.receiveShadow = false;
-  underTrackLedGroup.add(deskGlowMesh);
+  if (splineData.id !== 'apex_gp') underTrackLedGroup.add(deskGlowMesh); // 02 stands on snow, not on the desk
 
   // 6C. 72 Coaster Support Column Shadow-Caster Proxies (colorWrite: false, depthWrite: false)
   // Because the 0.7mm wireframe lattice struts in track_coaster.glb are sub-texel in a SpotLight shadow map,

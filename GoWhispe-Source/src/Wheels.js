@@ -3,7 +3,7 @@ import {mergeGeometries,toCreasedNormals} from 'three/addons/utils/BufferGeometr
 
 /* Wheel designs. Each one is a list of blades and rings in fractions of the rim radius,
    so the 3D wheel and its garage icon come from the same numbers.
-   G and H share the `open` set, O has its own `gt` set. Index 0 is always the factory wheel. */
+   G and H share the `open` set, O and S share the `gt` set. Index 0 is always the factory wheel. */
 const line=(a,b)=>t=>a+(b-a)*t;
 const bow=(a,m,b)=>t=>t<.5?a+(m-a)*t*2:m+(b-m)*(t*2-1);
 const fan=(n,make)=>Array.from({length:n},(_,i)=>make(i*2*Math.PI/n,i)).flat();
@@ -131,9 +131,11 @@ export function wheelGeometry(kind,style,R,h,d){
 }
 
 // Garage button picture drawn from the same blades.
-export function wheelIcon(kind,style){
+export function wheelIcon(kind,style,straight=false){
   const spec=sets[kind][style][1];
-  const factory=kind==='gt'
+  const factory=straight
+    ?{blades:fan(8,a=>({a:a+Math.PI/8,r:[.2,.95],turn:()=>0,w:line(.1,.07)})),rings:[[.93,1.03]]}
+    :kind==='gt'
     ?{blades:fan(5,a=>[-1,1].map(s=>({a,r:[.2,1],turn:t=>s*(.05+.17*t),w:line(.08,.04)}))),rings:[[.95,1.03]]}
     :{blades:fan(10,a=>({a,r:[.3,1],turn:t=>.21*t,w:line(.055,.055)})),rings:[[.95,1.03]]};
   const {blades,rings,bolts}=spec??factory;

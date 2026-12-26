@@ -1,4 +1,5 @@
 import {fitAero,stock} from '../physics/Setup.js';
+import {paintShark} from './ChameleonPaint.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as THREE from 'three';
 
@@ -7,7 +8,7 @@ import * as THREE from 'three';
  * with 4 steerable/spinning wheels, helmeted driver, steering wheel,
  * twin turbo exhaust flames, headlights, and a 120-particle drift spark emitter.
  */
-export function buildMicroKart(formula = null, prototype = null, hybrid = null) {
+export function buildMicroKart(formula = null, prototype = null, hybrid = null, shark = null) {
   const kartRoot = new THREE.Group();
   kartRoot.name = 'Kart1to87Root';
 
@@ -143,8 +144,9 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null) 
   if(formula) {
     body=formula;
     driverHead=body.getObjectByName('Helmet');
-    for(const model of [formula,prototype,hybrid].filter(Boolean)){
-    model.name=model===formula?'GW-01':model===hybrid?'GW-03':'GW-02';
+    for(const model of [formula,prototype,hybrid,shark].filter(Boolean)){
+    model.name=model===formula?'GW-01':model===hybrid?'GW-03':model===shark?'GW-04':'GW-02';
+    if(model===shark)paintShark(model);
     model.scale.setScalar(.001);
     chassisGroup.add(model);
     model.getObjectByName('RearWing').name='Adjustable wing';
@@ -152,7 +154,7 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null) 
     model.visible=model===formula;
     for(const name of ['FrontL','FrontR','RearL','RearR']){
       const wheel=model.getObjectByName(name);
-      wheel.userData.enclosed=model===prototype;
+      wheel.userData.enclosed=model===prototype||model===shark;
       wheel.userData.radius=wheel.position.y*.001;
       wheel.rotation.order='YXZ';
       wheelMeshes.push(wheel);
@@ -770,6 +772,7 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null) 
       new THREE.SpotLight(0xfff4dc, 9.5, 0.22, Math.PI * 0.34, 0.78, 0.0);
   headlight.position.set(0, 0.016, 0.0085);
   headlight.target = headlightTarget;
+  headlight.name = 'Headlight';
   chassisGroup.add(headlight);
 
   // -------------------------------------------------------------------------
@@ -946,11 +949,16 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null) 
 
     updateWheels(dt, state.speed, steerAngle);
     if(prototype){
-      const enclosed=prototype.visible;
+      const enclosed=prototype.visible,central=!!shark?.visible;
       for(const jet of flameCones){
-        jet.position.x=Math.sign(jet.position.x)*(enclosed?.00331:.00108);
-        jet.position.y=enclosed?.00118:.00208;
-        jet.position.z=enclosed?-.01042:-.00895;
+        // S has one wide outlet in the middle of the tail, so its two jets merge into one broad flame that burns level.
+        jet.position.x=Math.sign(jet.position.x)*(central?.0002:enclosed?.00331:.00108);
+        jet.position.y=central?.00192:enclosed?.00118:.00208;
+        jet.position.z=central?-.01062:enclosed?-.01042:-.00895;
+        jet.rotation.x=central?.03:.18;
+        jet.userData.wide=central?1.35:1;
+        jet.userData.flat=central?.55:1;
+        jet.userData.long=central?1.3:1;
       }
       for(const glow of tailLightGlowPlanes){
         // G carries one rain light on the crash structure. H and O light both sides.
@@ -958,6 +966,8 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null) 
         glow.position.x=Math.sign(glow.position.x)*(enclosed?.00262:single?.0004:.00444);
         glow.position.y=enclosed?.003:single?.0015:.0042;
         glow.position.z=enclosed?-.01056:single?-.00965:-.01082;
+        // The pixel lamps of S must stay crisp, so it goes without the soft halo.
+        glow.visible=!central;
         glow.scale.setScalar(single?.5:1);
       }
     }
@@ -993,7 +1003,7 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null) 
           0.12 * Math.cos(tSec * 93.0 - phase * 1.4);
       const rScale = 0.96 + 0.08 * Math.sin(tSec * 44.0 + phase);
       const zScale = Math.max(0.55, 0.88 + 0.28 * crackle);
-      pGroup.scale.set(rScale, rScale, zScale);
+      pGroup.scale.set(rScale * (pGroup.userData.wide ?? 1), rScale * (pGroup.userData.flat ?? 1), zScale * (pGroup.userData.long ?? 1));
       if (pGroup.userData.jetMat) {
         pGroup.userData.jetMat.uniforms.uTime.value = tSec;
         pGroup.userData.jetMat.uniforms.uIntensity.value =

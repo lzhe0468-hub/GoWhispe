@@ -8,7 +8,7 @@ export const BASIC_FULL = 104 / BASIC_KMH; // speed at which its bar is full, m/
 
 export function basicCar(profile, setup, pace) {
   return {
-    top: setup.top * (profile?.manualMaxSpeed ?? 0.195) * pace,
+    top: setup.basic.top * (profile?.manualMaxSpeed ?? 0.195) * pace,
     boost: (profile?.boostMaxSpeed ?? 0.289) * pace,
     cruise: (profile?.autopilotCruiseSpeed ?? 0.204) * pace,
     accel: profile?.manualAccel ?? 0.204,
@@ -65,19 +65,19 @@ export function basicAutoSpeed(state, frame, car, dt, length, curvatureAt) {
 
 // Speed after one step with the player driving.
 export function basicSpeed(state, frame, car, throttle, dt) {
-  const setup = state.setup, v = state.speed;
+  const setup = state.setup, aero = setup.basic, v = state.speed;
   const slope = MathUtils.clamp(1 + slopeDelta(frame.slope) * 0.45, 0.88, 1.10);
-  const aeroSpeed = Math.min(1, Math.max(0, v) * setup.top / car.top);
+  const aeroSpeed = Math.min(1, Math.max(0, v) * aero.top / car.top);
   const turnLoad = Math.min(1, Math.abs(frame.signedCurvature) / 8);
-  const corner = 1 + (setup.basicGrip / setup.top - 1) * aeroSpeed ** 2 * turnLoad;
+  const corner = 1 + (aero.grip / aero.top - 1) * aeroSpeed ** 2 * turnLoad;
   const ceiling = (state.boostActive > 0
-    ? car.boost * setup.top * (state.spraying ? 1 + 0.3 * (setup.thrust - 1) : 1)
+    ? car.boost * aero.top * (state.spraying ? 1 + 0.3 * (setup.thrust - 1) : 1)
     : car.top) * slope * corner;
   const ease = (speed) => MathUtils.lerp(speed, ceiling, 1 - Math.exp(-8.5 * dt));
   if (throttle === 0) {
     // Coast: rolling and engine drag plus air. Never more than the speed left, so the car settles at rest.
     const a = Math.abs(v);
-    const drag = state.raceFinished ? 0.40 : 0.018 + 0.058 * (setup.cd / 0.571) * (a / car.top) ** 2;
+    const drag = state.raceFinished ? 0.40 : 0.018 + 0.058 * (aero.cd / 0.571) * (a / car.top) ** 2;
     const rolled = Math.sign(v) * Math.max(0, a - drag * dt);
     const next = a < 0.004 ? 0 : rolled - (a > 0.02 ? frame.slope * 0.10 * dt : 0);
     return next > ceiling ? ease(next) : next;

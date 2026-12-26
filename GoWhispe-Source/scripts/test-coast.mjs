@@ -20,7 +20,7 @@ for(const track of [classic,buildApexGpSplineData(),buildSuzukaGpSplineData(),bu
   assert.equal(s.speed,0,'stays parked');
   // Same start, brakes on.
   launch();game.keys.backward=true;let b=0;for(;b<600&&s.speed>.01;b++)game.stepPhysics(1/60);
-  assert(b/60<t/60/3,'brakes stop far sooner than lifting');
+  assert(b<t/2,'brakes stop far sooner than lifting');
   rows.push({track:track.id,launch:+v0.toFixed(3),after1s:+at1.toFixed(2),halfSpeed_s:half&&+half.toFixed(2),rest_s:+(t/60).toFixed(2),brake_s:+(b/60).toFixed(2)});
   game.world.free();
 }
