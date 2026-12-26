@@ -91,12 +91,14 @@ export function createGoWhispeHybridAudio(options = {}) {
 
   let ctx = null;
   let enabled = false;
+  // Engine initialization is deferred until driving. This is distinct from muting.
+  let muted = false, inMenu = false;
   let stemsLoaded = false;
   let loadingPromise = null;
 
   let masterGain = null;
   let level = 1;              // set in the settings, 0–1
-  const loudness = () => Math.max(0.0001, masterVolume * level);
+  const loudness = () => inMenu ? 0 : Math.max(0.0001, masterVolume * level);
   let misfireDuckGain = null;
   let lowShelfFilter = null;
   let engineBusFilter = null;
@@ -408,6 +410,7 @@ export function createGoWhispeHybridAudio(options = {}) {
 
   function setEnabled(state) {
     enabled = Boolean(state);
+    muted = !enabled;
     if (enabled) {
       initAudio();
       if (ctx && ctx.state === 'suspended') {
@@ -423,7 +426,7 @@ export function createGoWhispeHybridAudio(options = {}) {
   }
 
   function toggle() {
-    return setEnabled(!enabled);
+    return setEnabled(inMenu ? muted : !enabled);
   }
 
   function update(state) {
@@ -918,6 +921,11 @@ export function createGoWhispeHybridAudio(options = {}) {
     setSputterAmount: (v) => {
       userSputterAmount = Math.max(0.0, Math.min(2.5, Number(v)));
     },
+    setMenu(value) {
+      inMenu = value;
+      if (enabled && masterGain) masterGain.gain.setTargetAtTime(loudness(), ctx.currentTime, .05);
+    },
+    isMuted: () => muted,
     isEnabled: () => enabled,
     getDiagnostics: () => lastDiag,
   };

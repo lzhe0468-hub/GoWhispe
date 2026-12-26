@@ -3,6 +3,10 @@
 /研发/
 /Archive/
 /Previews/
+/BGMsource/
+# Superseded single-track demos, kept locally
+/GoWhispe-Source/src/audio/music/home-main.mp3
+/GoWhispe-Source/src/audio/music/shadow-main.mp3
 **/.aistudio/
 /GoWhispe-Source/public/assets/aistudio/
 .codex/

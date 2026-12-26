@@ -851,7 +851,7 @@ async function initApp() {
   }
 
   const audioSynth = createWebAudioSynth({ useRecordedAudio: !isStandalone });
-  const music = createRaceMusic(() => audioSynth.isEnabled());
+  const music = createRaceMusic(() => !audioSynth.isMuted());
   options.bindSound('set-music', music);
   options.bindSound('set-effects', effectsChannel(audioSynth));
   if (!isStandalone) {
@@ -2103,7 +2103,8 @@ async function initApp() {
     cancelF1StartCountdown();
     hideLapSplit();
     lightPeaks();
-    music.stop();
+    audioSynth.setMenu(true);
+    music.playHome();
     showCarFacts();
     if (elWelcomeOverlay) {
       elWelcomeOverlay.classList.remove('hidden');
@@ -2115,8 +2116,14 @@ async function initApp() {
   function hideWelcomeDialog() {
     if (elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden')) {
       elWelcomeOverlay.classList.add('hidden');
+      audioSynth.setMenu(false);
+      music.stop();
     }
     syncMobileTouchControlsVisibility();
+  }
+  if (elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden')) {
+    audioSynth.setMenu(true);
+    music.playHome();
   }
 
   if (elBrandLogo) {
@@ -2134,7 +2141,7 @@ async function initApp() {
   }
 
   function dismissWelcomeAndStartRace() {
-    if (audioSynth.setEnabled && !audioSynth.isEnabled?.()) {
+    if (!audioSynth.isMuted() && !audioSynth.isEnabled()) {
       const on = audioSynth.setEnabled(true);
       updateAudioButtonUI(on);
     }
@@ -2339,7 +2346,11 @@ async function initApp() {
     hideLapSplit();
     physics.setTrack(activeSplineData, activeCoaster.roadGeo);
     keepGrid();
-    music.stop();
+    if (elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden')) {
+      music.playHome();
+    } else {
+      music.stop();
+    }
     music.preload(activeTrackId);
     ghost.select(recordId(),physics.state);
     showCarFacts();
@@ -2715,6 +2726,7 @@ async function initApp() {
       requestedTimeOffset;
 
     if (elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden')) {
+      music.update();
       if(document.documentElement.dataset.homeView==='grid' && !document.querySelector('.showcase-layout').hidden) renderGrid(dt,elapsedTime);
       else renderWelcome(activeTrackId, elapsedTime);
       if (isScreenshotMode && ++screenshotFrameCounter >= 2) {

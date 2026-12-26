@@ -1,6 +1,12 @@
-// Adaptive race music. Three seamless stems share one clock: beat, melody and heat (top layer).
-// The tempo is set by the start gantry: one lamp = two beats, so the hook lands as the lights go out.
-const songs = { suzuka_gp: { loop: 54.4, src: './music/suzuka_gp.js' } };
+// Adaptive race & home music.
+// - suzuka_gp: three seamless stems share one clock (beat, melody, heat) aligned to the start gantry.
+// - shadow (04): v7, 12 instruments grouped as rhythm, theme and speed accents.
+// - home: seamless single-track loop played on the welcome/home screen.
+const songs = {
+  suzuka_gp: { loop: 54.4, src: './music/suzuka_gp.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
+  shadow: { loop: 68, src: './music/shadow.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
+  home: { loop: 70, start: 2, src: './music/home.js' },
+};
 const HEAD = .2;            // loop points sit inside the file, away from the MP3 edges
 const key = 'gowhispe.music.v1', switchKey = 'gowhispe.music.on.v1';
 const clamp = v => Math.max(0, Math.min(1, v));
@@ -37,7 +43,7 @@ export function mixFor(state, topSpeed = state.basic ? .222 : state.topSpeed || 
 }
 
 export function createRaceMusic(isSoundOn) {
-  let volume = 50, on = true, ctx, master, filter, gains = {}, sources = [], mode = 'off', startedAt = 0, ticket = 0;
+  let volume = 50, on = true, ctx, master, filter, gains = {}, sources = [], mode = 'off', activeSong = null, startedAt = 0, ticket = 0, wantHome = false, unlockBound = false;
   try { const v = localStorage.getItem(key); if (v !== null && v >= 0 && v <= 100) volume = +v; on = localStorage.getItem(switchKey) !== '0'; } catch {}
   const loaded = {};
   // Decoding needs no user gesture on an offline context.
@@ -59,13 +65,31 @@ export function createRaceMusic(isSoundOn) {
       filter.connect(master).connect(ctx.destination);
       document.addEventListener('visibilitychange', () => document.hidden ? ctx.suspend() : ctx.resume());
     }
-    ctx.resume();
+    ctx.resume().catch(() => {});
+  }
+  function bindHomeUnlock() {
+    if (unlockBound) return;
+    unlockBound = true;
+    const wake = () => {
+      if (!wantHome) return;
+      open();
+      if (mode === 'off' && volume && on) playHome();
+      if (ctx?.state === 'running') {
+        window.removeEventListener('pointerdown', wake, true);
+        window.removeEventListener('pointerup', wake, true);
+        window.removeEventListener('keydown', wake, true);
+        unlockBound = false;
+      }
+    };
+    window.addEventListener('pointerdown', wake, true);
+    window.addEventListener('pointerup', wake, true);
+    window.addEventListener('keydown', wake, true);
   }
   const level = () => on && isSoundOn() ? (volume/100)**1.5 : 0;
   const glide = (param, value, time) => param.setTargetAtTime(value, ctx.currentTime, time);
-  function play(buffer, name, when, loop, offset = 0) {
+  function play(buffer, name, when, loop, offset = 0, start = HEAD) {
     const gain = new GainNode(ctx, { gain: name === 'heat' ? 0 : 1 });
-    const node = new AudioBufferSourceNode(ctx, { buffer, loop: Boolean(loop), loopStart: HEAD, loopEnd: HEAD+(loop || 0) });
+    const node = new AudioBufferSourceNode(ctx, { buffer, loop: Boolean(loop), loopStart: start, loopEnd: start+(loop || 0) });
     node.connect(gain).connect(filter);
     node.start(when, offset);
     gains[name] = gain.gain;
@@ -74,51 +98,86 @@ export function createRaceMusic(isSoundOn) {
   function clear(fade) {
     ticket++;
     for (const [node, gain] of sources) { glide(gain.gain, 0, fade/4); node.stop(ctx.currentTime+fade); }
-    sources = []; gains = {}; mode = 'off';
+    sources = []; gains = {}; mode = 'off'; activeSong = null;
   }
-  // First lamp: intro. Lights out: the loops.
+  // Home background music (v5 A): seamless loop on the welcome page.
+  async function playHome() {
+    wantHome = true;
+    if (mode === 'home') { if (ctx) glide(master.gain, level() * .85, .2); return; }
+    if (ctx) clear(.45);
+    const song = songs.home;
+    if (!song || !volume || !on) return;
+    open();
+    bindHomeUnlock();
+    const id = ticket;
+    mode = 'home';
+    activeSong = 'home';
+    const buffers = await preload('home');
+    if (id !== ticket || mode !== 'home' || !wantHome) return;
+    if (!buffers) { mode = 'off'; activeSong = null; return; }
+    filter.frequency.cancelScheduledValues(0); filter.frequency.value = 18000;
+    glide(master.gain, level() * .85, .6);
+    startedAt = ctx.currentTime + .01;
+    play(buffers.main, 'main', startedAt, song.loop, 0, song.start);
+  }
+  // First lamp: arm the intro even if currently silent, so unmuting stays in sync.
   async function arm(track) {
+    wantHome = false;
     if (ctx) clear(.15);
-    if (!songs[track] || !volume || !on) return;
+    const song = songs[track];
+    if (!song || !song.hasIntro) return;
     open();
     const id = ticket;
     mode = 'intro';
+    activeSong = track;
     const t0 = ctx.currentTime, buffers = await preload(track);
     if (!buffers || id !== ticket || mode !== 'intro') return;
     filter.frequency.cancelScheduledValues(0); filter.frequency.value = 20000;
     glide(master.gain, level(), .03);
     // If decoding took a moment, skip ahead to stay with the lamps.
-    play(buffers.intro, 'intro', 0, 0, ctx.currentTime-t0);
+    if (song.hasIntro && buffers.intro) play(buffers.intro, 'intro', 0, 0, ctx.currentTime-t0);
   }
   async function drop(track) {
     const song = songs[track];
-    if (!song || !volume || mode !== 'intro') return;
+    if (!song || mode !== 'intro' || track !== activeSong) return;
     const id = ticket, buffers = await preload(track);
     if (!buffers || id !== ticket) return;
     clear(.03);
     mode = 'race';
+    activeSong = track;
     startedAt = ctx.currentTime+.01;
-    for (const name of ['beat', 'melody', 'heat']) play(buffers[name], name, startedAt, song.loop);
+    glide(master.gain, level(), .12);
+    for (const name of song.stems) play(buffers[name], name, startedAt, song.loop, track === 'shadow' ? HEAD : 0);
   }
-  function stop() { if (ctx && mode !== 'off') clear(.9); }
+  function stop() {
+    wantHome = false;
+    if (ctx && mode !== 'off') clear(.9);
+  }
   function update(state) {
     if (!ctx || mode === 'off') return;
-    glide(master.gain, level(), .05);
-    if (mode !== 'race') return;
+    glide(master.gain, mode === 'home' ? level() * .85 : level(), .05);
+    if (mode !== 'race' || !state) return;
     const mix = mixFor(state);
-    for (const name of ['beat', 'melody', 'heat']) glide(gains[name], mix[name], state.raceFinished ? .6 : name === 'heat' ? .35 : .08);
-    glide(filter.frequency, mix.cutoff, state.raceFinished ? .5 : .18);
+    for (const name of songs[activeSong].stems) {
+      glide(gains[name], mix[name], state.raceFinished ? .6 : name === 'heat' ? .35 : .08);
+    }
+    // Keep the detail of the Shadow instruments audible through slow corners.
+    const cutoff = activeSong === 'shadow' && !state.raceFinished
+      ? 10500 + 9500 * (mix.cutoff - 1400) / 18600 : mix.cutoff;
+    glide(filter.frequency, cutoff, state.raceFinished ? .5 : .18);
   }
   function setVolume(v) {
     volume = Math.round(clamp(v/100)*100);
     try { localStorage.setItem(key, String(volume)); } catch {}
-    if (ctx && mode !== 'off') glide(master.gain, level(), .05);
+    if (volume && on && wantHome && mode === 'off') playHome();
+    if (ctx && mode !== 'off') glide(master.gain, mode === 'home' ? level() * .85 : level(), .05);
   }
   function setOn(v) {
     on = v;
     try { localStorage.setItem(switchKey, v ? '1' : '0'); } catch {}
-    if (ctx && mode !== 'off') glide(master.gain, level(), .05);
+    if (ctx && mode !== 'off') glide(master.gain, mode === 'home' ? level() * .85 : level(), .05);
+    if (v && wantHome && mode === 'off') playHome();
   }
-  return { setOn, get on() { return on; }, preload, arm, drop, stop, update, setVolume, get volume() { return volume; },
-    get status() { return { mode, time: ctx ? ctx.currentTime-startedAt : 0, state: ctx?.state, gains: Object.fromEntries(Object.entries(gains).map(([k, p]) => [k, +p.value.toFixed(3)])), master: master?.gain.value, cutoff: filter?.frequency.value }; } };
+  return { setOn, get on() { return on; }, preload, playHome, arm, drop, stop, update, setVolume, get volume() { return volume; },
+    get status() { return { mode, activeSong, time: ctx ? ctx.currentTime-startedAt : 0, state: ctx?.state, gains: Object.fromEntries(Object.entries(gains).map(([k, p]) => [k, +p.value.toFixed(3)])), master: master?.gain.value, cutoff: filter?.frequency.value }; } };
 }

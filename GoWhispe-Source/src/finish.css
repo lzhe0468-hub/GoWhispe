@@ -22,7 +22,16 @@
 #finish aside button{flex:1;padding:10px 5px}
 #finish aside button:has(i){padding:5px}
 #finish i{display:block;height:25px;border-radius:3px;line-height:25px;color:#262525}
-#finish .wheel div{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+#finish .wheel div{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px}
+#finish .wheel div:has(>button:nth-child(6)){gap:4px}
+#finish .wheel svg{max-height:54px}
+#finish aside .classic{margin-top:8px}
+#finish aside .classic[hidden]{display:none}
+#finish #classic-wheels{flex:none;margin-right:auto;font:12px var(--sans);padding:3px 6px;color:#c8c8c8}
+#classic-wheels:before{content:'+ '}
+#classic-wheels[aria-expanded=true]:before{content:'− '}
+#finish #classic-wheels[aria-expanded=true]{color:#ff8758;border-color:#bc653e}
+#finish .wheel h3{flex-wrap:wrap}
 #finish .wheel button{padding:5px;background:#2a2a29}
 #finish .wheel svg{display:block;width:100%}
 .wheel .tyre{fill:#121213}

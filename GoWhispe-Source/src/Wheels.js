@@ -3,7 +3,7 @@ import {mergeGeometries,toCreasedNormals} from 'three/addons/utils/BufferGeometr
 
 /* Wheel designs. Each one is a list of blades and rings in fractions of the rim radius,
    so the 3D wheel and its garage icon come from the same numbers.
-   G and H share the `open` set, O and S share the `gt` set. Index 0 is always the factory wheel. */
+   S inherits O's gt designs in saved order. Index 0 is always the factory wheel. */
 const line=(a,b)=>t=>a+(b-a)*t;
 const bow=(a,m,b)=>t=>t<.5?a+(m-a)*t*2:m+(b-m)*(t*2-1);
 const fan=(n,make)=>Array.from({length:n},(_,i)=>make(i*2*Math.PI/n,i)).flat();
@@ -48,7 +48,71 @@ const sets={
     ],rings:[[.95,1.025],[.16,.25]],bolts:[16,.988]}],
   ],
 };
+// S: an eight-piece shroud on the original eight spokes, inside the polished lip.
+// Sections run from the vent to the perimeter: radius, sweep, depth from h.
+const fins={
+  sections:[[.605,-.23,-.045],[.625,-.215,-.022],[.725,-.15,.002],
+    [.852,-.018,.016],[.918,.072,.009],[.935,.095,-.007]],
+  // Fraction of one sector. Leave a narrow reveal between adjacent covers.
+  edges:[.025,.05,.13,.21,.31,.41,.51,.61,.71,.81,.875,.905,.95,.975],
+};
+sets.shark=[...sets.gt,['Aero fins',{cover:fins}]];
+
+// Slots 0–4 remain compatible with the original garage. Each chassis then
+// has its own series. The same curves drive the metalwork and the picker.
+export const classicWheelCount=sets.open.length-1;
+const straight=()=>0;
+const fork=(a,r,angle,w)=>[-1,1].map(s=>({a,r,turn:t=>s*angle(t),w}));
+
+// G: short, stiff spokes, a directional three-arm rim and a vented disc.
+sets.petrol=[...sets.open,
+  ['Sprint five',{blades:[
+    ...fan(5,a=>({a,r:[.29,.98],turn:t=>.17*t,w:bow(.152,.088,.137)})),
+    ...fan(5,a=>({a:a+.065,r:[.52,.94],turn:t=>.10*t,w:line(.009,.046),accent:true,depth:.013})),
+  ],rings:[[.29,.385],[.93,1.025],[.892,.93,true]]}],
+  ['Delta',{blades:[
+    ...fan(3,a=>fork(a,[.29,.955],bow(.145,.21,.38),bow(.094,.125,.084))),
+    ...fan(3,a=>({a,r:[.31,.67],turn:straight,w:line(.08,.022),accent:true,depth:.014})),
+  ],rings:[[.29,.39],[.89,1.025],[.852,.89,true]],bolts:[12,.956]}],
+  ['Rotor',{blades:[
+    ...fan(14,a=>({a,r:[.46,.932],turn:t=>.31*t,w:line(.076,.092)})),
+    ...fan(7,a=>({a,r:[.54,.88],turn:line(.053,.275),w:line(.036,.013),accent:true,depth:.013})),
+  ],rings:[[.28,.49],[.49,.526,true],[.885,1.025]],bolts:[7,.96]}],
+];
+
+// H: six hollow petals around the centre lock, or a swept double fan.
+sets.hybrid=[...sets.open,
+  ['Gesang',{blades:[
+    ...fan(6,a=>fork(a,[.302,.955],t=>.325*Math.sin(Math.PI*t),bow(.055,.037,.055))),
+    ...fan(6,a=>({a,r:[.31,.77],turn:straight,w:bow(.024,.05,.008),accent:true,depth:.008})),
+  ],rings:[[.266,.363,true],[.92,1.025]],studs:[6,.93]}],
+  ['Tidal arc',{blades:[
+    ...fan(9,a=>({a,r:[.28,.94],turn:t=>.84*t**1.5,w:bow(.09,.046,.078)})),
+    ...fan(9,a=>({a:a+.26,r:[.36,.935],turn:t=>.60*t**1.55,w:line(.015,.036),accent:true})),
+  ],rings:[[.27,.36],[.89,.965],[.965,1.022,true]]}],
+];
+
+// O: a broad machined face, split Y spokes, a two-piece cross lace and
+// long vanes swept back from the hub. Keep a polished step at the lip.
+sets.coupe=[...sets.gt,
+  ['Grand five',{blades:[
+    ...fan(5,a=>({a,r:[.18,.966],turn:straight,w:bow(.12,.098,.158)})),
+    ...fan(5,a=>fork(a,[.42,.92],line(.056,.108),line(.012,.022)).map(b=>({...b,accent:true,depth:.012}))),
+  ],rings:[[.16,.267],[.902,.974],[.974,1.024,true]]}],
+  ['Wishbone',{blades:[
+    ...fan(7,a=>({a,r:[.16,.61],turn:straight,w:line(.079,.048)})),
+    ...fan(7,a=>fork(a,[.53,.966],t=>.238*t**1.16,line(.047,.032))),
+  ],rings:[[.163,.242,true],[.94,1.025]],bolts:[14,.979]}],
+  ['Heritage mesh',{blades:[
+    ...fan(10,a=>fork(a,[.21,.87],line(0,.942),line(.034,.022)).map((b,i)=>({...b,depth:i ? .009 : -.009}))),
+  ],rings:[[.15,.273],[.273,.302,true],[.82,.91],[.91,1.024,true]],bolts:[30,.865]}],
+  ['Long sweep',{blades:[
+    ...fan(8,a=>({a,r:[.18,.958],turn:t=>.5*(2*t-t*t),w:bow(.062,.104,.058)})),
+    ...fan(8,a=>({a:a+.235,r:[.38,.94],turn:t=>.27*(2*t-t*t)+.095,w:line(.009,.038),accent:true,depth:.012})),
+  ],rings:[[.155,.248],[.924,.985],[.985,1.025,true]]}],
+];
 export const wheelNames=kind=>sets[kind].map(s=>s[0]);
+export const coversStock=(kind,style)=>!!sets[kind][style][1]?.cover;
 
 // Surface point of a blade: t runs hub to lip, u across its width.
 function track(b,t,R=1){
@@ -109,11 +173,42 @@ function outward(points){
 }
 
 const cache=new Map();
-// kind: 'open' or 'gt'. R rim radius, h half tyre width, d side (+1 or -1).
+// The swept edge and two metal inlays follow the same surface. No coplanar decals.
+function coverGeometry({sections,edges},R,h,d){
+  const main=[],trim=[],pitch=Math.PI/4;
+  const quad=(out,a,b,c,e)=>out.push(...a,...b,...c,...a,...c,...e);
+  for(let k=0;k<8;k++){
+    const point=(i,j,back)=>{
+      const [r,sweep,x]=sections[i],u=edges[j],a=(k+u)*pitch+sweep;
+      const bevel=j===0||j===edges.length-1 ? .018 : 0;
+      const depth=back ? -.115 : x+.013*(1-u)-bevel;
+      return [h+depth,r*R*Math.cos(a),r*R*Math.sin(a)];
+    };
+    for(let i=0;i<sections.length-1;i++)for(let j=0;j<edges.length-1;j++){
+      const [a,b,c,e]=[point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)];
+      const [A,B,C,E]=[point(i,j,true),point(i+1,j,true),point(i+1,j+1,true),point(i,j+1,true)];
+      const inlay=(j===1&&i>=1&&i<=3)||(j===11&&i>=2&&i<=3);
+      quad(inlay?trim:main,a,b,c,e);
+      quad(main,A,E,C,B);
+      if(!i)quad(main,A,a,e,E);
+      if(i===sections.length-2)quad(main,B,C,c,b);
+      if(!j)quad(main,A,B,b,a);
+      if(j===edges.length-2)quad(main,E,e,c,C);
+    }
+  }
+  return {main:solid(main,d<0),trim:solid(trim,d<0)};
+}
+
+// R rim radius, h half tyre width, d side (+1 or -1).
 export function wheelGeometry(kind,style,R,h,d){
   const key=[kind,style,R.toFixed(3),h,d].join();
   if(cache.has(key))return cache.get(key);
-  const spec=sets[kind][style][1],gt=kind==='gt';
+  const spec=sets[kind][style][1],gt=kind==='gt'||kind==='coupe'||kind==='shark';
+  if(spec.cover){
+    const result=coverGeometry(spec.cover,R,h,d);
+    cache.set(key,result);
+    return result;
+  }
   const thick=gt?.085:.062;
   // Gently dished: the hub sits deeper than the lip. The caliper fills the space behind.
   const face=r=>h+(gt?.004+.05*r**2:.004+.026*r**2);
@@ -131,14 +226,21 @@ export function wheelGeometry(kind,style,R,h,d){
 }
 
 // Garage button picture drawn from the same blades.
-export function wheelIcon(kind,style,straight=false){
+export function wheelIcon(kind,style){
   const spec=sets[kind][style][1];
-  const factory=straight
+  const factory=kind==='shark'
     ?{blades:fan(8,a=>({a:a+Math.PI/8,r:[.2,.95],turn:()=>0,w:line(.1,.07)})),rings:[[.93,1.03]]}
-    :kind==='gt'
+    :kind==='hybrid'
+    ?{blades:fan(6,a=>fork(a,[.23,.93],line(0,.09),line(.04,.045))),rings:[[.71,1.03]]}
+    :kind==='gt'||kind==='coupe'
     ?{blades:fan(5,a=>[-1,1].map(s=>({a,r:[.2,1],turn:t=>s*(.05+.17*t),w:line(.08,.04)}))),rings:[[.95,1.03]]}
     :{blades:fan(10,a=>({a,r:[.3,1],turn:t=>.21*t,w:line(.055,.055)})),rings:[[.95,1.03]]};
-  const {blades,rings,bolts}=spec??factory;
+  const {blades,rings,bolts}=spec?.cover?factory:spec??factory;
+  if(spec?.cover){
+    const rows=spec.cover.sections;
+    rings.push([rows[0][0],rows.at(-1)[0]]);
+    blades.push(...fan(8,a=>({a,r:[rows[0][0],rows.at(-1)[0]],turn:line(rows[0][1],rows.at(-1)[1]),w:line(.035,.065),accent:true})));
+  }
   const n=v=>(v*24).toFixed(1);
   const shape=b=>{
     const l=[],r=[];
@@ -146,7 +248,9 @@ export function wheelIcon(kind,style,straight=false){
     return 'M'+l.concat(r).join('L')+'Z';
   };
   const path=accent=>blades.filter(b=>!!b.accent===accent).map(shape).join('');
-  return `<svg viewBox="-28 -28 56 56" aria-hidden="true"><circle r="26.500" class="tyre"/><path class="face" d="${path(false)}"/><path class="trim" d="${path(true)}"/>${rings.map(([a,b,c])=>`<circle r="${n((a+b)/2)}" class="${c?'trim':'face'} ring" stroke-width="${n(b-a)}"/>`).join('')}${bolts?`<circle r="${n(bolts[1])}" class="bolts" stroke-dasharray="1 ${(2*Math.PI*bolts[1]*24/bolts[0]-1).toFixed(3)}"/>`:''}<circle r="${kind==='gt'?3.6:5}" class="hub"/></svg>`;
+  const accents=`<path class="trim" d="${path(true)}"/>`;
+  const bands=rings.map(([a,b,c])=>`<circle r="${n((a+b)/2)}" class="${c?'trim':'face'} ring" stroke-width="${n(b-a)}"/>`).join('');
+  return `<svg viewBox="-28 -28 56 56" aria-hidden="true"><circle r="26.500" class="tyre"/><path class="face" d="${path(false)}"/>${spec?.cover?bands+accents:accents+bands}${bolts?`<circle r="${n(bolts[1])}" class="bolts" stroke-dasharray="1 ${(2*Math.PI*bolts[1]*24/bolts[0]-1).toFixed(3)}"/>`:''}<circle r="${['open','petrol','hybrid'].includes(kind)?5:3.6}" class="hub"/></svg>`;
 }
 
 // Fixed multi-piston caliper: a chamfered arc with piston bosses, cooling slots and lettering.

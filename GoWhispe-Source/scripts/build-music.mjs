@@ -8,6 +8,13 @@ const TRACKS = {
     heat: 'suzuka-heat.mp3',
     intro: 'suzuka-intro.mp3',
   },
+  shadow: {
+    beat: 'shadow-beat.mp3', melody: 'shadow-melody.mp3',
+    heat: 'shadow-heat.mp3', intro: 'shadow-intro.mp3',
+  },
+  home: {
+    main: 'home.mp3',
+  },
 };
 
 const srcDir = new URL('../src/audio/music/', import.meta.url);
