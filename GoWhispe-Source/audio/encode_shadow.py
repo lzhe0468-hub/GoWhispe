@@ -8,7 +8,7 @@ from compose_shadow_v5 import compose, SR, hp, lp
 
 root=Path(__file__).resolve().parents[2]
 dst=root/'GoWhispe-Source'/'src'/'audio'/'music'
-out=root/'研发'/'音乐试听'/'Home-Afterglow-v7'
+out=root/'本地资料'/'研发'/'音乐试听'/'Home-Afterglow-v7'
 
 def render():
     out.mkdir(exist_ok=True)

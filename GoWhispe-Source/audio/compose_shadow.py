@@ -408,7 +408,7 @@ def compose():
 
 
 if __name__ == '__main__':
-    out_mp3 = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / '研发' / '音乐试听' / 'Shadow-04-demo-v4.mp3'
+    out_mp3 = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / '本地资料' / '研发' / '音乐试听' / 'Shadow-04-demo-v4.mp3'
     out_mp3.parent.mkdir(parents=True, exist_ok=True)
     audio = compose()
     sf.write(out_mp3, audio, SR, format='MP3', subtype='MPEG_LAYER_III', compression_level=0.65)

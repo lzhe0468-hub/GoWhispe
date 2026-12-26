@@ -1,6 +1,6 @@
 """GW-05, the T: a two-wheeler with the rider inside one closed shell. Exports the game model.
 blender --background --factory-startup --python build_t.py
-The study it grew from, with its stills and paint tests, is 研发/T-素模/cocoon.py. +Z forward, Y up, +X left, 0.001 per unit in the game.
+The study it grew from, with its stills and paint tests, is 本地资料/研发/T-素模/cocoon.py. +Z forward, Y up, +X left, 0.001 per unit in the game.
 Nodes the game uses: Front, Rear (turning wheels, origin on the axle), <End>Rim<style><side>, Shell (UV: x tail to nose,
 y around from the keel over the left side), Canopy, NitroLine, NitroInner, Ledge, Cowl."""
 import bpy,math,json

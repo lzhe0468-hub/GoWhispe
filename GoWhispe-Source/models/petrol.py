@@ -2,7 +2,7 @@
 
 Kept apart from H on purpose: blunt raised nose on two struts, upright short sidepods,
 an exposed V10 with its header pipes, a tall airbox without a shark fin, straight wings.
-Side silhouette and the thick body-coloured Halo follow Previews/G/概念稿/GW-01-concept-*.jpg.
+Side silhouette and the thick body-coloured Halo follow 本地资料/Previews/G/概念稿/GW-01-concept-*.jpg.
 """
 import sys
 from math import radians

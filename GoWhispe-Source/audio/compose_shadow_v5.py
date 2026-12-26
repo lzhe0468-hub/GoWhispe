@@ -236,7 +236,7 @@ def compose(stems=False, clear=False, home=False):
     return dict(beat=beat,heat=heat,melody=mastered-beat-heat)
 
 if __name__=='__main__':
-    dest=Path(__file__).resolve().parents[2]/'研发'/'音乐试听'
+    dest=Path(__file__).resolve().parents[2]/'本地资料'/'研发'/'音乐试听'
     dest.mkdir(parents=True,exist_ok=True)
     y=compose()
     sf.write(dest/'Shadow-04-demo-v5.wav',y,SR,subtype='PCM_24')

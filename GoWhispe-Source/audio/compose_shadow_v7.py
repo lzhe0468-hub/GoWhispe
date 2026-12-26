@@ -10,7 +10,7 @@ from compose_shadow import SR, hz, hp, lp, bp, place, apply_reverb, make_reverb_
 from compose_shadow_v5 import time, env, osc, TAU
 
 root=Path(__file__).resolve().parents[2]
-out=root/'研发'/'音乐试听'/'Shadow-04-v7'
+out=root/'本地资料'/'研发'/'音乐试听'/'Shadow-04-v7'
 out.mkdir(exist_ok=True)
 dst=root/'GoWhispe-Source'/'src'/'audio'/'music'
 rng=np.random.default_rng(604)

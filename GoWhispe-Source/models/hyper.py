@@ -5,7 +5,7 @@ A separate cabin function draws one black glass arc from bonnet to tail. Opening
 The nose is retro-future: a black display across the full width with square pixel lamps, fine ribs below it, one round
 camera eye and one orange key, after Japanese electronics and science fiction of the 1980s and 90s. Shark cues: gill slits
 and a pair of small triangular fins on the edges of the rear window, cut on a slant like the mark on the doors. Colour-shift black all over; the game adds the
-shift (src/scene/ChameleonPaint.js). The lower flank is the same paint in satin. Earlier bodies: Archive/S-v1 to S-v4."""
+shift (src/scene/ChameleonPaint.js). The lower flank is the same paint in satin. Earlier bodies: 本地资料/Archive/S-v1 to S-v4."""
 import numpy as np
 from mathutils.geometry import delaunay_2d_cdt
 paint=mat('Shark back','07080c',.88,.2)

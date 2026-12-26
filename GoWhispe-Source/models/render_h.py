@@ -1,4 +1,4 @@
-"""Render studio preview angles of GW-03.glb (H Hybrid Formula) into Previews/H/."""
+"""Render studio preview angles of GW-03.glb (H Hybrid Formula) into 本地资料/Previews/H/."""
 import math
 import sys
 from pathlib import Path
@@ -6,7 +6,7 @@ import bpy
 from mathutils import Vector
 
 root = Path(__file__).resolve().parent
-previews = root.parent.parent / "Previews" / "H"
+previews = root.parent.parent / "本地资料" / "Previews" / "H"
 previews.mkdir(parents=True, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
