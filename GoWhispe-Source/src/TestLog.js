@@ -107,7 +107,7 @@ function oldBests(tracks) {
 export function installTestLog({ tracks, state, trackId, after, circuit, bestLap }) {
   let laps = load() ?? oldBests(tracks), session = false, running = false;
   const machine = new Map(); // auto test results of this visit, by track and car
-  const code = id => tracks.find(x => x.id === id)?.code ?? id, carName = c => 'GOHS'[c - 1], modeName = m => t(m === 'pro' ? 'Pro' : 'Basic');
+  const code = id => tracks.find(x => x.id === id)?.code ?? id, carName = c => 'GOHST'[c - 1], modeName = m => t(m === 'pro' ? 'Pro' : 'Basic');
   function keep() {
     try { localStorage.setItem(KEY, JSON.stringify(laps)); session = false; } catch { session = true; }
   }
@@ -122,6 +122,7 @@ export function installTestLog({ tracks, state, trackId, after, circuit, bestLap
   const when = l => l.old ? say('以前的最佳圈', 'Earlier best') : new Date(l.at).toLocaleString(document.documentElement.lang, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   // The machine's turn: one line, every part changed alone.
   function autoSection(track, car) {
+    if (car === 5) return `<p>${say('自动试车比较的是空气动力部件，T 没有这些部件。', 'The auto test compares aero parts. T has none.')}</p>`;
     if (state.basic) return `<p>${say('自动试车只用于进阶模式。基础模式没有弯道限速，配件差别很小。', 'Auto test is for Pro only. Basic has no corner limits, so kits hardly differ.')}</p>`;
     const best = bestLap(), done = machine.get(track + car);
     const line = best ? say(`路线用你的最佳圈（${best.time.toFixed(3)} 秒）。`, `It follows the line of your best lap (${best.time.toFixed(3)} s).`)

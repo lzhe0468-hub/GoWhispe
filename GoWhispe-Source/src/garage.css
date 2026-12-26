@@ -128,3 +128,8 @@
 #garage [data-field="0"] label input{grid-row:1;grid-column:2;margin:0}
 #garage [data-field="0"] label output{grid-row:1;grid-column:3;text-align:right;white-space:nowrap;font-size:13px}
 #garage .unused{display:none}
+/* T: nitrous earned by drifting, beside the bottle. */
+#nitro{position:relative}
+#nitro .earned{position:absolute;right:0;bottom:calc(100% + 8px);color:#ffb38f;font:italic 900 22px/1 Orbitron,Arial,sans-serif;opacity:0;transform:translateY(8px);transition:opacity .18s,transform .3s;white-space:nowrap;pointer-events:none}
+#nitro .earned.on{opacity:1;transform:none}
+#nitro .earned.lost{color:#8d9096;font-size:15px}

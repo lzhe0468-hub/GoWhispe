@@ -146,10 +146,14 @@ export function createWelcomeShowcase(renderer, kartRoot, tracks, environment) {
         if(car.parent!==carScene)carScene.add(car,reflection);
         car.rotation.y=reflection.rotation.y=shade.rotation.y=view.angle;
         reflection.visible=!view.side;
+        // T is much smaller than the cars, so the garage brings it closer.
+        const near=car.getObjectByName('GW-05')?.visible?1.42:1;
+        car.scale.setScalar(97*near);reflection.scale.set(97*near,-97*near,97*near);shade.scale.set(near===1?1:.52,1,near===1?1:.92);
         carCamera.position.y=view.side ? .74 : 1.76;
         carCamera.lookAt(0,.29,0);
         renderPanel(view,carScene,carCamera,2.66,1.5);
         reflection.visible=true;
+        car.scale.setScalar(97);reflection.scale.set(97,-97,97);shade.scale.set(1,1,1);
         return;
       }
       sway(time);

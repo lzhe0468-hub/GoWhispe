@@ -27,8 +27,12 @@ export const fields = [
   ['damping','Damping ratio ζ',35,110,5,'%'],
   ['shot','Nitrous flow rate',60,150,5,'%']
 ];
+// T has a kit of its own: a rear tyre for drifting, and the nitrous flow every car has.
+export const slips = ['Drift tyre',['Grip','Balanced','Loose']];
+export const bike = car => car===5;
 export function tune(input = {}) {
-  const setup = {car:[1,2,3,4].includes(input?.car)?input.car:1};
+  const setup = {car:[1,2,3,4,5].includes(input?.car)?input.car:1};
+  if (bike(setup.car)) setup.slip=[0,1,2].includes(input?.slip)?input.slip:1;
   for (const [key,,min,max,step] of fields) {
     const v = Number.isFinite(input?.[key]) ? input[key] : stock[key];
     setup[key] = Math.min(max, Math.max(min, step*Math.round(v/step)));
@@ -93,12 +97,14 @@ function poseNose(node,name,pitch,plate){
   }
 }
 export function fitAero(root, setup){
-  const formula=root.getObjectByName('GW-01'), prototype=root.getObjectByName('GW-02'), hybrid=root.getObjectByName('GW-03'), shark=root.getObjectByName('GW-04');
-  if(formula||prototype||hybrid||shark){
+  const formula=root.getObjectByName('GW-01'), prototype=root.getObjectByName('GW-02'), hybrid=root.getObjectByName('GW-03'), shark=root.getObjectByName('GW-04'), cocoon=root.getObjectByName('GW-05');
+  if(formula||prototype||hybrid||shark||cocoon){
     if(formula)formula.visible=setup.car===1;
     if(prototype)prototype.visible=setup.car===2;
     if(hybrid)hybrid.visible=setup.car===3;
     if(shark)shark.visible=setup.car===4;
+    if(cocoon)cocoon.visible=setup.car===5;
+    if(setup.car===5)return; // no wings, no pods
     root=setup.car===2?prototype:setup.car===3?hybrid:setup.car===4?shark:formula;
     if(!root)return;
   }

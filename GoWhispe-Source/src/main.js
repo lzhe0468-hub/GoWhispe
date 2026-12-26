@@ -1,11 +1,14 @@
 import { buildRainCity } from './scene/RainCity.js';
 import { buildGulfCity } from './scene/GulfCity.js';
 import { buildSnowPeaks } from './scene/SnowPeaks.js';
+import { buildWinterCity } from './scene/WinterCity.js';
 import tibetanURL from './textures/tibetan.webp?url&inline';
 import prototypeURL from '../models/GW-02.glb?url&inline';
 import formulaURL from '../models/GW-01.glb?url&inline';
 import hybridURL from '../models/GW-03.glb?url&inline';
 import sharkURL from '../models/GW-04.glb?url&inline';
+import cocoonURL from '../models/GW-05.glb?url&inline';
+import { createBike } from './scene/Cocoon.js';
 import './grid.css';
 import './testlog.css'; // test log
 import { installTestLog } from './TestLog.js'; // test log
@@ -18,6 +21,7 @@ import { installSettings, effectsChannel } from './Settings.js';
 import { createHomePlace } from './scene/HomePlace.js';
 import { createBestLapGhost } from './BestLapGhost.js';
 import { KMH, WARNING } from './physics/Cars.js';
+import { slips } from './physics/Setup.js';
 import { BASIC_KMH } from './physics/Basic.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -34,6 +38,7 @@ import { buildProceduralDeskDiorama } from './scene/DeskDioramaBuilder.js';
 import { buildCoasterTrack } from './scene/CoasterTrackBuilder.js';
 import {
   buildShadowSplineData,
+  buildWinterSplineData,
   buildApexGpSplineData,
   buildSuzukaGpSplineData,
   TRACK_CATALOG,
@@ -248,6 +253,7 @@ async function initApp() {
   splineData1.id = splineData1.id || 'coaster';
   const splineData2 = buildApexGpSplineData();
   const shadowData = buildShadowSplineData();
+  const winterData = buildWinterSplineData();
   const splineData3 = buildSuzukaGpSplineData();
 
   let activeTrackId = 'coaster';
@@ -328,7 +334,7 @@ async function initApp() {
   const deskFog = scene.fog;
   const gulfFog = new THREE.FogExp2(0xe59780,.49);
   const rainFog = new THREE.FogExp2(0x285362,1.74);
-  let gulfCity, rainCity, snowPeaks;
+  let gulfCity, rainCity, snowPeaks, winterCity, winterCourse; // 05 is built when it is first chosen
   // Tracks with a world of their own. Only 01 stands on the desk.
   const isCityTrack=()=>activeTrackId!=='coaster';
   const shadowCourse = buildCoasterTrack(shadowData);
@@ -355,7 +361,8 @@ async function initApp() {
   const endurance=await new GLTFLoader().loadAsync(prototypeURL);
   const hybrid = await new GLTFLoader().loadAsync(hybridURL);
   const shark = await new GLTFLoader().loadAsync(sharkURL);
-  const microKart = buildMicroKart(formula.scene,endurance.scene,hybrid.scene,shark.scene);
+  const cocoon = await new GLTFLoader().loadAsync(cocoonURL);
+  const microKart = buildMicroKart(formula.scene,endurance.scene,hybrid.scene,shark.scene,cocoon.scene);
   microKart.kartRoot.scale.setScalar(0.38);
   scene.add(microKart.kartRoot);
   const renderWelcome = createWelcomeShowcase(renderer, microKart.kartRoot, [
@@ -363,6 +370,7 @@ async function initApp() {
     { data: splineData2, course: coaster2 },
     { data: splineData3, course: coaster3 },
     { data: shadowData, course: shadowCourse },
+    { data: winterData },
   ], scene.environment);
 
   // Dedicated post-Bokeh scene for 3D Drift & Boost Sparks so airborne sparks
@@ -881,6 +889,7 @@ async function initApp() {
     activeCoaster.roadGeo
   );
 
+  if (urlParams.has('probe')) window.__physics = physics; // for scripted test rides
   const nitroHUD = createGarage(physics,microKart,renderWelcome,scene.environment,cancelF1StartCountdown);
   // Basic is the driving of v2.0, Pro has corner limits. Remembered on this device, Basic for a first visit.
   const levelKey='gowhispe.mode.v1';
@@ -898,6 +907,7 @@ async function initApp() {
   const ghost = createBestLapGhost(microKart, document.querySelectorAll('.ghost-switch'), recordId(), physics.state);
   scene.add(ghost.mesh);
   installFinish(microKart.kartRoot,renderWelcome);
+  const bike = createBike(microKart.kartRoot.getObjectByName('GW-05'), scene, microKart.kartRoot); // T
   const testLog = installTestLog({tracks:TRACK_CATALOG,state:physics.state,trackId:()=>activeTrackId,after:document.getElementById('track-menu'),circuit:()=>({data:activeSplineData,road:activeCoaster.roadGeo}),bestLap:()=>ghost.best}); // test log
   const levelButtons=document.querySelectorAll('[data-level]');
   function showLevel(){
@@ -935,8 +945,12 @@ async function initApp() {
   function showCarFacts(){
     const {setup,basic}=physics.state, {cd,load}=basic?setup.basic:setup, lap=ghost.best;
     document.getElementById('fact-lap').textContent=lap?lap.time.toFixed(2)+' s':'—';
-    document.getElementById('fact-cd').textContent=cd.toFixed(3);
-    document.getElementById('fact-cl').textContent=load.toFixed(3);
+    // T has no wings to report on. Its two parts are the drift tyre and the nitrous.
+    const two=setup.car===5;
+    document.getElementById('name-cd').textContent=t(two?slips[0]:'Drag Cd');
+    document.getElementById('name-cl').textContent=t(two?'Nitrous':'Downforce −Cl');
+    document.getElementById('fact-cd').textContent=two?t(slips[1][setup.slip]):cd.toFixed(3);
+    document.getElementById('fact-cl').textContent=two?setup.duration.toFixed(1)+' s':load.toFixed(3);
   }
   document.addEventListener('homechange',showCarFacts);
   onLanguageChange(showCarFacts);
@@ -1009,6 +1023,30 @@ async function initApp() {
     }
   });
 
+  // T sits lower and closer. The view swings a little with the slide, and from inside the world tilts with the lean.
+  const bikeView = { swing: 0, pull: 0, up: new THREE.Vector3() };
+  function updateBikeCamera(dt, st, inside, shakeRight, shakeUp) {
+    const ease = (rate) => (isScreenshotMode ? 1 : 1 - Math.exp(-dt * rate)), lean = st.lean?.angle ?? 0;
+    bikeView.swing += ((st.driftAngle || 0) * (inside ? .38 : .30) - bikeView.swing) * ease(5);
+    bikeView.pull += ((st.boostActive > 0 ? 1 : 0) - bikeView.pull) * ease(4);
+    camForward.applyAxisAngle(st.normal, bikeView.swing).normalize();
+    camera.up.copy(st.normal);
+    if (inside) {
+      camera.position.copy(st.position).addScaledVector(camForward, .0008).addScaledVector(st.normal, .0030 + st.hopHeight * .38)
+        .addScaledVector(st.right, Math.sin(lean) * .0011 + shakeRight).addScaledVector(st.normal, shakeUp);
+      _camDesiredLook.copy(camera.position).addScaledVector(camForward, .03).addScaledVector(st.normal, -.0010);
+      bikeView.up.copy(st.normal).applyAxisAngle(camForward, lean * .62);
+    } else {
+      camera.position.copy(st.position).addScaledVector(camForward, -.0112 - .0022 * bikeView.pull).addScaledVector(st.normal, .0045 + st.hopHeight * .38)
+        .addScaledVector(st.right, shakeRight).addScaledVector(st.normal, shakeUp);
+      _camDesiredLook.copy(st.position).addScaledVector(camForward, .014).addScaledVector(st.normal, .0015 + st.hopHeight * .22);
+      bikeView.up.set(0, .5, 0).addScaledVector(st.normal, .5).normalize().applyAxisAngle(camForward, lean * .16);
+    }
+    camCurrentUp.lerp(bikeView.up, ease(inside ? 14 : 12)).normalize();
+    camera.up.copy(camCurrentUp);
+    camera.lookAt(_camDesiredLook);
+  }
+
   function updateCamera(dt, elapsedTime, st) {
     // Compute kart-anchored forward unit vector directly from C2-smoothed st.tangent + 40% of st.headingYaw
     // (both already smoothed in KartPhysicsController.js) so the camera and kart have ZERO phase desync!
@@ -1026,6 +1064,7 @@ async function initApp() {
       shakeUp = Math.cos(elapsedTime * 125.0) * 0.0008 * shakeDecay;
     }
 
+    if (bike.on) return updateBikeCamera(dt, st, activeCameraMode === 2, shakeRight, shakeUp);
     if (activeCameraMode === 1) {
       // 1:150 N-Scale Low Chase Cam (0.38x kart scale, slightly less zoomed in at 15.4mm behind, 7.4mm above,
       // looking 24mm ahead and 3.0mm up with 41.5° FOV)
@@ -2201,7 +2240,7 @@ async function initApp() {
   const elFinishEyebrow = document.getElementById('finish-eyebrow');
 
   // Each card shows the plan view of its real centreline.
-  const cardTracks = { coaster: splineData1, apex_gp: splineData2, suzuka_gp: splineData3, shadow: shadowData };
+  const cardTracks = { coaster: splineData1, apex_gp: splineData2, suzuka_gp: splineData3, shadow: shadowData, winter: winterData };
   for (const btn of trackSelectButtons) {
     const data = cardTracks[btn.dataset.track];
     const xs = data.samples.map((p) => p.position[0]);
@@ -2270,15 +2309,23 @@ async function initApp() {
 
     const isShadow = requestedId === '4' || requestedId === 'shadow';
     if (isShadow) normalizedId = 'shadow';
+    const isWinter = requestedId === '5' || requestedId === 'winter';
+    if (isWinter) normalizedId = 'winter';
+    if (isWinter && !winterCourse) {
+      winterCourse = buildCoasterTrack(winterData);
+      for (const g of [winterCourse.trackGroup, winterCourse.underTrackLedGroup, winterCourse.debugGroup]) if (g) scene.add(g);
+      winterCity = buildWinterCity(winterData);
+      scene.add(winterCity.root);
+    }
     const isCoaster = normalizedId === 'coaster';
     const isApex = normalizedId === 'apex_gp';
     const isSuzuka = normalizedId === 'suzuka_gp';
 
     activeTrackId = normalizedId;
-    activeSplineData = isShadow ? shadowData : isSuzuka ? splineData3 : isApex ? splineData2 : splineData1;
+    activeSplineData = isWinter ? winterData : isShadow ? shadowData : isSuzuka ? splineData3 : isApex ? splineData2 : splineData1;
     deskCat.position.fromArray(activeSplineData.catPosition ?? originalCatPosition);
     catFocus.set(.008,.068,-.01).add(deskCat.position);
-    activeCoaster = isShadow ? shadowCourse : isSuzuka ? coaster3 : isApex ? coaster2 : coaster1;
+    activeCoaster = isWinter ? winterCourse : isShadow ? shadowCourse : isSuzuka ? coaster3 : isApex ? coaster2 : coaster1;
 
     coaster1.trackGroup.visible = isCoaster;
     const urban=isCityTrack();
@@ -2299,11 +2346,13 @@ async function initApp() {
     if(snowPeaks) snowPeaks.root.visible=isApex;
     if(gulfCity) gulfCity.root.visible=isShadow;
     if(rainCity) rainCity.root.visible=isSuzuka;
-    microKart.kartRoot.getObjectByName('Headlight').intensity=isApex ? 2.6 : 9.5; // snow throws the beam back
+    if(winterCity) winterCity.root.visible=winterCourse.trackGroup.visible=isWinter;
+    if(winterCourse?.underTrackLedGroup) winterCourse.underTrackLedGroup.visible=isWinter;
+    microKart.kartRoot.getObjectByName('Headlight').intensity=isApex ? 2.6 : isWinter ? 4.5 : 9.5; // snow throws the beam back
     camera.fov=urban ? 54 : 41.5;
     camera.updateProjectionMatrix();
-    scene.fog=isSuzuka ? rainFog : isShadow ? gulfFog : isApex ? snowPeaks.fog : deskFog;
-    scene.environmentIntensity=isSuzuka ? .18 : isShadow ? .48 : isApex ? .15 : .08+.55*settings.sunIntensity;
+    scene.fog=isWinter ? winterCity.fog : isSuzuka ? rainFog : isShadow ? gulfFog : isApex ? snowPeaks.fog : deskFog;
+    scene.environmentIntensity=isWinter ? .22 : isSuzuka ? .18 : isShadow ? .48 : isApex ? .15 : .08+.55*settings.sunIntensity;
     glbContainerGroup.visible=!urban;
     roomEnv.roomRoot.visible=!urban;
     atmosphere.atmosphereGroup.visible=!urban;
@@ -2327,6 +2376,7 @@ async function initApp() {
     shadowCourse.trackGroup.visible = isShadow;
     if (shadowCourse.underTrackLedGroup) shadowCourse.underTrackLedGroup.visible = isShadow;
     shadowCourse.debugGroup.visible = isShadow && showDebug;
+    if (winterCourse) winterCourse.debugGroup.visible = isWinter && showDebug;
 
     if (activeCoaster.activateGlowField) {
       activeCoaster.activateGlowField();
@@ -2396,12 +2446,19 @@ async function initApp() {
 
   window.addEventListener('keydown', (e) => {
     if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName) && !e.target.readOnly) return;
-    // Enter starts the race from the home page. On the track it is the right-hand brake and never restarts anything.
+    // Enter starts the race from the home page. On the track it never restarts anything: it is the
+    // right-hand brake. Only on T in Basic it is the drift key instead. In Pro, T drifts with Space.
     if (e.key === 'Enter' && elWelcomeOverlay?.classList.contains('hidden')) {
       const finished = !elFinishOverlay.classList.contains('hidden');
       if (finished && e.target?.closest?.('button')) return;
       e.preventDefault(); // a button clicked earlier must not fire while braking
-      physics.setBrakeHeld(!finished);
+      if (physics.state.setup.car === 5 && physics.state.basic) { if (!finished && !e.repeat) physics.tapDrift(); }
+      else physics.setBrakeHeld(!finished);
+      return;
+    }
+    if (e.code === 'Space' && elWelcomeOverlay?.classList.contains('hidden') && elFinishOverlay.classList.contains('hidden')) {
+      e.preventDefault(); // Space drifts on T in Pro and does nothing else during a race
+      if (!e.repeat && !physics.state.basic) physics.tapDrift();
       return;
     }
     if (e.repeat) return;
@@ -2450,7 +2507,7 @@ async function initApp() {
 
   function updateHUD(st) {
     const absSpeed = Math.abs(st.speed);
-    const scaleKmh = Math.round(absSpeed * (st.basic ? BASIC_KMH : KMH));
+    const scaleKmh = Math.round(absSpeed * (st.basic && !bike.on ? BASIC_KMH : KMH));
 
     // Pro: the digits warn, .35 s early, when the car is too fast for the next bend. The bar is full at this car's top speed.
     const fill = Math.min(1, absSpeed / st.topSpeed);
@@ -2532,6 +2589,8 @@ async function initApp() {
     const requestedTrack = urlParams.get('track');
     if (requestedTrack === '4' || requestedTrack === 'shadow') {
       switchTrack('shadow');
+    } else if (requestedTrack === '5' || requestedTrack === 'winter') {
+      switchTrack('winter');
     } else if (
       requestedTrack === '3' ||
       requestedTrack === 'suzuka' ||
@@ -2702,19 +2761,23 @@ async function initApp() {
     microKart.kartRoot.position.copy(grid.position);
     microKart.kartRoot.quaternion.copy(grid.quaternion);
     microKart.updateKartVisuals(dt,grid);
+    bike.pose(microKart.chassisGroup,dt,{...grid,lean:null,driftAngle:0,hopHeight:0,nitro:physics.state.nitro,drift:null});
+    bike.seat(camera,false);
     microKart.setCockpitRoadOnly?.(false); // the cockpit view hides the car
     ghost.mesh.visible=false;
     if(isCityTrack()){
       const night=activeTrackId==='suzuka_gp';
       const peaks=activeTrackId==='apex_gp';
-      bloomPass.strength=night?.11:peaks?.05:.02;
-      bloomPass.threshold=night?.88:peaks?1:1.12;
+      const winter=activeTrackId==='winter';
+      bloomPass.strength=night||winter?.11:peaks?.05:.02;
+      bloomPass.threshold=night||winter?.88:peaks?1:1.12;
     }else atmosphere.updateAtmosphere(elapsedTime,settings,renderer,bloomPass,scene,diorama);
     activeCoaster.updateUnderTrackLed?.(elapsedTime,settings.trackGlowIntensity??1);
     renderPlace(elapsedTime,grid,activeSplineData,renderWelcome.turn(elapsedTime),physics.state.setup,()=>{
       if(activeTrackId==='suzuka_gp')rainCity.update(elapsedTime,camera);
       if(activeTrackId==='shadow')gulfCity.update(elapsedTime,camera);
       if(activeTrackId==='apex_gp')snowPeaks.update(elapsedTime,camera);
+      if(activeTrackId==='winter')winterCity.update(elapsedTime,camera,renderer);
     });
     microKart.setCockpitRoadOnly?.(activeCameraMode===2);
   }
@@ -2747,6 +2810,9 @@ async function initApp() {
     microKart.kartRoot.position.copy(st.position);
     microKart.kartRoot.quaternion.copy(st.quaternion);
     microKart.updateKartVisuals(dt, st);
+    bike.pose(microKart.chassisGroup, dt, st);
+    microKart.kartRoot.updateMatrixWorld(true);
+    bike.road(dt, st, !st.autopilot);
     ghost.update(st);
     testLog.update(st); // test log
     nitroHUD(st);
@@ -2755,9 +2821,10 @@ async function initApp() {
     if(isCityTrack()){
       const night=activeTrackId==='suzuka_gp';
       const peaks=activeTrackId==='apex_gp';
-      renderer.toneMappingExposure=night ? .82 : peaks ? .92 : .84;
-      bloomPass.strength=night ? .145 : peaks ? .10 : settings.bloomStrength;
-      bloomPass.threshold=night ? .79 : peaks ? .98 : 1.12;
+      const winter=activeTrackId==='winter';
+      renderer.toneMappingExposure=night ? .82 : peaks || winter ? .92 : .84;
+      bloomPass.strength=night ? .145 : winter ? .13 : peaks ? .10 : settings.bloomStrength;
+      bloomPass.threshold=night ? .79 : winter ? .86 : peaks ? .98 : 1.12;
     } else {
       atmosphere.updateAtmosphere(elapsedTime, settings, renderer, bloomPass, scene, diorama);
     }
@@ -2767,6 +2834,7 @@ async function initApp() {
 
     // 4. Update the chase or cockpit camera.
     updateCamera(dt, elapsedTime, st);
+    bike.seat(camera, activeCameraMode === 2);
     if(activeTrackId==='suzuka_gp'){
       if(isScreenshotMode && urlParams.has('district')){
         camera.position.set(.014,.291,-.214);
@@ -2775,6 +2843,7 @@ async function initApp() {
       }
       rainCity.update(elapsedTime,camera);
     }
+    if(activeTrackId==='winter')winterCity.update(elapsedTime,camera,renderer);
     if(activeTrackId==='apex_gp'){
       if(isScreenshotMode && urlParams.has('district')){
         const [from,to]={stupa:[[-.02,.13,.36],[-.30,.13,.02]],range:[[-.30,.30,.62],[-.42,.24,-1]],above:[[.62,.86,1.02],[-.10,.04,0]]}[urlParams.get('district')]??[[0,.3,.9],[0,.1,0]];

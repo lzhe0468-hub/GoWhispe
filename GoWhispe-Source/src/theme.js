@@ -3,6 +3,7 @@ export const themes = {
   coaster: { main: '#19e5ff', second: '#ffb43c' },   // desk at night: cyan and amber
   apex_gp: { main: '#9ad2f2', second: '#e2b65c' },   // snow peaks: moonlit ice and gilt
   suzuka_gp: { main: '#ff3fa4', second: '#2ff3ff' }, // rainy Tokyo: neon pink and cyan
+  winter: { main: '#ff6a4d', second: '#a9c8f0' },    // Harbin and Moscow under snow: star red and cold blue
   shadow: { main: '#f2c25a', second: '#35d3bd' },    // Gulf dusk: brass and tile turquoise
 };
 export function applyTheme(id) {

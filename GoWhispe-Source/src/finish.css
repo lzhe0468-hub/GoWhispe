@@ -1,51 +1,87 @@
-#finish{max-width:1800px;margin:auto;padding:3vw;display:grid;grid-template-columns:1fr clamp(300px,27vw,450px);grid-template-rows:auto auto 1fr;gap:22px;color:#f6f5f2;--sans:"Segoe UI Variable Display","Segoe UI","PingFang SC","Microsoft YaHei",Arial,sans-serif;font:15px var(--sans);min-height:100dvh}
+/* The garage: the car has the stage, letters down the left as on the home page, one dial on the right. Hairlines, no boxes. */
+#finish{--line:#3a3b3d;--dim:#9b9c9e;--text:#f4f2ee;--accent:#ff5a26;--sans:"Segoe UI Variable Display","Segoe UI","PingFang SC","Microsoft YaHei",Arial,sans-serif;position:relative;box-sizing:border-box;height:100dvh;min-height:640px;padding:clamp(16px,4.2vh,48px) clamp(16px,3.6vw,68px) clamp(16px,3.6vh,42px);display:grid;grid-template:'head head head' auto 'rail stage dial' minmax(0,1fr) 'rail livery dial' auto/auto minmax(0,1fr) clamp(300px,25vw,400px);gap:0 clamp(16px,2.4vw,44px);color:var(--text);font:15px var(--sans)}
 #finish[hidden]{display:none}
-#finish header,#finish nav,#finish aside div,#finish h3{display:flex;align-items:center;gap:8px}
-#finish header,#finish nav{grid-column:1/-1}
-#finish header,#finish h3{justify-content:space-between}
-#finish b{font:italic 900 38px Arial;letter-spacing:-2px}
-#finish button{color:#ecebe7;background:#262626;border:1px solid #4b4b49;border-radius:5px;cursor:pointer;font:600 14px var(--sans);padding:12px}
-#finish button:not([aria-pressed=true]):hover:enabled{border-color:#a9a8a4}
-#finish button[aria-pressed=true]{color:#ff5a26;border-color:#ff5a26;background:#2f2f2e}
-#finish nav button{flex:1;font:400 26px/1.2 "GoWhispe Race",Arial}
-#finish button:disabled{background:#1c1c1b;color:#989795;cursor:default}
-#finish span{font:12px Arial;margin-left:5px}
-#turntable{position:relative;cursor:grab;touch-action:none;min-height:420px}
-#turntable small,#angle{position:absolute;bottom:1%;color:#cbc9c6}
-#angle{right:2%}
-#finish aside{align-self:center;padding:20px;background:#20201f;border:1px solid #3d3d3c;border-radius:10px}
-#finish h3{font:600 15px var(--sans);color:#f4f2ee;margin:0 0 12px}
-#finish em{color:#cfcecb;font-style:normal}
-#finish aside section+section{margin-top:24px}
-#finish aside section:first-child div{display:grid}
-#finish aside section:first-child button{text-align:left}
-#finish aside button{flex:1;padding:10px 5px}
-#finish aside button:has(i){padding:5px}
-#finish i{display:block;height:25px;border-radius:3px;line-height:25px;color:#262525}
-#finish .wheel div{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px}
-#finish .wheel div:has(>button:nth-child(6)){gap:4px}
-#finish .wheel svg{max-height:54px}
-#finish aside .classic{margin-top:8px}
-#finish aside .classic[hidden]{display:none}
-#finish #classic-wheels{flex:none;margin-right:auto;font:12px var(--sans);padding:3px 6px;color:#c8c8c8}
-#classic-wheels:before{content:'+ '}
-#classic-wheels[aria-expanded=true]:before{content:'− '}
-#finish #classic-wheels[aria-expanded=true]{color:#ff8758;border-color:#bc653e}
-#finish .wheel h3{flex-wrap:wrap}
-#finish .wheel button{padding:5px;background:#2a2a29}
+#finish button{border:0;background:none;color:var(--dim);cursor:pointer;font:500 15px/1.2 var(--sans);padding:10px 0;transition:color .15s}
+#finish button:hover:enabled{color:var(--text)}
+#finish button[aria-pressed=true]{color:var(--text)}
+#finish :focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px}
+#finish header{grid-area:head;display:flex;align-items:center;justify-content:space-between}
+#finish b{font:italic 900 34px Arial,"Microsoft YaHei";letter-spacing:-1px}
+#finish nav{grid-area:rail;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:clamp(18px,5vh,56px) 0 0}
+#finish nav button{padding:4px 2px;color:#6f7074;font:400 clamp(32px,min(3.4vw,7vh),58px)/.9 "GoWhispe Race",Arial}
+#finish nav button:hover:enabled{color:#c4c4c2}
+#finish nav button[aria-pressed=true]{color:var(--text)}
+#finish nav button:disabled{color:transparent;-webkit-text-stroke:1.5px #55565a;cursor:default}
+#turntable{grid-area:stage;position:relative;cursor:grab;touch-action:none;min-height:0}
+#turntable:active{cursor:grabbing}
+#turntable:before{content:'';position:absolute;inset:0 -1px;pointer-events:none;background:linear-gradient(90deg,#1c1d1f,transparent 9%,transparent 91%,#1c1d1f)}
+#turntable small,#finish #angle{position:absolute;bottom:10px;padding:0;font:13px/1.4 var(--sans);color:#85868a}
+#turntable small{pointer-events:none}
+#finish #angle{right:0;color:#c9c8c5}
+/* Livery: three words on one line, the chosen one sits on the accent. */
+#finish .livery{grid-area:livery;display:flex;border-top:1px solid var(--line)}
+#finish .livery button{flex:1;padding:16px 0 4px;text-align:left;position:relative;font-size:16px}
+.livery button:before,.cover button:before{content:'';position:absolute;top:-1px;left:0;height:2px;width:100%;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.livery button[aria-pressed=true]:before,.cover button[aria-pressed=true]:before{transform:scaleX(1)}
+#finish aside{grid-area:dial;align-self:center;display:flex;flex-direction:column}
+#finish .parts{display:flex;justify-content:center;gap:28px;margin-bottom:6px}
+#finish .parts button{padding:6px 0}
+#finish .parts button[aria-pressed=true]{box-shadow:0 1.5px var(--accent)}
+#dial{width:min(100%,48vh);margin:0 auto}
+#dial>svg{display:block;width:100%;overflow:visible;cursor:grab;touch-action:none;--spin:0deg}
+/* A mouse press focuses the drawing too, and the browser would frame it. Only the keyboard gets a mark, on the hub. */
+#finish #dial>svg:focus,#finish #dial>svg:focus-visible{outline:none}
+#dial>svg:focus-visible .bed{stroke:var(--accent);stroke-width:2}
+#dial>svg.turning{cursor:grabbing}
+#dial .mark{fill:var(--accent)}
+#dial .ring{transform:rotate(var(--turn));transition:transform .45s cubic-bezier(.2,.9,.25,1)}
+#dial .turning .ring{transition:none}
+#dial .ring g{cursor:pointer;opacity:.82;transition:translate .3s,opacity .2s}
+#dial .ring g:hover{opacity:1}
+#dial .ring g.on{opacity:1;translate:var(--out)}
+#dial .bed{fill:#141516;stroke:#2c2d2f}
+#dial .caliper{fill:var(--brake);transition:fill .2s}
+#dial .rim{transform:rotate(var(--spin));transition:transform .7s cubic-bezier(.2,.9,.25,1)}
+#dial[data-ring="3"] .rim{opacity:.38}
+#dial .rim,#dial .rim *{pointer-events:none}
+#dial .rim .tyre{fill:none}
+#dial .rim path.face{fill:var(--face)}#dial .rim .ring{fill:none;stroke:var(--face);transform:none}
+#dial .rim path.trim{fill:var(--trim)}#dial .rim .ring.trim,#dial .rim .bolts{stroke:var(--trim)}
+#finish p{display:flex;align-items:baseline;justify-content:space-between;margin:10px 0 0;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#finish strong{font:600 24px/1.2 var(--sans)}
+#finish p span{color:var(--dim);font:13px var(--sans);font-variant-numeric:tabular-nums}
+#finish h3{display:flex;justify-content:space-between;margin:clamp(12px,2.2vh,22px) 0 8px;font:500 14px var(--sans);color:var(--dim)}
+#finish em{color:var(--text);font-style:normal}
+#finish .wheel{display:flex;align-items:center;gap:4px}
+#finish .wheel button{flex:1 1 0;min-width:0;max-width:52px;padding:0 0 7px;opacity:.5;position:relative;transition:opacity .15s}
+#finish .wheel button:hover{opacity:.85}
+#finish .wheel button[aria-pressed=true]{opacity:1}
+.wheel button[aria-pressed=true]:after{content:'';position:absolute;bottom:0;left:30%;right:30%;height:2px;background:var(--accent)}
 #finish .wheel svg{display:block;width:100%}
+#finish hr{flex:none;width:1px;height:26px;margin:0 3px 7px;border:0;background:#4a4b4d}
 .wheel .tyre{fill:#121213}
-.wheel path.face,.wheel .hub{fill:#d5d8dd}
-.wheel path.trim{fill:#ff5a26}
-.wheel .ring{fill:none;stroke:#d5d8dd}
-.wheel .ring.trim{stroke:#ff5a26}
-.wheel .bolts{fill:none;stroke:#ff5a26;stroke-width:1.6}
-.wheel .hub{fill:#3a3b3e}
-#finish .tone div{gap:6px}
-#finish .tone button{padding:4px}
+.wheel path.face{fill:#d5d8dd}
+.wheel path.trim{fill:#8f9399}
+.wheel .ring,.wheel .bolts{fill:none;stroke:#d5d8dd}
+.wheel .ring.trim{stroke:#8f9399}
+.wheel .bolts,#dial .bolts{fill:none;stroke:#8f9399;stroke-width:1.6}
+.wheel .hub,#dial .hub{fill:#3a3b3e}
+#finish .cover{display:flex;border-top:1px solid var(--line)}
+#finish .cover button{flex:1;position:relative;text-align:left;padding:10px 0 0}
 @media(max-width:800px){
- #finish{grid-template-columns:1fr;gap:10px}
- #turntable{min-height:38vh}
- #finish nav button{padding:6px 1px;font-size:18px}
- #finish span{display:block;font-size:10px;margin:0}
+ #finish{height:auto;min-height:100dvh;grid-template:'head' auto 'rail' auto 'stage' 38vh 'livery' auto 'dial' auto/minmax(0,1fr);gap:12px}
+ #finish nav{flex-direction:row;padding:0}
+ #finish nav button{font-size:32px}
+ #dial{width:min(100%,320px)}
 }
+@media(prefers-reduced-motion:reduce){#dial *,.livery button:before{transition:none!important}}
+/* T: two reels for the race number, then the four hands it can be written in. */
+#finish .number{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding-top:8px}
+#finish .reel{display:grid;justify-items:center;width:52px}
+#finish .reel canvas{width:46px;height:58px}
+#finish .reel button{padding:2px 14px;font-size:9px;line-height:1.4;color:#85868a}
+#finish .faces{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;margin-left:10px}
+#finish .faces button{padding:2px 0;border-bottom:2px solid transparent;opacity:.8}
+#finish .faces button[aria-pressed=true]{opacity:1;border-color:var(--accent)}
+#finish .faces canvas{display:block;width:64px;height:36px;margin:auto}
+#finish #no-number{grid-column:1/-1;font-size:13px;padding:5px 0}

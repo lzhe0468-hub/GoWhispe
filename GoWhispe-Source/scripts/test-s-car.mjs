@@ -12,7 +12,7 @@ import {drive} from '../src/physics/Driver.js';
 globalThis.document={createElement:()=>({getContext:()=>new Proxy({}, {get:(o,k)=>k in o?o[k]:String(k).endsWith('ImageData')?(...args)=>({data:new Uint8ClampedArray(4*args.at(-2)*args.at(-1))}):String(k).includes('Gradient')?()=>({addColorStop(){}}):()=>{}})})};
 const read=name=>JSON.parse(readFileSync('public/assets/data/'+name+'.json'));
 
-assert.equal(tune({car:4}).car,4);assert.equal(tune({car:5}).car,1);assert(!openWheel(4)&&openWheel(1)&&openWheel(3)&&!openWheel(2));
+assert.equal(tune({car:4}).car,4);assert.equal(tune({car:6}).car,1);assert(!openWheel(4)&&openWheel(1)&&openWheel(3)&&!openWheel(2));
 for(const mode of ['cd','load','grip','top'])assert(Number.isFinite(tune({car:4})[mode]));
 const file=readFileSync('models/GW-04.glb');
 const {scene}=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
@@ -23,6 +23,13 @@ for(const [key,,,names] of parts)for(let i=0;i<3;i++){
 }
 for(const w of ['FrontL','FrontR','RearL','RearR'])assert(scene.getObjectByName(w).position.y>1);
 assert(scene.getObjectByName('FrontL').position.x>0);
+// The rear wheel covers sit outside the tyres and clear the road.
+assert(scene.getObjectByName('RearCoverLight'),'missing cover light');
+const cover=new Box3().setFromObject(scene.getObjectByName('RearCover')),tyre=new Box3().setFromObject(scene.getObjectByName('RearL'));
+assert(cover.max.x>tyre.max.x+.02&&cover.min.x< -tyre.max.x-.02&&cover.min.y>.45,'rear cover touches the tyre or the road');
+// Flush with the body: the cover never stands proud of the widest point of the car.
+for(const side of ['L','R'])assert(scene.getObjectByName('RearBrake'+side),'missing rear brake '+side);
+assert(cover.max.x<5.25,'rear cover bulges out of the body');
 
 // A slip in the body script can throw panels far off, so the size is checked too.
 const size=new Box3().setFromObject(scene);

@@ -1,4 +1,4 @@
-import { Color } from 'three';
+import { Color, Float32BufferAttribute, MeshBasicMaterial } from 'three';
 
 // Paints of S. The factory black shifts colour with the viewing angle: near black square on, then violet, blue and teal.
 // Tundra and Fog hold their colour and carry a pattern of square pixels, the same size as the lamps.
@@ -60,5 +60,19 @@ const panels = root => {
   return found;
 };
 // Prepare the body panels of S, once per loaded model. Clones share the materials.
-export function paintShark(root) { for (const m of panels(root)) if (!setters.has(m)) chameleon(m); }
+export function paintShark(root) {
+  for (const m of panels(root)) if (!setters.has(m)) chameleon(m);
+  root.getObjectByName('RearCoverLight')?.traverse(o => { if (o.isMesh) fadeLight(o); });
+}
+// The line round the rear wheel cover glows softly behind the crown, towards the tail lamps, and dies away at both ends.
+function fadeLight(mesh) {
+  const p = mesh.geometry.attributes.position, shades = [], on = new Color('#c9401f'), off = new Color('#070405'), c = new Color();
+  const ease = t => { t = Math.min(1, Math.max(0, t)); return t*t*(3-2*t); };
+  for (let i = 0; i < p.count; i++) {
+    const a = Math.atan2(p.getY(i)-1.86, p.getZ(i)+6.6)/Math.PI; // 0 at the front of the arch, 1 at the back
+    c.lerpColors(off, on, ease((a-.12)/.5)*ease((1-a)/.26)); shades.push(c.r, c.g, c.b);
+  }
+  mesh.geometry.setAttribute('color', new Float32BufferAttribute(shades, 3));
+  mesh.material = new MeshBasicMaterial({ name: 'Cover light', vertexColors: true });
+}
 export function setSharkPaint(root, name) { for (const m of panels(root)) setters.get(m)?.(name); }

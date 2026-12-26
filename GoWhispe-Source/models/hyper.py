@@ -180,10 +180,10 @@ for d in [-1,1]:
     o.data.normals_split_custom_set_from_vertices(ns)
     grid('Panel return',carbon,[[warp(d*x,y,z),warp(d*(x-.03),y-.035,z),warp(d*(x-.62),y+.02,z)] for (z,_),h in zip(stations,halves) for x,y,_ in [h[-1]]],reverse=d>0)
     for a,r,R in (FRONT,REAR):
-        line('Arch bead',carbon,[side(r+R*sin(i*pi/40),a-R*cos(i*pi/40),d,.002) for i in range(41)],.03)
+        line('Arch bead',carbon,[side(r+R*sin(i*pi/40),a-R*cos(i*pi/40),d,.002 if a>0 else -.03) for i in range(41)],.03)
         arc=[(r+(R-.02)*sin(t),a-(R-.02)*cos(t)) for t in [(-.32+1.64*i/40)*pi for i in range(41)] if r+(R-.02)*sin(t)>.5]
         deep=2.95;under=lambda x,y,z:(d*x,min(y,top(x,z)[1]-.09),z)
-        grid('Wheel house',dark,[[under(deep+(beam(a)-.3-deep)*k/6,y,z) for k in range(7)] for y,z in arc])
+        grid('Wheel house',dark,[[under(deep+(beam(a)-(.3 if a>0 else .5)-deep)*k/6,y,z) for k in range(7)] for y,z in arc])
         mesh('Wheel house wall',dark,[under(deep,y,z) for y,z in arc],[tuple(range(len(arc)))],False)
 tray=[]
 for z in np.arange(-8.2,9.6,.4):
@@ -540,10 +540,44 @@ for i in (1,2):
 
 parent=body
 
+# ---- rear wheel covers ---------------------------------------------------------------------------------------------------
+# The body section still exists inside the arch, so the cover is that same surface, flush with the panels around it. The
+# rear wheels stand further in to leave room. The lower edge is one straight cut from the sill to the bumper. The front wheels
+# steer and stay open.
+parent=group('RearCover')
+ax,rt,arch=REAR
+def cover(z,y):
+    s=sec(z)[CREST:];return float(np.interp(-y,-s[:,1],s[:,0]))
+cut=lambda z:.58+.36*(-4.58-z)/4.04
+edge=arch-.07
+hoop=[(ax+edge*cos(t),rt+edge*sin(t)) for t in np.linspace(0,pi,41)]
+outline=[(ax+edge,cut(ax+edge))]+hoop+[(ax-edge,cut(ax-edge))]
+outline=rounded(outline,.07,.13)
+def slot(z,y):
+    w,h,k=.075,.62,.34          # leaning like the mark on the doors
+    return [(z-w,y),(z+w,y),(z+w+k*h,y+h),(z-w+k*h,y+h)]
+slots=[rounded(slot(ax-1.42+.30*i,1.42),.05,.1) for i in range(3)]
+for d in [-1,1]:
+    F=lambda z,y,off=0:warp(d*(cover(z,y)-off),y,z)
+    zs=np.linspace(min(p[0] for p in outline)+.012,max(p[0] for p in outline)-.012,30)
+    panel('Rear cover',paint,outline,slots,F,(d,0,0),.085,[(float(z),float(flankY(z))) for z in zs])
+    ring=outline+outline[:1]
+    grid('Cover edge',carbon,[[F(z,y,o) for z,y in ring] for o in (0,.035,.10)],reverse=d<0)
+    grid('Slot backing',dark,[[F(ax-1.62+1.2*i/6,y,.05) for i in range(7)] for y in np.linspace(1.36,2.10,6)],reverse=d<0)
+    # A dark flange behind the gap keeps daylight out.
+    wider=[(ax+(z-ax)*1.04,rt+(y-rt)*(1.04 if y>rt else 1)) for z,y in ring]
+    grid('Cover flange',dark,[[F(z,y,.10) for z,y in ring],[F(*q,.16) for q in wider]],reverse=d<0)
+    for h in slots:grid('Slot wall',carbon,[[F(z,y,o) for z,y in h+h[:1]] for o in (0,.045)],reverse=d>0)
+# A hairline of light down in the round gap, an outline of the hidden wheel. Its own node, so the garage can leave it off.
+# The game fades it towards both ends (src/scene/ChameleonPaint.js).
+parent=group('RearCoverLight')
+glow=mat('Cover light','c8321a',.05,.4,.6)
+for d in [-1,1]:line('Cover light',glow,[warp(d*(cover(z,y)-.022),y,z) for z,y in [(ax+(arch-.050)*cos(t),rt+(arch-.050)*sin(t)) for t in np.linspace(0,pi,97)]],.015)
+parent=body
 # ---- wheels: eight straight spokes in a deep polished lip --------------------------------------------------------------------------
 for d in [-1,1]:
     for front in [True,False]:
-        z,r,_=FRONT if front else REAR;h=.76 if front else .92;x=d*(4.26 if front else 4.24)
+        z,r,_=FRONT if front else REAR;h=.76 if front else .84;x=d*(4.26 if front else 3.92)
         parent=group(('Front' if front else 'Rear')+('L' if d>0 else 'R'),(x,r,z));R=r-.33
         def spin(name,m,profile):
             rows=[[(x+d*a,r+b*cos(k*pi/40),z+b*sin(k*pi/40)) for k in range(80)] for a,b in profile+[profile[0]]]
@@ -564,5 +598,7 @@ for d in [-1,1]:
         for j in range(4):
             a=j*pi/2+pi/4;c=wp(.215,0,a,-.05);e=wp(.215,0,a,-.005);rod(trim,c,e,.034,'Wheel nut')
         rod(carbon,(x+d*(h-.45),r,z),(x+d*(h-.09),r,z),.28,'Hub');rod(trim,(x+d*(h-.10),r,z),(x+d*(h-.02),r,z),.105,'Centre cap')
-        parent=body
+        # Without the covers the garage moves the rear wheels out to fill the arches, and these with them.
+        parent=body if front else group('RearBrake'+('L' if d>0 else 'R'))
         box('Caliper',caliper,(x+d*(h-.42),r+.25,z+(-.86 if front else .86)),(.26,.92,.34),.09)
+parent=body

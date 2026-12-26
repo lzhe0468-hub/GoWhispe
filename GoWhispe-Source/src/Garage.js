@@ -1,6 +1,6 @@
 import {explain} from './AeroLesson.js';
 import { t, bindLabels, languagePicker, onLanguageChange } from './i18n.js';
-import {fields, stock, tune, parts, fitAero, suspension, openWheel} from './physics/Setup.js';
+import {fields, stock, tune, parts, slips, bike, fitAero, suspension, openWheel} from './physics/Setup.js';
 import {floorFlow} from './physics/Floor.js';
 import {windTunnel} from './scene/WindTunnel.js';
 import {ramps,rampCss,ranges} from './scene/Ramps.js';
@@ -27,7 +27,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   saved.car=1;
   apply();
   function caption(){
-    document.getElementById('car-class').textContent=t(['Petrol Formula','GT Coupé','Hybrid Formula','Concept Coupé'][saved.car-1]);
+    document.getElementById('car-class').textContent=t(['Petrol Formula','GT Coupé','Hybrid Formula','Concept Coupé','Cocoon Bike'][saved.car-1]);
     // Keep numeric car IDs stable for existing setups and lap records.
     const badge=home.querySelector('[data-car="'+saved.car+'"]').textContent;
     document.getElementById('car-name').textContent=panel.querySelector('header b').textContent=badge;
@@ -70,9 +70,13 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
       </section>
       <section class="lab-form">
         <h2>Setup <button id="stock">Reset to stock</button></h2>
-        <nav class="systems"><button data-part="0">Aerodynamics</button><button data-part="1">Chassis</button><button data-part="2">Power</button></nav>
+        <nav class="systems"><button data-part="0">Aerodynamics</button><button data-part="1">Chassis</button><button data-part="3">Drift</button><button data-part="2">Power</button></nav>
         <section data-field="0" class="aero-kit">
           ${parts.map(([k,title,choices])=>`<div><span>${title}</span><div role="group" aria-label="${title}">${choices.map((name,i)=>`<button data-kit="${k}" data-choice="${i}">${name}</button>`).join('')}</div></div>`).join('')}
+        </section>
+        <section data-field="3" class="aero-kit drift-kit">
+          <div><span>${slips[0]}</span><div role="group" aria-label="${slips[0]}">${slips[1].map((name,i)=>`<button data-kit="slip" data-choice="${i}">${name}</button>`).join('')}</div></div>
+          <p id="slip-info"></p><p id="drift-help"></p>
         </section>
         ${fields.map(([k,title,min,max,step])=>{const [group,head,tip,after='']=layout[k];return `
           <section data-field="${group}">
@@ -98,6 +102,10 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   let peek=null;
   let section=0;
   function setSection(index){
+    // T is tuned by its rear tyre and its nitrous. The other cars have no drift page.
+    const two=bike(draft.car),pages=two?[3,2]:[0,1,2];
+    if(!pages.includes(index))index=pages[0];
+    for(const b of systems)b.hidden=!pages.includes(+b.dataset.part);
     section=index;
     for(const b of systems)b.setAttribute('aria-pressed',String(+b.dataset.part===index));
     for(const block of panel.querySelectorAll('[data-field]'))block.hidden=+block.dataset.field!==index;
@@ -135,7 +143,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     const shown=peek??draft;
     const own={2:[['Front splitter',['Short','Sport','Flicks']],['Side skirts',['Slim','Standard','Flared']],['Ducktail',['Low','Sport','Raised']]],
       4:[['Front splitter',['Short','Sport','Flicks']],['Side skirts',['Slim','Standard','Flared']],['Rear wing',['Tail lip','Low wing','Swan neck']]]}[draft.car];
-    panel.querySelectorAll('.aero-kit > div').forEach((row,i)=>{
+    panel.querySelectorAll('.aero-kit:not(.drift-kit) > div').forEach((row,i)=>{
       const [name,choices]=own?.[i]??parts[i].slice(1);
       row.firstElementChild.textContent=t(name);
       row.lastElementChild.setAttribute('aria-label',t(name));
@@ -162,7 +170,9 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
       get(id).style.color=change<0?'#ff9a80':change>0?'#8fd3a0':'';
     }
     get('balance').textContent=t(lean>.035?'Front bias · Sharper turn-in':lean<-.035?'Rear bias · Slower turn-in':'Balanced · Neutral turn-in');
-    get('shot-info').textContent=t('{n} s per bottle · One per race · Hold W + Shift',draft.duration.toFixed(2));
+    get('shot-info').textContent=t(bike(draft.car)?'{n} s from a full tank · Drifting refills it · Hold W + Shift':'{n} s per bottle · One per race · Hold W + Shift',draft.duration.toFixed(2));
+    get('slip-info').textContent=t(['Small angle, keeps its speed. Earns nitrous slowly.','A bit of everything.','Wide angle, costs speed. Earns nitrous fast.'][draft.slip??1]);
+    get('drift-help').textContent=t('Tap Space in Pro or Enter in Basic, then steer into the bend. Hold to stay sideways, let go to straighten up. A clean finish fills the nitrous.');
     graph();
     peekButton.disabled=!changed();
     peekButton.title=changed()?'':t('Change a part to compare');
@@ -256,9 +266,9 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     looking='';
     draft=tune({...draft,[part]:+b.dataset.choice});
     if(mode===0||mode===3){
-      azimuth={nose:.61,pod:1.36,tail:2.48,floor:2.92}[part];
+      azimuth={nose:.61,pod:1.36,tail:2.48,floor:2.92,slip:2.5}[part];
       // Wings pull with their underside, so the pressure map looks up at them.
-      elevation={nose:mode===3?-1.7:2.7,pod:2.8,tail:mode===3?-1.7:2.4,floor:.46}[part];
+      elevation={nose:mode===3?-1.7:2.7,pod:2.8,tail:mode===3?-1.7:2.4,floor:.46,slip:1.4}[part];
     }
     refresh();
   };
@@ -297,7 +307,16 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     draw(renderer,viewport.getBoundingClientRect(),time,mode,peek??draft,wind,azimuth,elevation,+get('qcut').value,scale,physics.state.basic?(peek??draft).basic:peek??draft);
     return true;
   };
+  // T: what the last slide earned, shown beside the bottle for a moment.
+  const note=document.createElement('em');note.className='earned';note.setAttribute('aria-live','polite');meter.append(note);
+  let noteTimer;
+  function earned(d){
+    note.textContent=d.result>0?'+'+Math.round(d.last*100):t('Lost');
+    note.classList.toggle('lost',d.result<0);note.classList.add('on');
+    clearTimeout(noteTimer);noteTimer=setTimeout(()=>note.classList.remove('on'),1100);
+  }
   const update=s=>{
+    if(s.drift?.result){if(s.drift.result>0||s.railHitCooldown>0)earned(s.drift);s.drift.result=0}
     const left=Math.ceil(s.nitro*100);
     meter.style.setProperty('--charge',s.nitro);
     meter.classList.toggle('spraying',!!s.spraying);

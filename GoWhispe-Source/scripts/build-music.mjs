@@ -35,7 +35,9 @@ export async function buildMusicPacks() {
       'window.__GOWHISPE_MUSIC__=window.__GOWHISPE_MUSIC__||{};\n' +
       `window.__GOWHISPE_MUSIC__[${JSON.stringify(track)}]=${JSON.stringify(payload)};\n`;
     for (const dir of outDirs) {
-      await writeFile(new URL(`${track}.js`, dir), js);
+      // An unchanged pack is left alone: no needless writes, and no trouble when Windows has the file open.
+      const file = new URL(`${track}.js`, dir), old = await readFile(file, 'utf8').catch(() => '');
+      if (old.replaceAll('\r\n', '\n') !== js) await writeFile(file, js);
     }
     console.log(`Built music pack ${track}.js (${(js.length / 1024 / 1024).toFixed(2)} MB)`);
   }

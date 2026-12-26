@@ -1,10 +1,12 @@
 // Adaptive race & home music.
 // - suzuka_gp: three seamless stems share one clock (beat, melody, heat) aligned to the start gantry.
-// - shadow (04): v7, 12 instruments grouped as rhythm, theme and speed accents.
+// - shadow (04): v8, rhythm, theme and a speed layer that plays through the whole loop.
 // - home: seamless single-track loop played on the welcome/home screen.
 const songs = {
   suzuka_gp: { loop: 54.4, src: './music/suzuka_gp.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
   shadow: { loop: 68, src: './music/shadow.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
+  // 05 has no song of its own yet and borrows the one of Suzuka.
+  winter: { loop: 54.4, pack: 'suzuka_gp', src: './music/suzuka_gp.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
   home: { loop: 70, start: 2, src: './music/home.js' },
 };
 const HEAD = .2;            // loop points sit inside the file, away from the MP3 edges
@@ -50,7 +52,7 @@ export function createRaceMusic(isSoundOn) {
   function preload(track) {
     const song = songs[track];
     if (!song) return null;
-    return loaded[track] ??= loadPack(track, song.src)
+    return loaded[track] ??= loadPack(song.pack ?? track, song.src)
       .then(stems => Promise.all(Object.entries(stems).map(async ([name, b64]) => (
         [name, await new OfflineAudioContext(2, 1, 44100).decodeAudioData(decodeBase64(b64))]
       ))))
@@ -161,9 +163,9 @@ export function createRaceMusic(isSoundOn) {
     for (const name of songs[activeSong].stems) {
       glide(gains[name], mix[name], state.raceFinished ? .6 : name === 'heat' ? .35 : .08);
     }
-    // Keep the detail of the Shadow instruments audible through slow corners.
+    // Shadow opens up with speed too, but less than Suzuka, so its detail stays audible through slow corners.
     const cutoff = activeSong === 'shadow' && !state.raceFinished
-      ? 10500 + 9500 * (mix.cutoff - 1400) / 18600 : mix.cutoff;
+      ? 6000 + 14000 * (mix.cutoff - 1400) / 18600 : mix.cutoff;
     glide(filter.frequency, cutoff, state.raceFinished ? .5 : .18);
   }
   function setVolume(v) {

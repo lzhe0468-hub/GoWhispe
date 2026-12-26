@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {buildCaliper,classicWheelCount,coversStock,wheelGeometry,wheelIcon,wheelNames} from './Wheels.js';
+import {createDial} from './Dial.js';
 import violetRightURL from './textures/gw03-violet-phantom-right.jpg?url&inline';
 import violetLeftURL from './textures/gw03-violet-phantom-left.jpg?url&inline';
 import ninjagoRightURL from './textures/gw03-ninjago-legends-right.jpg?url&inline';
@@ -16,25 +17,25 @@ import rossoPodURL from './textures/gw01-rosso-pod.webp?url&inline';
 import {t} from './i18n.js';
 import {hybridLivery,gold} from './HybridLivery.js';
 import {sharkPaints,setSharkPaint} from './scene/ChameleonPaint.js';
+import {installCocoonFinish,cocoonPaints,cocoonWheels,cocoonRims,cocoonFrames,cocoonWheelIcon,numberFonts} from './scene/Cocoon.js';
+import {drawNumber} from './scene/CocoonPaint.js';
 import './finish.css';
 
 const paints=[['Factory','Carbon Drift','Rosso Whisper'],['Factory','Graphite cheetah','Sandstorm copper'],['Factory','Violet phantom','NINJAGO LEGENDS'],sharkPaints];
-// Saved by index. Never reorder. The optional last colour is the outer shroud on S.
+// Saved by index. Never reorder. Retired colours leave an empty place, and a car that wore one goes back to the factory finish.
+// The optional last colour is the outer shroud on S.
 // [name, face, accent, metalness, roughness, shroud]
-const shared=[['Factory'],['Ice','#eef3fb','#8fa9c9',.5,.24],['Carbon','#23262f','#8b95a5',.55,.34],['Gold','#eeb03a','#fff1c4',.68,.22],['Scarlet','#e3141f','#ffe3dc',.42,.26],['Turquoise','#0fd9b8','#0c3a3c',.45,.24]];
 const blackRed=['Black red','#15171c','#ff2a1c',.5,.3];
-const formulaClassic=[...shared,['Violet gold','#6a3be0','#ffcf57',.55,.22],['Black gold','#15171c','#e8b64c',.5,.3],['Sunset','#ff6a1f','#2a2d36',.45,.25]];
-const gtClassic=[...shared,['Bronze','#a56a35','#f3ddb0',.7,.27],blackRed,['Champagne','#d9c39a','#6b5330',.66,.24]];
-const classicColorCount=formulaClassic.length-1;
+const retired=Array(8).fill(null);
 const wheelColors={
-  petrol:[...formulaClassic,
+  petrol:[['Factory'],...retired,
     ['Ember','#51525a','#ff692d',.55,.33],
     ['Cold cut','#666e7a','#edf1f6',.75,.26],
     ['Carbon mint','#35464b','#24d5ab',.51,.33],
     ['Pit red','#493940','#fa3542',.54,.32],
     ['Racing ivory','#c4bfb5','#8d151c',.37,.34],
   ],
-  hybrid:[...formulaClassic,
+  hybrid:[['Factory'],...retired,
     ['Alpine jade','#104442','#e5c47f',.55,.32],
     ['Porcelain','#c4cfc9','#177e79',.38,.35],
     ['Frost fern','#465960','#8dded0',.72,.28],
@@ -42,7 +43,7 @@ const wheelColors={
     ['Ion blue','#152542','#58baff',.52,.29],
     ['Pale brass','#978057','#fff1ce',.78,.33],
   ],
-  coupe:[...gtClassic,
+  coupe:[['Factory'],...retired,
     ['Palladium','#909398','#e9e8e2',.82,.23],
     ['Obsidian wine','#201c20','#b43444',.61,.28],
     ['Dark nickel','#36383d','#aab1ba',.74,.29],
@@ -50,9 +51,9 @@ const wheelColors={
     ['Espresso','#2d2421','#c99c68',.54,.32],
   ],
   shark:[
-    shared[0],
+    ['Factory'],
     ['Smoked titanium','#645f5a','#d7d1c5',.76,.32,'#494643'],
-    shared[2],
+    ['Carbon','#23262f','#8b95a5',.55,.34],
     ['Onyx gold','#1e1c1b','#dbb87d',.55,.32,'#151517'],
     ['Midnight indigo','#37365d','#afa8f2',.61,.29,'#20203c'],
     ['Black jade','#173335','#6ed7c3',.54,.33,'#0d2024'],
@@ -64,12 +65,10 @@ const wheelColors={
 const brakeColors=[['Factory'],['Ice','#f0f5ff'],['Carbon','#202331'],['Gold','#ffb323'],['Scarlet','#ff1924'],['Turquoise','#00ffcf'],['Orange','#ff6a1a'],['Cobalt','#1f62ff'],['Lime','#b4f52a']];
 const setOf=id=>['petrol','coupe','hybrid','shark'][id];
 const paletteFor=id=>wheelColors[setOf(id)];
-function swatch(list,j){
-  if(!j)return 'linear-gradient(125deg,#777,#fff,#333)';
-  const [,face,accent,,,cover]=list[j];
-  if(cover)return `linear-gradient(125deg,${face} 45%,${cover} 46% 78%,${accent} 79%)`;
-  return accent?`linear-gradient(125deg,${face} 62%,${accent} 63%)`:face;
-}
+// How the factory finish looks on the dial: rim, accent, caliper.
+const factoryLook=[['#b9bec6','#ff7a1c','#4b515c'],['#8d9197','#e0212b','#dc0912'],['#98a7b8',gold,gold],['#7d848b','#aeb5b9','#b3121a']];
+const tonesOf=(id,j)=>{if(!j)return factoryLook[id].slice(0,2);const [,face,accent,,,cover]=paletteFor(id)[j];return [face,accent,cover]};
+const brakeTone=(id,j)=>j?brakeColors[j][1]:factoryLook[id][2];
 
 // Sidepod emblems. The projection leans inboard, so a tall emblem runs up the flank and
 // over the top edge without a seam. Units match the sheets in models/make_*_wraps.py.
@@ -152,7 +151,7 @@ function finishModel(model,kind,maps,decals){
     const wheel=model.getObjectByName(name);
     if(!wheel)continue;
     const front=name.startsWith('Front'),d=Math.sign(wheel.position.x),radius=wheel.position.y;
-    const h=shark ? (front?.74:.90) : gt ? .733 : hybrid ? (front?.82:1.13) : front ? .845 : 1.105;
+    const h=shark ? (front?.74:.82) : gt ? .733 : hybrid ? (front?.82:1.13) : front ? .845 : 1.105;
     const R=shark?(radius-.33)/1.025:gt?1.375:radius*.585;
     const swap=(mesh,test)=>{
       const original=mesh.geometry,bare=without(mesh,wheel,test);
@@ -187,7 +186,7 @@ function finishModel(model,kind,maps,decals){
         mesh.material=cap.clone();
         updates.push(([,,color])=>{
           mesh.material.color.copy(cap.color);
-          if(color>classicColorCount)mesh.material.color.set(palette[color][2]);
+          if(color)mesh.material.color.set(palette[color][2]);
         });
       }else if(shark&&n==='Brushed steel'){
         // The stock eight-spoke has no separate inlay. Pick up the accent on
@@ -229,7 +228,7 @@ function finishModel(model,kind,maps,decals){
       edge.userData.finishOption=true;
       wheel.add(edge);
       updates.push(([,style,color])=>{
-        edge.visible=!style&&color>classicColorCount;
+        edge.visible=!style&&!!color;
         if(edge.visible)edge.material.color.set(palette[color][2]);
       });
     }
@@ -260,7 +259,16 @@ function finishModel(model,kind,maps,decals){
       paint.color.set(brake?brakeColors[brake][1]:stockBrake);
     });
   }
-  if(shark)updates.push(([paint])=>setSharkPaint(model,sharkPaints[paint]));
+  if(shark){
+    updates.push(([paint])=>setSharkPaint(model,sharkPaints[paint]));
+    const cover=model.getObjectByName('RearCover'),light=model.getObjectByName('RearCoverLight');
+    // Under the covers the rear wheels stand further in. Left open, they move out to fill the arches.
+    const sides=[['L',1],['R',-1]].map(([k,d])=>[model.getObjectByName('Rear'+k),model.getObjectByName('RearBrake'+k),d]);
+    updates.push(([,,,,rear])=>{
+      cover.visible=rear<2;light.visible=!rear;
+      for(const [wheel,brake,d] of sides){wheel.position.x=d*(rear<2?3.92:4.20);brake.position.x=rear<2?0:d*.28}
+    });
+  }
   if(shark)model.traverse(mesh=>{
     if(mesh.material?.name!=='Caliper red')return;
     const paint=mesh.material=mesh.material.clone(),stock=paint.color.clone();
@@ -407,8 +415,8 @@ export function installFinish(kart,showcase){
     const key='gowhispe.finish.v1.'+(i+1);
     let stored;
     try{stored=JSON.parse(localStorage.getItem(key))}catch{}
-    const names=list=>list.map(o=>o[0]);
-    const groups=[paints[i],wheelNames(setOf(i)),names(paletteFor(i)),names(brakeColors)];
+    const names=list=>list.map(o=>o?.[0]);
+    const groups=[paints[i],wheelNames(setOf(i)),names(paletteFor(i)),names(brakeColors),...(i===3?[['Light ring','Closed','Open']]:[])];
     const config=groups.map((g,k)=>Number.isInteger(stored?.[k])&&g[stored[k]]?stored[k]:0);
     const refresh=()=>apply.forEach(fn=>fn(config));
     refresh();
@@ -417,37 +425,86 @@ export function installFinish(kart,showcase){
       try{localStorage.setItem(key,JSON.stringify(config))}catch{panel.querySelector('small').textContent=t('Session only')}
     }};
   });
+  // T: paint, wheel, rim colour, frame colour, race number (0 = none, then 00 to 99) and its lettering.
+  {
+    const key='gowhispe.finish.v1.5',names=list=>list.map(o=>o[0]);
+    const groups=[cocoonPaints,cocoonWheels,names(cocoonRims),names(cocoonFrames),['No number',...Array.from({length:100},(_,i)=>String(i).padStart(2,'0'))],numberFonts];
+    let stored;try{stored=JSON.parse(localStorage.getItem(key))}catch{}
+    const config=groups.map((g,k)=>Number.isInteger(stored?.[k])&&g[stored[k]]?stored[k]:0);
+    const apply=installCocoonFinish([kart,showcase.preview,showcase.reflection]);
+    // Its paint is large, so it is only made once the bike is chosen.
+    const chosen=()=>document.querySelector('[data-car="5"]').getAttribute('aria-pressed')==='true';
+    document.addEventListener('homechange',()=>queueMicrotask(()=>{if(chosen())apply(config)}));
+    cars.push({groups,config,save(){apply(config);try{localStorage.setItem(key,JSON.stringify(config))}catch{/* this visit only */}}});
+  }
   const home=document.querySelector('.showcase-layout'),open=document.querySelector('#open-garage');
   const panel=document.createElement('section');
   panel.id='finish';panel.hidden=true;panel.dataset.live='';
   home.before(panel);
-  const slotToId=[0,2,1,3,-1];
+  const slotToId=[0,2,1,3,4];
+  const two=()=>id===4; // T has no calipers. The second ring colours its frame, and its shell carries a number.
+  const tones=(id,j)=>id===4?[cocoonRims[j][1],cocoonRims[j][2]]:tonesOf(id,j),brake=(id,j)=>id===4?cocoonFrames[j][1]:brakeTone(id,j);
+  const icon=(id,j)=>id===4?cocoonWheelIcon(j):wheelIcon(setOf(id),j);
   let id=0;
+  let dial,part=2; // the dial turns through wheel colours (group 2) or caliper colours (group 3)
+  const wheelTones=()=>{const {config}=cars[id],[face,trim]=tones(id,config[2]);return {face,trim,brake:two()?'transparent':brake(id,config[3])}};
+  const option=(k,j,content)=>`<button data-group="${k}" data-option="${j}" aria-label="${t(cars[id].groups[k][j])}" title="${t(cars[id].groups[k][j])}" aria-pressed="${j===cars[id].config[k]}">${content}</button>`;
+  const title=(k,j)=>t(cars[id].groups[k][j]);
+  function turnTo(k){
+    part=k;
+    const labels=cars[id].groups[k],list=labels.flatMap((name,j)=>name?[{id:j,tones:k===2?tones(id,j):[brake(id,j)]}]:[]);
+    dial.colours(list,cars[id].config[k],t(k===2?'Wheel color':two()?'Frame colour':'Caliper color'));
+    for(const b of panel.querySelectorAll('[data-ring]'))b.setAttribute('aria-pressed',String(+b.dataset.ring===k));
+    panel.querySelector('#dial').dataset.ring=k;tell();
+  }
+  function tell(){
+    const {config,groups}=cars[id],all=groups[part].map((n,j)=>n?j:-1).filter(j=>j>=0);
+    panel.querySelector('#tone-name').textContent=title(part,config[part]);
+    panel.querySelector('#tone-count').textContent=String(all.indexOf(config[part])+1).padStart(2,'0')+' / '+String(all.length).padStart(2,'0');
+    panel.querySelector('#wheel-name').textContent=title(1,config[1]);
+  }
+  function choose(k,j){
+    const car=cars[id],rolled=k===1&&car.config[1]!==j;
+    car.config[k]=j;car.save();
+    for(const b of panel.querySelectorAll('[data-group="'+k+'"]'))b.setAttribute('aria-pressed',String(+b.dataset.option===j));
+    dial.wheel(icon(id,car.config[1]),wheelTones(),rolled);tell();digits();
+  }
+  // The number panel of T: two reels, four hands to write it in, and the digit keys.
+  function digits(){
+    if(!two())return;
+    const [,,,,n,font]=cars[4].config,text=n?String(n-1).padStart(2,'0'):'--';
+    panel.querySelector('#number-name').textContent=n?text:t('No number');
+    const put=(canvas,s,f,ink)=>/\d/.test(s)?drawNumber(canvas.getContext('2d'),s,f,ink,canvas.width,canvas.height):canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+    panel.querySelectorAll('[data-digit]').forEach((c,i)=>put(c,text[i],font,'#f4f2ee'));
+    panel.querySelectorAll('.faces canvas').forEach((c,j)=>put(c,n?text:'27',j,j===font?'#f4f2ee':'#85868a'));
+    panel.querySelector('#no-number').setAttribute('aria-pressed',String(!n));
+  }
+  function setNumber(v){choose(4,v===null?0:((v%100)+100)%100+1)}
   function draw(){
     const {groups,config}=cars[id];
     const activeSlot=slotToId.indexOf(id);
-    const classic=id===3?[0,0,0,0]:[0,classicWheelCount,classicColorCount,0];
-    const expanded=config.some((j,k)=>j>0&&j<=classic[k]);
-    function optionGroup(labels,k){
-      const buttons=labels.map((label,j)=>{
-        const content=k>1?`<i style="background:${swatch(k===2?paletteFor(id):brakeColors,j)}">${j?'':'↺'}</i>`
-          :k?wheelIcon(setOf(id),j):t(label);
-        return `<button data-group="${k}" data-option="${j}" aria-label="${t(label)}" title="${t(label)}" aria-pressed="${j===config[k]}">${content}</button>`;
-      });
-      // Keep saved indices; only the presentation order is different.
-      const extra=buttons.splice(1,classic[k]);
-      const toggle=k===1&&extra.length?`<button id="classic-wheels" aria-expanded="${expanded}" title="${t('Classic wheels and colors')}">${t('Classic')}</button>`:'';
-      return `<section class="${['livery','wheel','tone','tone'][k]}">
-        <h3>${t(['Livery','Wheel style','Wheel color','Caliper color'][k])}${toggle}<em>${k?t(labels[config[k]]):''}</em></h3>
-        <div>${buttons.join('')}</div>
-        ${extra.length?`<div class="classic" ${expanded?'':'hidden'}>${extra.join('')}</div>`:''}
-      </section>`;
-    }
+    // The car's own wheels first, the shared ones after a hairline.
+    const wheels=groups[1].map((_,j)=>j),shared=id>=3?[]:wheels.splice(1,classicWheelCount);
+    const wheel=j=>option(1,j,icon(id,j));
     panel.innerHTML=`
       <header><b>${t('Garage')}</b><button id="leave">${t('Back · Esc')}</button></header>
-      <nav>${[...'GHOST'].map((letter,i)=>`<button data-slot="${i}" aria-pressed="${i===activeSlot}" ${slotToId[i]>=0?'':'disabled'}>${letter} ${slotToId[i]>=0?'':'<span>'+t('Coming soon')+'</span>'}</button>`).join('')}</nav>
+      <nav>${[...'GHOST'].map((letter,i)=>`<button data-slot="${i}" aria-pressed="${i===activeSlot}" ${slotToId[i]>=0?'':`disabled title="${t('Coming soon')}"`}>${letter}</button>`).join('')}</nav>
       <div id="turntable"><small>${t('Drag to rotate')}</small><button id="angle">${t('Side view')}</button></div>
-      <aside>${groups.map(optionGroup).join('')}</aside>`;
+      <div class="livery" role="group" aria-label="${t('Livery')}">${groups[0].map((name,j)=>option(0,j,t(name))).join('')}</div>
+      <aside>
+        <div class="parts">${[[2,'Wheel'],[3,two()?'Frame':'Caliper']].map(([k,name])=>`<button data-ring="${k}">${t(name)}</button>`).join('')}</div>
+        <div id="dial"></div>
+        <p><strong id="tone-name"></strong><span id="tone-count"></span></p>
+        <h3>${t('Wheel style')}<em id="wheel-name"></em></h3>
+        <div class="wheel">${wheels.map(wheel).join('')}${shared.length?'<hr>'+shared.map(wheel).join(''):''}</div>
+        ${two()?`<h3>${t('Race number')}<em id="number-name"></em></h3>
+          <div class="number">${[10,1].map(k=>`<div class="reel"><button data-step="${k}" aria-label="${t(k===10?'Tens up':'Ones up')}">▲</button><canvas width="96" height="120" data-digit="${k}"></canvas><button data-step="${-k}" aria-label="${t(k===10?'Tens down':'Ones down')}">▼</button></div>`).join('')}
+          <div class="faces">${numberFonts.map((name,j)=>`<button data-group="5" data-option="${j}" title="${t(name)}" aria-label="${t(name)}" aria-pressed="${j===config[5]}"><canvas width="128" height="72"></canvas></button>`).join('')}<button id="no-number" data-group="4" data-option="0">${t('No number')}</button></div></div>`
+        :groups[4]?`<h3>${t('Rear wheel cover')}</h3><div class="cover">${groups[4].map((name,j)=>option(4,j,t(name))).join('')}</div>`:''}
+      </aside>`;
+    dial=createDial(panel.querySelector('#dial'),{pick:j=>choose(part,j),label:j=>title(part,j)});
+    dial.wheel(icon(id,config[1]),wheelTones());
+    turnTo(part);digits();
     const view=panel.querySelector('#turntable');
     let start;
     view.onpointerdown=e=>{if(e.target!==view)return;view.setPointerCapture(e.pointerId);start=e.clientX};
@@ -468,12 +525,8 @@ export function installFinish(kart,showcase){
     const b=e.target.closest('button');
     if(!b||b.disabled)return;
     if(b.id==='leave')return close();
-    if(b.id==='classic-wheels'){
-      const show=b.getAttribute('aria-expanded')!=='true';
-      b.setAttribute('aria-expanded',String(show));
-      for(const row of panel.querySelectorAll('.classic'))row.hidden=!show;
-      return;
-    }
+    if(b.dataset.ring)return turnTo(+b.dataset.ring);
+    if(b.dataset.step){const n=cars[4].config[4];return setNumber(n?n-1+ +b.dataset.step:0)}
     if(b.id==='angle'){
       const v=showcase.studio;
       v.side=!v.side;v.angle=v.side?Math.atan2(3.4,4.35)-Math.PI/2:-.36;
@@ -485,14 +538,14 @@ export function installFinish(kart,showcase){
       home.querySelector('[data-car="'+(id+1)+'"]').click();
       draw();panel.querySelector('[data-slot="'+slot+'"]').focus({preventScroll:true});return;
     }
-    const k=+b.dataset.group,j=+b.dataset.option;
-    const car=cars[id];car.config[k]=j;car.save();
-    for(const item of b.closest('section').querySelectorAll('[data-group]'))item.setAttribute('aria-pressed',String(item===b));
-    if(k)b.closest('section').querySelector('em').textContent=t(car.groups[k][j]);
+    choose(+b.dataset.group,+b.dataset.option);
   };
   window.addEventListener('keydown',e=>{
     if(panel.hidden)return;
     e.stopImmediatePropagation();
     if(e.key==='Escape'){e.preventDefault();close()}
+    else if(two()&&/^\d$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const n=cars[4].config[4];setNumber((n?(n-1)%10*10:0)+ +e.key)}
+    else if(two()&&e.key==='Backspace'){e.preventDefault();setNumber(null)}
+    else dial?.key(e);
   },true);
 }

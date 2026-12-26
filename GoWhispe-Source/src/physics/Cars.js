@@ -13,6 +13,8 @@ export const cars = {
   2: { top: 215, launch: .10, drag: .055, brake: .14, grip: .058, aero: .035 },
   // S sits between O and G on purpose: more downforce than O, far less than a formula car. Placeholder numbers until it has been driven.
   4: { top: 250, launch: .125, drag: .065, brake: .13, grip: .062, aero: .09 },
+  // T, the enclosed two-wheeler: the lowest top speed, a quick start and short stops. Bends are for drifting, see Drift.js.
+  5: { top: 205, launch: .15, drag: .06, brake: .15, grip: .064, aero: .02 },
   3: formula, // H keeps G's numbers until its energy recovery is designed
 };
 

@@ -8,7 +8,7 @@ import * as THREE from 'three';
  * with 4 steerable/spinning wheels, helmeted driver, steering wheel,
  * twin turbo exhaust flames, headlights, and a 120-particle drift spark emitter.
  */
-export function buildMicroKart(formula = null, prototype = null, hybrid = null, shark = null) {
+export function buildMicroKart(formula = null, prototype = null, hybrid = null, shark = null, cocoon = null) {
   const kartRoot = new THREE.Group();
   kartRoot.name = 'Kart1to87Root';
 
@@ -141,6 +141,10 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
   // -------------------------------------------------------------------------
   let body, seat, torso, driverHead, steeringWheel;
   const frontPivots = [], wheelMeshes = [];
+  // T has two wheels, no wings and its own way of moving. See Cocoon.js.
+  if(cocoon){cocoon.name='GW-05';cocoon.scale.setScalar(.001);cocoon.visible=false;chassisGroup.add(cocoon);
+    for(const n of ['Cowl','Ledge','NitroInner'])cocoon.getObjectByName(n).visible=false; // only seen from inside
+    cocoon.traverse(o=>{if(/Rim[12][LR]$/.test(o.name))o.visible=false})}
   if(formula) {
     body=formula;
     driverHead=body.getObjectByName('Helmet');
@@ -948,7 +952,9 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
         : -(state.steerInput || 0.0) * 0.45 - (state.driftAngle || 0.0) * 0.35;
 
     updateWheels(dt, state.speed, steerAngle);
-    if(prototype){
+    const two=!!cocoon?.visible;
+    if(two){for(const glow of tailLightGlowPlanes)glow.visible=false}
+    else if(prototype){
       const enclosed=prototype.visible,central=!!shark?.visible;
       for(const jet of flameCones){
         // S has one wide outlet in the middle of the tail, so its two jets merge into one broad flame that burns level.
@@ -991,7 +997,9 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
     // 4. Volumetric Mach-Diamond Exhaust Flames: active during turbo boost with
     // independent left/right combustion crackle and high-frequency afterburner
     // pulsing
-    const isBoosting = state.boostActive > 0;
+    const isBoosting = state.boostActive > 0 && !two; // T shows its nitrous as light
+    chassisGroup.rotation.order='XYZ';
+    kartShadowQuad.scale.setScalar(two?.0001:1); // T has a shadow of its own
     const tSec = performance.now() * 0.001;
 
     for (const pGroup of flameCones) {
@@ -1016,7 +1024,7 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
     sparkMat.uniforms.uSparkScale.value = kScale;
 
     const isEmitting =
-      (state.isDrifting || isBoosting || state.curbRumble > 0.2 || Math.abs(state.steerInput || 0) > 0.32) &&
+      (two ? state.curbRumble > 0.2 : state.isDrifting || isBoosting || state.curbRumble > 0.2 || Math.abs(state.steerInput || 0) > 0.32) &&
       Math.abs(state.speed) > 0.03;
     const emitCount = isEmitting ? 6 : 0;
 

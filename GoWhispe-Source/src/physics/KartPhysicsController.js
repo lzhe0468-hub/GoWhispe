@@ -1,4 +1,5 @@
-import { tune, suspension } from './Setup.js';
+import { tune, suspension, bike } from './Setup.js';
+import { freshDrift, resetBike, tapDrift, failDrift, driftHold, stepDrift, driftYaw, stepLean } from './Drift.js';
 import {performance as carPerformance, cornerSpeed, overLimit, brakeForce, brakingSpeed, brakingDistance, PEDAL} from './Cars.js';
 import { BASIC_FULL, basicCar, basicCurvatures, basicAutoSpeed, basicSpeed, basicExitPush } from './Basic.js';
 import * as THREE from 'three';
@@ -341,7 +342,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     turnRight: 0.0, // +1 for D/Right, -1 for A/Left
     steerSmooth: 0.0, // Progressive smoothed manual steering input
     steerAngle: 0.0, // Front wheel steering angle in radians (+0.45 Left A, -0.45 Right D)
-    setup: tune(), nitro: 1, spraying: false, throttle: 0, pedal: 0,
+    setup: tune(), drift: freshDrift(), lean: { angle: 0, rate: 0 }, nitro: 1, spraying: false, throttle: 0, pedal: 0,
     pitch:{angle:0,rate:0}, roll:{angle:0,rate:0},
     topSpeedMultiplier: 1.0,
     basic: false, // set through setBasic()
@@ -542,7 +543,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     state.railHitCooldown = 0.0;
     state.angledIntoRail = false;
     state.steeringAway = false;
-    state.nitro=1;
+    resetBike(state);
+    if(!bike(state.setup.car))state.nitro=1;
     state.slide=0;
     state.runWide=0;
     state.recover=0;
@@ -673,11 +675,15 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     const initialSpeed=state.speed;
     const pace=state.topSpeedMultiplier;
     const car=carPerformance(setup,pace);
-    const old=basic?basicCar(racingProfile,setup,pace):null;
+    const two=bike(setup.car); // T: leans and drifts, on the physical limits in both modes
+    const hold=two?driftHold(state,setup):1;
+    if(hold>1){car.grip*=hold;car.aero*=hold;}
+    const old=basic&&!two?basicCar(racingProfile,setup,pace):null;
     state.topSpeed=old?BASIC_FULL:car.top;
     const steerResponseRate = old?old.steer:12*setup.response;
     const curbGripPenalty = old?old.curb:0.12*setup.curb;
 
+    let cooldown = Math.max(0, state.railHitCooldown - clampedDt); // a higher value later on means a new hit
     if (state.railHitCooldown > 0) {
       state.railHitCooldown = Math.max(0.0, state.railHitCooldown - clampedDt);
     }
@@ -776,6 +782,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
 
     // Longitudinal: traction-limited off the line, then power / speed against air drag.
     const v = Math.abs(state.speed);
+    // Basic on T: hold W and it slows for the bends by itself. A slide carries more speed through.
+    const assist = two && basic && throttle > 0 && !isAiCruise ? safeSpeed(.97 * Math.sqrt(hold)) : Infinity;
     const air = car.air * v * v;
     const slopePull = -frame.slope * 0.09 * pace * pace;
     if (old) {
@@ -791,6 +799,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       }
     } else if (state.raceFinished) {
       state.speed = Math.sign(state.speed) * Math.max(0, v - 0.12 * clampedDt);
+    } else if (throttle > 0 && v > assist) {
+      state.speed = Math.max(assist, v - (brakeForce(car, v) + air) * clampedDt);
     } else if (throttle > 0) {
       const extra = state.spraying ? 0.04 * setup.thrust : state.boostActive > 0 ? 0.04 : 0;
       const drive = state.speed < -0.005
@@ -837,6 +847,9 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
           0.88,
           1.14
         );
+
+    if (two) stepDrift(state, { dt: clampedDt, steer: turnRight, turn: frame.turn, top: car.top, setup,
+      live: !isAiCruise && !state.raceFinished && !state.countdownLocked });
 
     // 1. Damped Curvature-Matched Heading Model (Zero Ping-Pong, Active Steering Required in Corners)
     if (!isAiCruise) {
@@ -885,6 +898,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       // Sliding tyres answer the wheel less and point the car wide.
       targetYaw = targetYaw * (1 - 0.75 * state.slide) + Math.sign(frame.turn) * 0.30 * state.slide;
       targetYaw = THREE.MathUtils.clamp(targetYaw, -0.34, 0.34);
+      if (two) targetYaw = driftYaw(state, { steer: turnRight, apex: apexTargetOffset, dt: clampedDt, setup }) ?? targetYaw;
 
       const yawResponseRate = turnRight !== 0 ? steerResponseRate : Math.max(10.5, steerResponseRate - 1.0);
       const nextYaw = THREE.MathUtils.lerp(
@@ -918,7 +932,11 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       1.0 - Math.exp(-12.0 * clampedDt)
     );
 
-    if (!isAiCruise) {
+    if (two) {
+      // The angle of the body comes from the drift itself.
+      state.isDrifting = state.drift.on;
+      state.driftDir = state.drift.on ? state.drift.dir : 0;
+    } else if (!isAiCruise) {
       // Slip and sparks. Basic: steering hard into a bend at speed. Pro: only when the tyres are past their limit.
       if (
         old
@@ -1076,6 +1094,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     }
 
     // Advance arc-length s along periodic loop projected by cos(headingYaw) and inside-apex racing line factor
+    if (two && state.railHitCooldown > cooldown) failDrift(state);
     const prevS = state.s;
     const forwardProjection = isAiCruise ? 1.0 : Math.max(0.0, Math.cos(state.headingYaw));
     const ds = (state.speed * forwardProjection * clampedDt) / apexFactor;
@@ -1161,6 +1180,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     const acceleration=(state.speed-initialSpeed)/Math.max(clampedDt,.0001);
     suspension(state.pitch,clampedDt,THREE.MathUtils.clamp(-acceleration*(old?.065:.13),-.034,.034),setup);
     suspension(state.roll,clampedDt,state.steerInput*.046*Math.min(1,Math.abs(state.speed)/(old?.16:.10)),setup);
+    if (two) stepLean(state, { dt: clampedDt, steer: turnRight, bank: frame.bankDeg * Math.PI / 180, setup, basic,
+      load: state.speed ** 2 * frame.turn / (car.grip + car.aero * state.speed ** 2) });
     // Vertical hop suspension spring
     if (state.hopHeight > 0 || state.hopVel !== 0) {
       state.hopHeight += state.hopVel * clampedDt;
@@ -1202,6 +1223,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     resetToStart,
     setAutopilot,
     setTouchKey,
+    tapDrift: () => tapDrift(state),
     setNitroHeld: value => { nitroHeld=Boolean(value); },
     setBrakeHeld,
     clearTouchKeys,

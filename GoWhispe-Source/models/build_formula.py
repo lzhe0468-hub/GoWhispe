@@ -141,6 +141,7 @@ for o in alternates:
     o.hide_render=False
 for node in [o for o in scene.objects if o.type=='EMPTY']:
     parts=[o for o in node.children if o.type=='MESH']
+    if not parts:continue  # a group of curves is exported as it is
     bpy.ops.object.select_all(action='DESELECT')
     for o in parts:
         o.select_set(True)

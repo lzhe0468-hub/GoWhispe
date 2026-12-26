@@ -507,6 +507,40 @@ export function buildShadowSplineData() {
   };
 }
 
+// Winter Star. The plan follows the Shanghai circuit: the tightening snail of T1-2 and its release to the left, the hairpin,
+// the two long fast sweeps, a long banked right onto the back straight and a hairpin at its end. Three switchbacks were
+// added between them, for drifting. Points are desk millimetres (x, z, height), +z towards the viewer, driven clockwise.
+export function buildWinterSplineData() {
+  const controlPoints = [];
+  const section = (id, points) => { for (const [x, z, h] of points) controlPoints.push([x/1000, h/1000, z/1000, id]); };
+  section(6, [[-170, -236, 62], [-60, -236, 62], [60, -236, 62], [180, -236, 64]]);
+  // T1-4: the snail climbs and tightens, then lets go the other way.
+  section(1, [[285, -234, 70], [352, -218, 78], [402, -178, 88], [420, -122, 98], [402, -68, 106], [356, -38, 112], [306, -46, 115],
+    [280, -86, 116], [268, -128, 115], [232, -156, 112], [190, -142, 106], [172, -98, 98], [176, -44, 90]]);
+  // T5-6: a downhill kink into the hairpin.
+  section(2, [[192, 14, 80], [226, 62, 70], [282, 88, 60], [340, 96, 52], [392, 112, 47], [418, 150, 45], [402, 192, 46], [356, 208, 49], [302, 200, 53]]);
+  // T7-8: the long fast S.
+  section(3, [[246, 186, 58], [188, 190, 64], [134, 212, 70], [80, 216, 76], [36, 188, 82], [18, 138, 88], [2, 92, 93], [-40, 68, 97], [-88, 78, 98], [-116, 118, 95]]);
+  // T9-12: three switchbacks.
+  section(4, [[-122, 168, 89], [-140, 212, 82], [-180, 230, 76], [-216, 208, 72], [-228, 158, 72], [-232, 102, 76], [-248, 54, 82], [-288, 36, 88], [-324, 58, 91],
+    [-334, 110, 88], [-338, 164, 81], [-360, 208, 74], [-402, 222, 69], [-440, 196, 68], [-454, 146, 72]]);
+  // T13: the long banked right, then the back straight and T14.
+  section(5, [[-458, 84, 80], [-454, 22, 90], [-430, -36, 100], [-382, -70, 108], [-322, -74, 113], [-230, -62, 116], [-120, -48, 116], [-20, -38, 113], [50, -38, 109],
+    [92, -62, 104], [94, -104, 98], [58, -132, 91], [0, -136, 85], [-110, -136, 77], [-210, -138, 70], [-282, -146, 65], [-322, -176, 62], [-314, -216, 61], [-262, -234, 61]]);
+  const { samples, totalLengthM, startFinishIdx } = buildSmoothCircuitSpline({
+    controlPoints, numSamples: 1680, smoothPositionPasses: 12, smoothBankPasses: 60, maxBankDeg: 22, targetStartFinishXZ: [.03, -.236],
+  });
+  return {
+    id: 'winter', name: 'Winter Star', shortName: 'WINTER STAR',
+    is_closed_periodic_loop: true, track_width_m: .025, curb_width_m: .0022, rail_height_m: .0032,
+    total_length_m: totalLengthM, scale_equivalent_length_m: +(totalLengthM*87).toFixed(1),
+    num_control_points: controlPoints.length, num_samples: samples.length, start_finish_index: startFinishIdx,
+    racing_profile: { autopilotCruiseSpeed: .201, useLookaheadAutopilot: true, ledPalette: 'winter' },
+    sectors: ['T1-4 Snail', 'T5-6 Hairpin', 'T7-8 Long S', 'T9-12 Switchbacks', 'T13-14 Back straight', 'Start straight'].map((name, i) => ({ id: i+1, name })),
+    control_points: controlPoints, samples,
+  };
+}
+
 export const TRACK_CATALOG = [
   {
     id: 'coaster',
@@ -530,4 +564,5 @@ export const TRACK_CATALOG = [
     badge: 'GRAND PRIX',
   },
   {id:'shadow',code:'04',title:'SHADOW OF ISLAM',subtitle:'SPIRAL DESCENT',badge:'TECHNICAL'},
+  {id:'winter',code:'05',title:'WINTER STAR',subtitle:'SHANGHAI PLAN · SWITCHBACKS',badge:'DRIFT'},
 ];

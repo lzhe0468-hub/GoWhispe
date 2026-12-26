@@ -1796,6 +1796,7 @@ body:has(.welcome-showcase:not(.hidden)) :is(.hud-top-bar, .hud-bottom-bar, #hud
 :root {--hud:#19e5ff;--hud2:#ffb43c;--hud-panel:rgba(6,10,24,.8)}
 [data-track=apex_gp] {--hud-panel:rgba(17,9,34,.8)}
 [data-track=suzuka_gp] {--hud-panel:rgba(26,5,27,.82)}
+[data-track=winter] {--hud-panel:rgba(20,24,36,.84)}
 [data-track=shadow] {--hud-panel:rgba(43,20,16,.84)}
 /* Tokyo: the track name glows like a shop sign. */
 [data-track=suzuka_gp] .hud-track-name {text-shadow:0 0 9px var(--hud)}
