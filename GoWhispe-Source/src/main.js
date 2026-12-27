@@ -75,6 +75,7 @@ async function initApp() {
     0.0018,
     12.0
   );
+  let baseFov = 41.5;
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -1023,12 +1024,22 @@ async function initApp() {
     }
   });
 
-  // T sits lower and closer. The view swings a little with the slide, and from inside the world tilts with the lean.
-  const bikeView = { swing: 0, pull: 0, up: new THREE.Vector3() };
-  function updateBikeCamera(dt, st, inside, shakeRight, shakeUp) {
+  // T sits lower and closer. The view swings a little with the slide, widens on speed/nitro for sprint rush, and from inside the world tilts with the lean.
+  const bikeView = { swing: 0, pull: 0, fov: 0, up: new THREE.Vector3() };
+  function updateBikeCamera(dt, elapsedTime, st, inside, shakeRight, shakeUp) {
     const ease = (rate) => (isScreenshotMode ? 1 : 1 - Math.exp(-dt * rate)), lean = st.lean?.angle ?? 0;
+    const boosting = st.spraying || st.boostActive > 0;
+    const speedRatio = Math.min(1.4, Math.abs(st.speed) / Math.max(0.05, st.topSpeed || 0.15));
+    const speedFov = Math.max(0, speedRatio - 0.55) * 3.5;
+    const boostFov = boosting ? (inside ? 6.5 : 5.5) : 0;
+    const targetFovOffset = Math.min(inside ? 8.5 : 7.5, speedFov + boostFov);
     bikeView.swing += ((st.driftAngle || 0) * (inside ? .38 : .30) - bikeView.swing) * ease(5);
-    bikeView.pull += ((st.boostActive > 0 ? 1 : 0) - bikeView.pull) * ease(4);
+    bikeView.pull += ((boosting ? 1 : 0) - bikeView.pull) * ease(boosting ? 8 : 3.5);
+    bikeView.fov += (targetFovOffset - bikeView.fov) * ease(boosting ? 8 : 3.5);
+    if (Math.abs(camera.fov - (baseFov + bikeView.fov)) > 0.02) {
+      camera.fov = baseFov + bikeView.fov;
+      camera.updateProjectionMatrix();
+    }
     camForward.applyAxisAngle(st.normal, bikeView.swing).normalize();
     camera.up.copy(st.normal);
     if (inside) {
@@ -1037,7 +1048,7 @@ async function initApp() {
       _camDesiredLook.copy(camera.position).addScaledVector(camForward, .03).addScaledVector(st.normal, -.0010);
       bikeView.up.copy(st.normal).applyAxisAngle(camForward, lean * .62);
     } else {
-      camera.position.copy(st.position).addScaledVector(camForward, -.0112 - .0022 * bikeView.pull).addScaledVector(st.normal, .0045 + st.hopHeight * .38)
+      camera.position.copy(st.position).addScaledVector(camForward, -.0112 - .0010 * bikeView.pull).addScaledVector(st.normal, .0045 - .0002 * bikeView.pull + st.hopHeight * .38)
         .addScaledVector(st.right, shakeRight).addScaledVector(st.normal, shakeUp);
       _camDesiredLook.copy(st.position).addScaledVector(camForward, .014).addScaledVector(st.normal, .0015 + st.hopHeight * .22);
       bikeView.up.set(0, .5, 0).addScaledVector(st.normal, .5).normalize().applyAxisAngle(camForward, lean * .16);
@@ -1064,7 +1075,13 @@ async function initApp() {
       shakeUp = Math.cos(elapsedTime * 125.0) * 0.0008 * shakeDecay;
     }
 
-    if (bike.on) return updateBikeCamera(dt, st, activeCameraMode === 2, shakeRight, shakeUp);
+    if (bike.on) return updateBikeCamera(dt, elapsedTime, st, activeCameraMode === 2, shakeRight, shakeUp);
+    if (bikeView.fov !== 0 || camera.fov !== baseFov) {
+      bikeView.fov = 0;
+      bikeView.pull = 0;
+      camera.fov = baseFov;
+      camera.updateProjectionMatrix();
+    }
     if (activeCameraMode === 1) {
       // 1:150 N-Scale Low Chase Cam (0.38x kart scale, slightly less zoomed in at 15.4mm behind, 7.4mm above,
       // looking 24mm ahead and 3.0mm up with 41.5° FOV)
@@ -2349,7 +2366,8 @@ async function initApp() {
     if(winterCity) winterCity.root.visible=winterCourse.trackGroup.visible=isWinter;
     if(winterCourse?.underTrackLedGroup) winterCourse.underTrackLedGroup.visible=isWinter;
     microKart.kartRoot.getObjectByName('Headlight').intensity=isApex ? 2.6 : isWinter ? 4.5 : 9.5; // snow throws the beam back
-    camera.fov=urban ? 54 : 41.5;
+    baseFov = urban ? 54 : 41.5;
+    camera.fov = baseFov + (bike.on ? bikeView.fov : 0);
     camera.updateProjectionMatrix();
     scene.fog=isWinter ? winterCity.fog : isSuzuka ? rainFog : isShadow ? gulfFog : isApex ? snowPeaks.fog : deskFog;
     scene.environmentIntensity=isWinter ? .22 : isSuzuka ? .18 : isShadow ? .48 : isApex ? .15 : .08+.55*settings.sunIntensity;

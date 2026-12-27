@@ -34,7 +34,7 @@ function finish(state, clean) {
   d.result = d.last > 0 ? 1 : -1; // shown by the page, which sets it back to 0
   if (d.last) {
     state.nitro = Math.min(1, state.nitro + d.last);
-    state.boostActive = Math.max(state.boostActive, Math.min(.55, .15 + .22 * d.time));
+    state.boostActive = Math.max(state.boostActive, Math.min(.62, .22 + .24 * d.time));
   }
   d.charge = 0; d.time = 0; d.chain = 0;
 }

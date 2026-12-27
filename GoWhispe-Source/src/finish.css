@@ -75,13 +75,53 @@
  #dial{width:min(100%,320px)}
 }
 @media(prefers-reduced-motion:reduce){#dial *,.livery button:before{transition:none!important}}
-/* T: two reels for the race number, then the four hands it can be written in. */
-#finish .number{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding-top:8px}
-#finish .reel{display:grid;justify-items:center;width:52px}
-#finish .reel canvas{width:46px;height:58px}
-#finish .reel button{padding:2px 14px;font-size:9px;line-height:1.4;color:#85868a}
-#finish .faces{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;margin-left:10px}
-#finish .faces button{padding:2px 0;border-bottom:2px solid transparent;opacity:.8}
-#finish .faces button[aria-pressed=true]{opacity:1;border-color:var(--accent)}
-#finish .faces canvas{display:block;width:64px;height:36px;margin:auto}
-#finish #no-number{grid-column:1/-1;font-size:13px;padding:5px 0}
+/* T shares a single control area between the colour dial and the number. */
+#finish aside.bike{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto}
+#finish .bike .parts{margin-bottom:16px}
+#finish .bike #dial{width:min(100%,44vh)}
+#finish .bike .wheel-editor,#finish .bike .number-editor{grid-area:2/1;align-self:center}
+#finish .bike [hidden]{display:block;visibility:hidden;pointer-events:none}
+#finish .number-editor{padding-top:6px}
+#finish #number-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;color:var(--text);padding:10px 0}
+#number-toggle i{display:flex;align-items:center;width:40px;height:22px;border-radius:12px;background:#515256}
+#number-toggle i:before{content:'';height:16px;width:16px;border-radius:50%;background:white;margin-left:3px;transition:transform .15s}
+#number-toggle[aria-checked=true] i{background:var(--accent)}
+#number-toggle[aria-checked=true] i:before{transform:translateX(18px)}
+/* Twin odometer drums. The scale moves with each drum, the light band stays fixed. */
+#finish .number{
+  --step:clamp(46px,7.2vh,62px);
+  display:flex;position:relative;justify-content:center;gap:2px;margin:12px 0 16px;
+  background:linear-gradient(90deg,transparent 15%,#111214 30% 70%,transparent 85%);
+  border-radius:12px;isolation:isolate
+}
+#finish .number:before{
+  content:'';position:absolute;z-index:1;pointer-events:none;
+  top:50%;inset-inline:7%;transform:translateY(-50%);height:var(--step);
+  background:linear-gradient(180deg,#ff682d42, #ff581621 38% 62%,#ff682d42);
+  border-block:1px solid #ff8c51;
+  box-shadow:0 0 14px #ff52102e,inset 0 0 10px #ff581530;
+  mask-image:linear-gradient(90deg,transparent,#000 18% 82%,transparent)
+}
+#finish .reel{
+  position:relative;width:31%;height:calc(var(--step)*4.25);touch-action:none;
+  cursor:grab;user-select:none;overflow:hidden;border-radius:5px;
+  background:linear-gradient(#101113,#232528 22%,#393b3e 49%,#303235 58%,#1f2124 79%,#101113);
+  box-shadow:inset 0 1px #ffffff10,inset 0 -1px #ffffff0d,inset 0 0 9px #0005
+}
+#finish .reel:active{cursor:grabbing}
+#finish .reel span{position:absolute;z-index:2;inset:calc(50% - var(--step)/2) 0 auto;display:grid;place-items:center;height:var(--step);pointer-events:none;will-change:transform,opacity}
+#finish .reel canvas{width:var(--step);height:var(--step)}
+#finish .reel span:before{
+  content:'';position:absolute;left:4px;width:10px;height:100%;
+  background:linear-gradient(#d1d2d4,#d1d2d4) left center/100% 2px no-repeat,
+    repeating-linear-gradient(transparent 0 calc(10% - .5px),#b2b4b7 calc(10% - .5px) calc(10% + .5px),transparent calc(10% + .5px) 20%) left/45% 100% no-repeat
+}
+#finish .reel:last-child span:before{left:auto;right:4px;transform:scaleX(-1)}
+#finish #number-toggle[aria-checked=false]~.number:before{filter:grayscale(1);opacity:.35}
+#number-toggle[aria-checked=false]~.number .reel canvas{opacity:.58}
+#finish .number-hint{display:flex;justify-content:space-between;align-items:baseline;color:var(--dim);font-size:13px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+#finish #number-name{font-size:16px;color:var(--text);font-variant-numeric:tabular-nums}
+#finish .faces{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+#finish .faces button{padding:6px 0 10px;border-bottom:2px solid transparent}
+#finish .faces button[aria-pressed=true]{border-color:var(--accent)}
+#finish .faces canvas{display:block;width:100%;max-width:80px;margin:auto}

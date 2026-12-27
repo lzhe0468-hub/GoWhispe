@@ -26,10 +26,11 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   }
   saved.car=1;
   apply();
+  const modelNames={G:'Gasoline',H:'Hybrid',O:'Onyx',S:'Shark',T:'Thread'};
   function caption(){
-    document.getElementById('car-class').textContent=t(['Petrol Formula','GT Coupé','Hybrid Formula','Concept Coupé','Cocoon Bike'][saved.car-1]);
     // Keep numeric car IDs stable for existing setups and lap records.
     const badge=home.querySelector('[data-car="'+saved.car+'"]').textContent;
+    document.getElementById('car-class').textContent=modelNames[badge];
     document.getElementById('car-name').textContent=panel.querySelector('header b').textContent=badge;
     for(const b of document.querySelectorAll('[data-car]'))b.setAttribute('aria-pressed',String(+b.dataset.car===saved.car));
   }

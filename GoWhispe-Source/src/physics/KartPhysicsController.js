@@ -802,7 +802,9 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     } else if (throttle > 0 && v > assist) {
       state.speed = Math.max(assist, v - (brakeForce(car, v) + air) * clampedDt);
     } else if (throttle > 0) {
-      const extra = state.spraying ? 0.04 * setup.thrust : state.boostActive > 0 ? 0.04 : 0;
+      const extra = two
+        ? (state.spraying ? 0.072 * setup.thrust : state.boostActive > 0 ? 0.058 : 0)
+        : (state.spraying ? 0.04 * setup.thrust : state.boostActive > 0 ? 0.04 : 0);
       const drive = state.speed < -0.005
         ? brakeForce(car, v)
         : (Math.min(car.launch, car.power / Math.max(v, 1e-3)) + extra * pace * pace) * (state.recover > 0 ? 0.2 : 1);

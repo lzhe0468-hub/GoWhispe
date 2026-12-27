@@ -5,9 +5,9 @@ GoWhispe（GW）是我想长期做下去的一个小项目，没什么宏大的�
 
 在 AI 时代，我们能够以很低的成本实现许多想法。但我始终觉得，人与 AI 之间很重要的区别，在于人知道自己真正想做什么。  于是我开始一边学习，一边制作。希望明年的这个时候，能够看到一个更加完整的 GW，以及一个有所成长的自己。
 
-## GoWhispe · v2.3
+## GoWhispe · v2.3.1
 
-[下载 v2.3 完整版](https://github.com/lzhe0468-hub/GoWhispe/archive/refs/tags/v2.3.zip) · [更新日志](./CHANGELOG.md)
+[下载 v2.3.1 完整版](https://github.com/lzhe0468-hub/GoWhispe/archive/refs/tags/v2.3.1.zip) · [更新日志](./CHANGELOG.md)
 
 解压后双击根目录的 `GoWhispe.html`，保留旁边的 `music/` 文件夹，首页、铃鹿和 04 赛道的背景音乐从这里加载。如果浏览器限制自动播放，点击首页即可启用音乐。
 

@@ -450,11 +450,21 @@ export function installFinish(kart,showcase){
   const wheelTones=()=>{const {config}=cars[id],[face,trim]=tones(id,config[2]);return {face,trim,brake:two()?'transparent':brake(id,config[3])}};
   const option=(k,j,content)=>`<button data-group="${k}" data-option="${j}" aria-label="${t(cars[id].groups[k][j])}" title="${t(cars[id].groups[k][j])}" aria-pressed="${j===cars[id].config[k]}">${content}</button>`;
   const title=(k,j)=>t(cars[id].groups[k][j]);
+  let lastNumber=27;
+  function numberPage(show){
+    if(!two())return;
+    panel.querySelector('#number-tab').setAttribute('aria-pressed',String(show));
+    panel.querySelector('.number-editor').hidden=!show;
+    panel.querySelector('.wheel-editor').hidden=show;
+    for(const b of panel.querySelectorAll('button[data-ring]'))
+      b.setAttribute('aria-pressed',String(!show&&+b.dataset.ring===part));
+  }
   function turnTo(k){
+    numberPage(false);
     part=k;
     const labels=cars[id].groups[k],list=labels.flatMap((name,j)=>name?[{id:j,tones:k===2?tones(id,j):[brake(id,j)]}]:[]);
     dial.colours(list,cars[id].config[k],t(k===2?'Wheel color':two()?'Frame colour':'Caliper color'));
-    for(const b of panel.querySelectorAll('[data-ring]'))b.setAttribute('aria-pressed',String(+b.dataset.ring===k));
+    for(const b of panel.querySelectorAll('button[data-ring]'))b.setAttribute('aria-pressed',String(+b.dataset.ring===k));
     panel.querySelector('#dial').dataset.ring=k;tell();
   }
   function tell(){
@@ -469,15 +479,96 @@ export function installFinish(kart,showcase){
     for(const b of panel.querySelectorAll('[data-group="'+k+'"]'))b.setAttribute('aria-pressed',String(+b.dataset.option===j));
     dial.wheel(icon(id,car.config[1]),wheelTones(),rolled);tell();digits();
   }
-  // The number panel of T: two reels, four hands to write it in, and the digit keys.
+  // A continuous position keeps the reel moving in the same direction across 9/0.
+  function installReel(el){
+    const unit=+el.dataset.digit,wrap=n=>((n%10)+10)%10;
+    const current=()=>Math.floor(lastNumber/unit)%10;
+    let pos=current(),target=pos,drag=null,frame=0,previous=0,delta=0,when=0;
+    const rows=Array.from({length:7},()=>{
+      const row=el.appendChild(document.createElement('span'));
+      const canvas=row.appendChild(document.createElement('canvas'));
+      canvas.width=canvas.height=160;
+      return row;
+    });
+    function paint(){
+      const center=Math.round(pos);
+      rows.forEach((row,i)=>{
+        const value=center+i-3,d=value-pos,a=d*.49;
+        // Use the shell's lettering, redrawing only when the glyph changes.
+        const digit=wrap(value),font=cars[4].config[5],key=font*10+digit;
+        if(row.glyph!==key){
+          const canvas=row.firstElementChild;
+          drawNumber(canvas.getContext('2d'),String(digit),font,'#f7f6f2',canvas.width,canvas.height);
+          row.glyph=key;
+        }
+        row.style.transform='translateY('+ (Math.sin(a)*2.04*100) +'%) scale('+(.8+.2*Math.cos(a))+','+Math.max(.05,Math.cos(a))+')';
+        row.style.opacity=String(Math.max(0,1-Math.abs(d)*.42));
+      });
+    }
+    function tick(now){
+      const dt=Math.min(50,now-previous);previous=now;
+      pos+=(target-pos)*(1-Math.exp(-dt/58));
+      if(Math.abs(target-pos)<.008){pos=target;frame=0}
+      else frame=requestAnimationFrame(tick);
+      paint();
+    }
+    function sync(){
+      const d=current();
+      paint();
+      el.setAttribute('aria-valuenow',String(d));
+      if(drag)return;
+      target+=wrap(d-target+5)-5;
+      if(matchMedia('(prefers-reduced-motion: reduce)').matches){pos=target;paint()}
+      else if(!frame&&pos!==target){previous=performance.now();frame=requestAnimationFrame(tick)}
+    }
+    function select(v){
+      target=Math.round(v);
+      const next=wrap(target);
+      if(next!==current()||!cars[4].config[4])setNumber(lastNumber+(next-current())*unit);
+      else sync();
+    }
+    el.onwheel=e=>{
+      e.preventDefault();
+      if(drag||!e.deltaY)return;
+      if(e.timeStamp-when>160||delta*e.deltaY<0)delta=0;
+      when=e.timeStamp;delta+=e.deltaMode?Math.sign(e.deltaY)*45:e.deltaY;
+      if(Math.abs(delta)>=36){select(target+Math.sign(delta));delta=0}
+    };
+    el.stepDigit=step=>select(target+step);
+    el.onpointerdown=e=>{
+      if(e.button!==0||drag)return;
+      cancelAnimationFrame(frame);frame=0;
+      el.setPointerCapture(e.pointerId);
+      drag={y:e.clientY,start:pos,last:e.timeStamp,v:0,id:e.pointerId,h:rows[0].offsetHeight};
+    };
+    el.onpointermove=e=>{
+      if(drag?.id!==e.pointerId)return;
+      const next=drag.start+(drag.y-e.clientY)/drag.h;
+      drag.v=(next-pos)/Math.max(8,e.timeStamp-drag.last);
+      drag.last=e.timeStamp;pos=next;paint();
+    };
+    el.onpointerup=e=>{
+      if(drag?.id!==e.pointerId)return;
+      const r=el.getBoundingClientRect(),offset=(e.clientY-r.top-r.height/2)/drag.h;
+      const tap=Math.abs(e.clientY-drag.y)<5;
+      const glide=e.timeStamp-drag.last<80?Math.max(-3,Math.min(3,drag.v*95)):0;
+      drag=null;
+      select(pos+(tap?Math.asin(Math.max(-.94,Math.min(.94,offset/2.04)))/.49:glide));
+    };
+    el.onlostpointercapture=()=>{if(drag){drag=null;sync()}};
+    el.sync=sync;
+  }
   function digits(){
     if(!two())return;
-    const [,,,,n,font]=cars[4].config,text=n?String(n-1).padStart(2,'0'):'--';
+    const [,,,,n,font]=cars[4].config;
+    if(n)lastNumber=n-1;
+    const text=String(lastNumber).padStart(2,'0');
     panel.querySelector('#number-name').textContent=n?text:t('No number');
-    const put=(canvas,s,f,ink)=>/\d/.test(s)?drawNumber(canvas.getContext('2d'),s,f,ink,canvas.width,canvas.height):canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
-    panel.querySelectorAll('[data-digit]').forEach((c,i)=>put(c,text[i],font,'#f4f2ee'));
-    panel.querySelectorAll('.faces canvas').forEach((c,j)=>put(c,n?text:'27',j,j===font?'#f4f2ee':'#85868a'));
-    panel.querySelector('#no-number').setAttribute('aria-pressed',String(!n));
+    panel.querySelector('#number-toggle').setAttribute('aria-checked',String(!!n));
+    panel.querySelector('#face-name').textContent=t(numberFonts[font]);
+    panel.querySelectorAll('[data-digit]').forEach(el=>el.sync());
+    panel.querySelectorAll('.faces canvas').forEach((c,j)=>
+      drawNumber(c.getContext('2d'),text,j,j===font?'#f4f2ee':'#9b9c9e',c.width,c.height));
   }
   function setNumber(v){choose(4,v===null?0:((v%100)+100)%100+1)}
   function draw(){
@@ -491,19 +582,32 @@ export function installFinish(kart,showcase){
       <nav>${[...'GHOST'].map((letter,i)=>`<button data-slot="${i}" aria-pressed="${i===activeSlot}" ${slotToId[i]>=0?'':`disabled title="${t('Coming soon')}"`}>${letter}</button>`).join('')}</nav>
       <div id="turntable"><small>${t('Drag to rotate')}</small><button id="angle">${t('Side view')}</button></div>
       <div class="livery" role="group" aria-label="${t('Livery')}">${groups[0].map((name,j)=>option(0,j,t(name))).join('')}</div>
-      <aside>
-        <div class="parts">${[[2,'Wheel'],[3,two()?'Frame':'Caliper']].map(([k,name])=>`<button data-ring="${k}">${t(name)}</button>`).join('')}</div>
+      <aside ${two()?'class="bike"':''}>
+        <div class="parts">${[[2,'Wheel'],[3,two()?'Frame':'Caliper']].map(([k,name])=>`<button data-ring="${k}">${t(name)}</button>`).join('')}
+          ${two()?`<button id="number-tab" aria-controls="number-editor">${t('Number')}</button>`:''}</div>
+        ${two()?'<div class="wheel-editor">':''}
         <div id="dial"></div>
         <p><strong id="tone-name"></strong><span id="tone-count"></span></p>
         <h3>${t('Wheel style')}<em id="wheel-name"></em></h3>
         <div class="wheel">${wheels.map(wheel).join('')}${shared.length?'<hr>'+shared.map(wheel).join(''):''}</div>
-        ${two()?`<h3>${t('Race number')}<em id="number-name"></em></h3>
-          <div class="number">${[10,1].map(k=>`<div class="reel"><button data-step="${k}" aria-label="${t(k===10?'Tens up':'Ones up')}">▲</button><canvas width="96" height="120" data-digit="${k}"></canvas><button data-step="${-k}" aria-label="${t(k===10?'Tens down':'Ones down')}">▼</button></div>`).join('')}
-          <div class="faces">${numberFonts.map((name,j)=>`<button data-group="5" data-option="${j}" title="${t(name)}" aria-label="${t(name)}" aria-pressed="${j===config[5]}"><canvas width="128" height="72"></canvas></button>`).join('')}<button id="no-number" data-group="4" data-option="0">${t('No number')}</button></div></div>`
+        ${two()?`</div>
+          <div id="number-editor" class="number-editor" hidden>
+            <button id="number-toggle" role="switch" aria-label="${t('Show number')}">
+              ${t('Show number')}<i aria-hidden="true"></i>
+            </button>
+            <div class="number" role="group" aria-label="${t('Race number')}">
+              ${[10,1].map(k=>`<div class="reel" tabindex="0" role="spinbutton" data-digit="${k}"
+                aria-valuemin="0" aria-valuemax="9" aria-label="${t(k===10?'Tens':'Ones')}"></div>`).join('')}
+            </div>
+            <div class="number-hint"><output id="number-name"></output><span>${t('Scroll or type two digits')}</span></div>
+            <h3>${t('Typeface')}<em id="face-name"></em></h3>
+            <div class="faces">${numberFonts.map((name,j)=>option(5,j,'<canvas width="160" height="90"></canvas>')).join('')}</div>
+          </div>`
         :groups[4]?`<h3>${t('Rear wheel cover')}</h3><div class="cover">${groups[4].map((name,j)=>option(4,j,t(name))).join('')}</div>`:''}
       </aside>`;
     dial=createDial(panel.querySelector('#dial'),{pick:j=>choose(part,j),label:j=>title(part,j)});
     dial.wheel(icon(id,config[1]),wheelTones());
+    panel.querySelectorAll('[data-digit]').forEach(installReel);
     turnTo(part);digits();
     const view=panel.querySelector('#turntable');
     let start;
@@ -526,7 +630,8 @@ export function installFinish(kart,showcase){
     if(!b||b.disabled)return;
     if(b.id==='leave')return close();
     if(b.dataset.ring)return turnTo(+b.dataset.ring);
-    if(b.dataset.step){const n=cars[4].config[4];return setNumber(n?n-1+ +b.dataset.step:0)}
+    if(b.id==='number-tab')return numberPage(true);
+    if(b.id==='number-toggle')return setNumber(cars[4].config[4]?null:lastNumber);
     if(b.id==='angle'){
       const v=showcase.studio;
       v.side=!v.side;v.angle=v.side?Math.atan2(3.4,4.35)-Math.PI/2:-.36;
@@ -543,9 +648,12 @@ export function installFinish(kart,showcase){
   window.addEventListener('keydown',e=>{
     if(panel.hidden)return;
     e.stopImmediatePropagation();
+    if(e.target?.stepDigit&&['ArrowUp','ArrowDown'].includes(e.key)){
+      e.preventDefault();return e.target.stepDigit(e.key==='ArrowUp'?-1:1);
+    }
     if(e.key==='Escape'){e.preventDefault();close()}
-    else if(two()&&/^\d$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){const n=cars[4].config[4];setNumber((n?(n-1)%10*10:0)+ +e.key)}
-    else if(two()&&e.key==='Backspace'){e.preventDefault();setNumber(null)}
-    else dial?.key(e);
+    else if(two()&&/^\d$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){numberPage(true);const n=cars[4].config[4];setNumber((n?(n-1)%10*10:0)+ +e.key)}
+    else if(two()&&e.key==='Backspace'){e.preventDefault();numberPage(true);setNumber(null)}
+    else if(!two()||panel.querySelector('.number-editor').hidden)dial?.key(e);
   },true);
 }

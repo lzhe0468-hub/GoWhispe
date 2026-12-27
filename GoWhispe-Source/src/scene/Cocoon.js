@@ -6,8 +6,19 @@ export { cocoonPaints, numberFonts };
 // [name, spokes, rim, metalness, roughness]
 export const cocoonRims = [['Factory', '#b4b8bd', '#e6e8ea', .6, .32], ['Blackout', '#1d1e21', '#3a3c40', .55, .38], ['Champagne', '#b49c74', '#e2cfa6', .75, .28],
   ['Storm', '#3a5272', '#d8c069', .5, .34], ['Lacquer', '#7d1f24', '#d8d2c8', .45, .28], ['Celadon', '#86a596', '#d9e2da', .3, .3]];
-// [name, belly and arms, metalness, roughness]
-export const cocoonFrames = [['Graphite', '#3c3e42', .4, .42], ['Pearl', '#c9ccce', .15, .32], ['Ink', '#1d2a3e', .45, .38], ['Bronze', '#6d4a34', .7, .36]];
+// Belly and arms: satin finish, metalness, roughness. Preserve saved colour indices.
+export const cocoonFrames = [
+  ['Graphite',       '#303134', .50, .42],
+  ['Pearl',          '#dedcd6', .32, .37],
+  ['Slate ink',      '#485361', .48, .41],
+  ['Smoked bronze',  '#7e7064', .60, .42],
+  ['Champagne mist', '#c1b5a0', .62, .39],
+  ['Mist silver',    '#a2afb5', .59, .38],
+  ['Pine grey',      '#546661', .47, .43],
+  ['Heather grey',   '#827c89', .46, .40],
+  ['Oxblood',        '#68474c', .42, .41],
+  ['Rose titanium',  '#ab8879', .55, .40],
+];
 export const cocoonWheels = ['Arc vane', 'Silk spoke', 'Tri-blade'];
 
 const wheelArt = [
