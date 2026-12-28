@@ -32,7 +32,13 @@ export const slips = ['Drift tyre',['Grip','Balanced','Loose']];
 export const bike = car => car===5;
 export function tune(input = {}) {
   const setup = {car:[1,2,3,4,5].includes(input?.car)?input.car:1};
-  if (bike(setup.car)) setup.slip=[0,1,2].includes(input?.slip)?input.slip:1;
+  if (bike(setup.car)) {
+    const legacy=[0,1,2].includes(input.slip)?input.slip:1;
+    const percent=(v,min,max,fallback)=>Number.isFinite(v)?Math.max(min,Math.min(max,Math.round(v))):fallback;
+    setup.rearFriction=percent(input.rearFriction,80,120,120-20*legacy);
+    setup.brakeSensitivity=percent(input.brakeSensitivity,50,150,100);
+    setup.slip=Math.round((120-setup.rearFriction)/20); // nearest kit for older readers
+  }
   for (const [key,,min,max,step] of fields) {
     const v = Number.isFinite(input?.[key]) ? input[key] : stock[key];
     setup[key] = Math.min(max, Math.max(min, step*Math.round(v/step)));

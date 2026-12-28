@@ -127,24 +127,79 @@ export function buildWinterCity(track) {
   }
 
   // ---- the main building of the Harbin Institute of Technology ----
-  place(92, 74, 0, () => {
-    const wall = 0xbfb193, trim = 0xd8cdb2;
-    for (const s of [-1, 1]) {
-      box(s*40, 0, 0, 44, 46, 24, wall, stone); box(s*40, 46, 0, 46, 2.4, 26, trim);
-      box(s*62, 0, 4, 16, 56, 36, wall, stone); box(s*62, 56, 4, 18, 2.4, 38, trim); // end pavilions
-      for (const x of [-5, 5]) pole(s*62+x, 58, 4, 1.2, 7, trim);
+  // The forecourt faces the S-bend. Keep the wings within the 208 x 38 clearance envelope.
+  const campus = new T.MeshStandardMaterial({color:0xffeed3, emissive:0xffab52, emissiveIntensity:.29});
+  const cornice = new T.MeshBasicMaterial({color:0xffd496});
+  place(108, 76, 1.38, () => {
+    const cream=0xffdfaa, chalk=0xffedd2, bronze=0x845232;
+    const arch=new T.CircleGeometry(1,10,0,Math.PI);
+    function block(x,y,width,depth,floors,bays) {
+      const h=floors*7, z=depth/2;
+      box(x,y,0,width,h,depth,cream,campus);
+      box(x,y+h-.9,0,width+1,1,depth+1,bronze);
+      box(x,y+h,0,width+2,1.3,depth+2,chalk);
+      for(const side of [-1,1]){
+        box(x,y+h-.6,side*(z+.62),width,.56,.38,0xffffff,cornice);
+        const pitch=(width-3)/bays;
+        for(let i=0;i<=bays;i++){
+          const u=x+(i-bays/2)*pitch;
+          box(u,y,side*(z+.35),i%3===0?.86:.44,h-1,.85,chalk);
+          if(i===bays)continue;
+          for(let j=0;j<floors;j++){
+            const v=y+j*7+1.1,lit=(i*13+j*7+floors)%11<5;
+            box(u+pitch/2,v,side*(z+.11),pitch*.56,4.45,.3,lit?0xffbd72:0x392e30,lit?glow:solid);
+            if(side>0){
+              if(floors===7 && j===6)
+                add(arch,lit?0xffbd72:0x392e30,u+pitch/2,v+4.4,z+.29,pitch*.28,1,1,lit?glow:solid);
+              box(u+pitch/2,v-.32,z+.3,pitch*.7,.48,.85,chalk);
+              box(u+pitch/2,v+2.96,z+.31,pitch*.58,.25,.27,bronze);
+              box(u+pitch/2,v,z+.32,.22,4.48,.26,bronze);
+            }
+          }
+        }
+        for(let k=-1;k<=1;k++)for(let j=0;j<floors;j++)
+          box(x+side*width/2,y+j*7+1,k*depth*.28,.38,4.4,2.6,j%3?0x423741:0xffbc63,j%3?solid:glow);
+      }
+      return y+h+1.3;
     }
-    box(0, 0, 2, 42, 78, 34, wall, stone); box(0, 78, 2, 45, 3, 37, trim);
-    for (const s of [-1, 1]) for (const z of [-12, 15]) { box(s*18, 81, z+.5, 6, 9, 6, trim); add(roof, 0x6d7780, s*18, 94, z+.5, 6.5, 8, 6.5); }
-    box(0, 81, 2, 32, 44, 26, wall, stone); box(0, 125, 2, 34.5, 2.6, 28.5, trim);
-    for (const s of [-1, 1]) for (const z of [-9, 13]) spire(s*14, 127, z, 1.5, 11, 0.01, trim);
-    box(0, 127.6, 2, 22, 24, 18, wall, stone); box(0, 151.6, 2, 24, 2.2, 20, trim);
-    pole(0, 153.8, 2, 7.5, 12, trim, stone, eight); add(tent, 0x5f6b74, 0, 175, 2, 7.4, 18, 7.4); spire(0, 182, 2, 1.7, 34, 5.4);
-    // Portico of giant columns, steps and a lit doorway.
-    for (let i = -3; i <= 3; i++) pole(i*5.2, 6, 23, 1.35, 34, trim); box(0, 40, 21.5, 38, 5, 8, trim); box(0, 0, 25, 44, 3, 14, trim); box(0, 3, 23, 40, 3, 10, trim); box(0, 6, 19.3, 9, 17, .6, 0xffc27a, glow);
-    sign('哈尔滨工业大学', 0, 42.6, 25.9, 33, 4.2, '#5b1712', null, 0);
-    for (const y of [79.5, 126]) box(0, y, 20.6-(y > 100 ? 4 : 0), y > 100 ? 30 : 40, 1, .8, 0xff4a30, glow);
-  }, 1.42);
+    for(const side of [-1,1]){
+      block(side*40,0,50,26,7,15);
+      block(side*85,0,36,34,4,10);
+      box(side*66,0,-2,5,27,21,cream,campus);
+      // Shallow hipped snowy roofs above the continuous row of arched windows.
+      for(const [x,y,width,d] of [[40,50.3,50,26],[85,29.3,36,34]]){
+        add(roof,0xb0bac5,side*x,y+2.5,0,width,5,d);
+        box(side*x,y-1,0,width,1,d+1,0xffffff,cornice);
+      }
+    }
+    const ledge=block(0,0,30,36,9,5);
+    const crown=block(0,ledge,22,26,2,3);
+    const top=block(0,crown,13,16,2,3);
+    for(const [y,r] of [[crown,9],[top,5]])
+      for(const x of [-1,1])for(const z of [-1,1]){
+        box(x*r,y,z*r,1.8,2.4,1.8,chalk);
+        add(roof,bronze,x*r,y+3.4,z*r,2.2,2,2.2);
+      }
+    pole(0,top,0,3,5,chalk,campus,eight);
+    pole(0,top+5,0,4,1.1,bronze,metal);
+    pole(0,top+6,0,.54,22,0xade5ff,glow);
+    redStar(0,top+29,0,2.1);
+    for(let i=0;i<5;i++)box(0,i*.68,24,50-i*.9,.68,25-i*2,chalk);
+    box(0,3.4,18.6,29,12,1,0x75503d);
+    for(let i=-2;i<=2;i++){
+      box(i*5,3.4,19.3,4.8,10,.55,bronze);
+      for(const u of [-1,1])box(i*5+u,4,19.7,1.75,9,.3,0xffb054,glow);
+    }
+    for(const x of [-21,-14,-7,0,7,14,21]){
+      pole(x,3.4,28,.89,12,chalk,campus);
+      for(const y of [3.4,14.6])pole(x,y,28,1.27,.8,chalk);
+    }
+    for(const x of [-21,21])for(const z of [15,21])pole(x,3.4,z,.87,12,chalk,campus);
+    box(0,15.4,22,45,3.1,17,chalk,campus);
+    box(0,18.5,22,46,.65,18,chalk);
+    box(0,15.4,30,29,5,2,cream,campus);
+    sign('哈尔滨工业大学',0,17.9,31.1,27,4.3,'#86510d','#ffedcc',0,true);
+  });
 
   // ---- Saint Sophia of Harbin, inside the snail ----
   place(344, -126, .5, () => {
@@ -210,14 +265,15 @@ export function buildWinterCity(track) {
     const a = (i+.5*(ring%2)+.35*random())/(26+ring*9)*tau, R = 1+ring*.32, x = (700*R)*Math.cos(a), z = (520*R)*Math.sin(a);
     if (taken.some(([u, v, r]) => Math.hypot(x-u, z-v) < r)) continue;
     const w = 70+70*random(), h = 50+34*ring+70*random()**2, c = shades[Math.floor(random()*5)];
-    place(x, z, -a+Math.PI/2+(random()-.5)*.3, () => { box(0, 0, 0, w, h, 26, c, flats); box(0, h, 0, w+2, 1.5, 28, 0x6f7177); if (random() < .3) box(0, h+1.5, 0, w*.6, 1.2, 1, random() < .5 ? 0xff4a30 : 0xffb46a, glow); });
+    place(x, z, -a+Math.PI/2+(random()-.5)*.3, () => { box(0, 0, 0, w, h, 26, c, flats);
+      if(i%3===0)box(0,h+1,0,w*.63,9+i%11,18,c,flats); box(0, h, 0, w+2, 1.5, 28, 0x6f7177); if (random() < .3) box(0, h+1.5, 0, w*.6, 1.2, 1, random() < .5 ? 0xff4a30 : 0xffb46a, glow); });
   }
 
   // ---- firs, lamps ----
   function fir(x, z, s) { pole(x, 0, z, .9*s, 5*s, 0x3c3029); for (let k = 0; k < 3; k++) add(cone, 0x2e463e, x, (7+6*k)*s, z, (6.4-1.7*k)*s, 9*s, (6.4-1.7*k)*s, solid, random()*3); }
   for (let n = 0, tries = 0; n < 210 && tries < 5000; tries++) { const x = -640+1280*random(), z = -430+860*random(); if (!free(x, z, 7) || Math.abs(z+187) < 14 && x > -262 && x < 232 || nearSight(x, z)) continue; fir(x, z, .8+.75*random()); n++; }
   for (let n = 0, tries = 0; n < 90 && tries < 3000; tries++) { const x = -520+1040*random(), z = -340+640*random(); if (!free(x, z, 3) || nearSight(x, z)) continue; pole(x, 0, z, .45, 15, 0x22262c); add(ball, 0xffc27c, x, 16, z, 1.5, 1.5, 1.5, glow); n++; }
-  function nearSight(x, z) { return [[92, 76, 84], [344, -126, 44], [-396, 146, 46], [-291, 112, 24], [-176, 152, 50], [344, 152, 40]].some(([u, v, r]) => Math.hypot(x-u, z-v) < r); }
+  function nearSight(x, z) { return [[108, 76, 109], [344, -126, 44], [-396, 146, 46], [-291, 112, 24], [-176, 152, 50], [344, 152, 40]].some(([u, v, r]) => Math.hypot(x-u, z-v) < r); }
 
   // ---- the future: a ring line with a train, and airships ----
   const RX = 610, RZ = 415, RY = 150;
@@ -248,9 +304,62 @@ export function buildWinterCity(track) {
   const rooftop = (text, x, y, z, w, h, ry) => { sign(text, x, y+h/2, z, w, h, '#ff5a3a', null, ry, true); sign(text, x, y+h/2, z-.2*Math.cos(ry), w, h, '#ff5a3a', null, ry+Math.PI, true); };
   rooftop('ЗИМНЯЯ ЗВЕЗДА', -60, 134, -487, 150, 17, 0); rooftop('哈尔滨 — 莫斯科', 180, 126, 530, 150, 18, Math.PI); rooftop('冬 星 机 械 厂', -152.4, 41, 154, 62, 11, Math.PI/2);
 
+  // Garlands on the campus, clock district and industrial perimeter share a single batch.
+  const bulbs=new T.MeshBasicMaterial(),frost=new T.MeshBasicMaterial({transparent:true,opacity:.79});
+  const festive=[],palette=[0xffbf58,0x52eddd,0xff6864,0xffebbf];
+  function garland(x,y,z,width,n){
+    for(let i=0;i<=n;i++)
+      box(x+width*(i/n-.5),y-4*Math.abs(Math.sin(i/n*3*Math.PI)),z,1.65,1.5,1.6,palette[i%4],bulbs);
+  }
+  place(108,76,1.38,()=>{
+    garland(0,64,19.2,30,18);
+    for(const side of [-1,1]){
+      garland(side*40,49,14.1,48,29);
+      for(let i=0;i<5;i++)add(cone,0x8ef4ff,side*(40+i*5),10,22,3,20+Math.sin(i)*8,3,frost);
+    }
+  });
+  for(const [x,z,a] of [[-60,-487,0],[180,527,Math.PI],[520,-430,-.7],[-640,-300,.9],[700,160,-1.5],[-700,330,1.8]])
+    place(x,z,a,()=>{for(let j=0;j<3;j++)garland(0,54+j*23,34,144,48)});
+  for(let i=0;i<64;i++){
+    const a=i*tau/64;
+    for(let k=0;k<8;k++){
+      const b=a+k*tau/512;
+      box(RX*Math.cos(b),RY-6-9*Math.sin(k*Math.PI/8),RZ*Math.sin(b),2,2,2,palette[(i+k)%4],bulbs);
+    }
+  }
+  // Distant shells rise and fall without strobing. Thin ribbons trail the existing airships.
+  const stars=[],colors=[];
+  for(let i=0;i<12;i++)for(let j=0;j<64;j++){
+    const a=i*tau/12,b=j*2.4,r=30+52*(j%7)/6;
+    stars.push(490*Math.cos(a)+Math.sin(b)*r,185+i%3*38+Math.cos(b)*r,382*Math.sin(a));
+    colors.push(...new T.Color(palette[i%4]).toArray());
+  }
+  const bursts=new T.BufferGeometry();
+  bursts.setAttribute('position',new T.Float32BufferAttribute(stars,3));
+  bursts.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  const shells=new T.Points(bursts,new T.ShaderMaterial({
+    uniforms:{time:clock},vertexColors:true,transparent:true,depthWrite:false,
+    vertexShader:`uniform float time;varying vec4 light;
+    void main(){
+      float i=floor(float(gl_VertexID)/64.),a=i*6.283185/12.;
+      float t=fract(time*.16+i*.381966);
+      vec3 center=vec3(490.*cos(a),185.+mod(i,3.)*38.,382.*sin(a));
+      vec3 p=mix(center,position,1.-pow(1.-t,4.));p.y-=98.*t*t;
+      light=vec4(color,smoothstep(.0,.07,t)*(1.-smoothstep(.15,.58,t)));
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      gl_PointSize=clamp(1.6/gl_Position.w,1.,4.);
+    }`,fragmentShader:`varying vec4 light;void main(){gl_FragColor=light;}`
+  }));
+  root.add(shells);festive.push(shells);
+  for(const {g} of ships)for(let i=-1;i<=1;i++){
+    const trail=new T.Mesh(new T.CylinderGeometry(.5,2,115,5).rotateX(Math.PI/2),
+      new T.MeshBasicMaterial({color:palette[i+1],transparent:true,opacity:.55,depthWrite:false}));
+    trail.position.set(i*5,0,-127);g.add(trail);festive.push(trail);
+  }
   // ---- everything batched ----
   for (const [geo, mats] of batches) for (const [mat, items] of mats) {
     const mesh = new T.InstancedMesh(geo, mat, items.length); items.forEach(([m, c], i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); });
+    if(mat===bulbs || mat===frost)festive.push(mesh);
     mesh.castShadow = mat !== glow && mat !== ice && mat !== flats; mesh.receiveShadow = mat !== glow; mesh.frustumCulled = false; root.add(mesh);
   }
 
@@ -277,7 +386,13 @@ export function buildWinterCity(track) {
   }
 
   const P = new T.Vector3(), Q = new T.Vector3(), size = new T.Vector2();
-  return { root, fog, update(t, camera, renderer) {
+  function event(on){
+    festive.forEach(m=>m.visible=on);
+    campus.emissiveIntensity=on?.65:.29;
+    cornice.color.set(on?0x61fff4:0xffd496);
+  }
+  event(false);
+  return { root, fog, event, update(t, camera, renderer) {
     clock.value = t;
     sky.position.copy(camera.position).multiplyScalar(1000);
     flakes.material.uniforms.eye.value.copy(camera.position).multiplyScalar(1000);

@@ -1216,7 +1216,7 @@ export function buildCoasterTrack(splineData, deskRoot) {
     for (let r = 0; r < numRings; r++) {
       const ry = baseY + ((r + 0.5) / numRings) * colHeight;
       dummy.position.set(topPos.x, ry, topPos.z);
-      dummy.rotation.set(0, yaw, 0);
+      dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       ringInstanced.setMatrixAt(ringIdx++, dummy.matrix);
@@ -1233,6 +1233,31 @@ export function buildCoasterTrack(splineData, deskRoot) {
   ringInstanced.instanceMatrix.needsUpdate = true;
 
   trackGroup.add(chordInstanced, footpadInstanced, saddleInstanced, ringInstanced);
+
+  // Low reflectors sit outside the existing rail. Amber pairs lead into high curvature.
+  const stride=Math.max(2,Math.round(N*.026/splineData.total_length_m));
+  const reflectors=new THREE.InstancedMesh(new THREE.BoxGeometry(.00041,.00053,.00185),
+    new THREE.MeshBasicMaterial(),4*Math.ceil(N/stride));
+  const tint=new THREE.Color({coaster:0xffd089,apex_gp:0x84daff,suzuka_gp:0x51efff,
+    shadow:0x62dfcb,winter:0xb0daff}[splineData.id]??0xffd089);
+  const amber=new THREE.Color(0xff9631);
+  let count=0;
+  for(let i=0;i<N;i+=stride){
+    const p=samples[i],forward=new THREE.Vector3(...p.tangent);
+    const turn=forward.dot(new THREE.Vector3(...samples[(i+2*stride)%N].tangent))<.87;
+    const up=new THREE.Vector3(...p.normal),right=new THREE.Vector3(...p.right);
+    dummy.quaternion.setFromRotationMatrix(saddleBasis.makeBasis(right,up,forward.negate()));
+    dummy.scale.set(1,1,1);
+    for(const side of [-1,1])for(let k=0;k<(turn?2:1);k++){
+      dummy.position.fromArray(p.position).addScaledVector(right,side*(railOuterDist-.00013))
+        .addScaledVector(up,railHeight+.00021).addScaledVector(forward,k*.0032);
+      dummy.updateMatrix();
+      reflectors.setMatrixAt(count,dummy.matrix);
+      reflectors.setColorAt(count++,turn?amber:tint);
+    }
+  }
+  reflectors.count=count;
+  trackGroup.add(reflectors);
 
   // -------------------------------------------------------------------------
   // 5. START / FINISH GRAND PRIX PORTAL GANTRY IN SECTOR 6

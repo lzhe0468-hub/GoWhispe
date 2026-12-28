@@ -1,3 +1,4 @@
+import {pitStations} from './PitStations.js';
 import * as THREE from 'three';
 import { themes } from '../theme.js';
 
@@ -166,14 +167,7 @@ export function createHomeWall(renderer, environment, tracks) {
 
   // Desks of the crew in front of the wall, seen as dark shapes with lit edges.
   const lit = new THREE.MeshBasicMaterial({ toneMapped: false });
-  for (const [x, turn] of [[-3.05, .3], [-1.9, .14], [1.35, -.2]]) {
-    const desk = new THREE.Group(); desk.position.set(x, 0, BACK + .62); desk.rotation.y = turn;
-    const top = new THREE.Mesh(new THREE.BoxGeometry(.98, .035, .3), metal); top.position.y = .3; desk.add(top);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(.9, .29, .2), metal); body.position.y = .145; desk.add(body);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(.98, .008, .004), lit); strip.position.set(0, .29, .152); desk.add(strip);
-    for (const m of [-.25, .25]) { const s = new THREE.Mesh(new THREE.BoxGeometry(.4, .2, .015), metal); s.position.set(m, .44, .02); s.rotation.y = -m * .4; desk.add(s); }
-    set.add(desk);
-  }
+  const telemetry=pitStations(set,BACK,lit);
   scene.add(set);
   const low = set.clone(); low.scale.y = -1; scene.add(low);
 
@@ -214,6 +208,7 @@ export function createHomeWall(renderer, environment, tracks) {
     reflection.visible = true;
     time.value = now; tint.value.set(themes[trackId].main); lit.color.copy(tint.value).multiplyScalar(.8);
     glow.color.copy(tint.value).lerp(new THREE.Color(0xffffff), .45);
+    telemetry(now,trackId,plan);
     map.value = plan.map;
     const at = now * 110 % plan.line.length, i = Math.floor(at), a = plan.line[i], b = plan.line[(i + 1) % plan.line.length];
     spot.value.set(a[0] + (b[0] - a[0]) * (at - i), a[1] + (b[1] - a[1]) * (at - i));

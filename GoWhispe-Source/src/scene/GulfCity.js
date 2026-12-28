@@ -1,14 +1,15 @@
+import {stormSky,precipitation} from './SceneEvents.js';
 import * as T from 'three';
 
 // A fictional Gulf waterfront. Geometry is authored in millimetres, like the track.
-export function buildGulfCity(track) {
+export function buildGulfCity(track,fog) {
   const root=new T.Group();
   root.name='Shadow | Gulf at dusk';
   root.scale.setScalar(.001);
   let seed=404;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const tau=Math.PI*2;
-  const clock={value:0};
+  const clock={value:0},alert={value:0};
   const vertex=`
     varying vec3 world;
     void main(){
@@ -17,7 +18,8 @@ export function buildGulfCity(track) {
     }`;
   function surface(geo,body,sky=false){
     const mat=new T.ShaderMaterial({vertexShader:vertex,side:sky?T.BackSide:T.DoubleSide,
-      depthWrite:!sky,uniforms:{time:clock},fragmentShader:`
+      depthWrite:!sky,uniforms:{time:clock,alert,weatherTime:clock},fragmentShader:`
+      ${stormSky}
       varying vec3 world;
       uniform float time;
       void main(){
@@ -40,6 +42,7 @@ export function buildGulfCity(track) {
     float veil=sin(h*127.+ray.x*5.)*.5+sin(h*63.+ray.z*9.)*.5;
     col+=vec3(.21,.085,.055)*smoothstep(.35,.95,veil)*(1.-smoothstep(.15,.52,h));
     col+=vec3(1.,.4,.085)*(.015/(.013+d*d)+7.*(1.-smoothstep(.044,.046,d)));
+    if(alert>.5)col=front(ray,true);
   `,true);
   sky.renderOrder=-10;
   const sea=surface(new T.PlaneGeometry(8800,8800),`
@@ -55,6 +58,14 @@ export function buildGulfCity(track) {
     col+=vec3(.05,.13,.18)*smoothstep(1.42,2.,wave);
     vec3 haze=vec3(1.32,.35,.12)+vec3(1.,.4,.085)*(.015/(.013+dot(ray-sun,ray-sun)));
     col=mix(col,haze,smoothstep(1.25,3.55,length(world.xz)));
+    if(alert>.5){
+      float swell=sin(114.*p.x+wave*1.8+time*3.);
+      float quay=abs(fract((p.x+p.y*.35+wave*.003)*19.)-.5);
+      col=mix(vec3(.008,.038,.068),vec3(.27,.41,.47),horizon)
+        +vec3(.084,.15,.17)*smoothstep(.96,1.7,swell+wave*.43)
+        +vec3(.65,.34,.13)*exp(-quay*21.)*max(0.,wave)*exp(-abs(p.y-.42)*11.);
+      col=mix(col,vec3(.37,.45,.52),smoothstep(.68,2.5,length(world.xz)));
+    }
   `);
   sea.rotation.x=-Math.PI/2;
   sea.position.y=-1;
@@ -123,7 +134,7 @@ export function buildGulfCity(track) {
       for(let j=0;j<5;j++){
         const r=radius+[-240,-120,0,94,197][j]+rough*76;
         const angle=a+.017*j+.01*Math.sin(i+j);
-        const height=peak*[0,.43,1,.57,0][j]-16+random()*28;
+        const height=peak*[0,.43,1,.57,0][j]-16+random()*28-(j===0||j===4?20:0);
         verts.push(r*Math.cos(angle),height,r*Math.sin(angle));
         if(i&&j){
           const k=i*5+j;
@@ -138,6 +149,14 @@ export function buildGulfCity(track) {
     const rock=new T.Mesh(geo,new T.MeshStandardMaterial({
       color:[0x80544a,0x885849,0x6d4a49][layer],side:T.DoubleSide,flatShading:true
     }));
+    rock.material.onBeforeCompile=s=>{
+      s.vertexShader='varying vec3 cliff;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncliff=position;');
+      s.fragmentShader='varying vec3 cliff;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float band=cliff.y+.19*cliff.x+12.*sin(cliff.z*.023);
+        diffuseColor.rgb*=.92+.13*sin(band*.19)+.07*sin(band*.49);
+      `);
+    };
     root.add(rock);
   }
   function block(x,z,w,h,d){
@@ -365,7 +384,15 @@ export function buildGulfCity(track) {
     mesh.castShadow=mesh.receiveShadow=mat!==bright;
     root.add(mesh);
   }
-  return {root,update(t,camera){
+  const rain=precipitation(root,true,clock);
+  return {root,alert,event(on){
+    alert.value=+on;rain.visible=on;
+    if(fog){fog.color.set(on?0x607890:0xe59780);fog.density=on?.96:.49}
+    sun.color.set(on?0xaccaff:0xffc184);
+    sun.intensity=on?.83:1.9;
+    root.children.find(o=>o.isHemisphereLight).color.set(on?0x8eb7d8:0xffe8fb);
+  },update(t,camera){
+    if(rain.visible)rain.position.copy(camera.position).multiplyScalar(1000);
     clock.value=t;
     sky.position.copy(camera.position).multiplyScalar(1000);
   }};

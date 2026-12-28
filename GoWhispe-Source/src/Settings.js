@@ -26,6 +26,13 @@ export function installSettings() {
   choice('home', 'home', ['grid', 'wall'], (name) => { document.documentElement.dataset.homeView = name; });
 
   return {
+    bindEvents(events) {
+      ['suzuka_gp','shadow','winter'].forEach((track,i)=>{
+        const name='effect'+(i+3);
+        KEYS[name]='gowhispe.scene.'+track+'.v1';
+        choice(name,name,['normal','random','fixed'],value=>events.set(track,value));
+      });
+    },
     get open() { return dialog.open; },
     // Remembered camera, 1 or 2.
     get view() { return read(KEYS.view) === '2' ? 2 : 1; },

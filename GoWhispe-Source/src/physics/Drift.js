@@ -12,9 +12,17 @@ export const tyres = [
   { hold: 1.14, angle: .48, scrub: .30, charge: 1 },
   { hold: 1.18, angle: .62, scrub: .42, charge: 1.45 },
 ];
+// Relative game settings, not measured coefficients. Keep the three original anchors.
+const curves = Array.from({length:41}, (_,i) => {
+  const x = (i-20)/20, side = tyres[x<0?2:0];
+  const mix = k => tyres[1][k] + Math.abs(x)*(side[k]-tyres[1][k]);
+  return {hold:mix('hold'), angle:mix('angle'), scrub:mix('scrub'), charge:mix('charge'),
+    start:.24+.06*x, recovery:5+2*x, exitResponse:.6*x};
+});
+export const rearTyre = setup => curves[(setup.rearFriction ?? (120-20*(setup.slip ?? 1)))-80];
 export const LEAN_MAX = .79;        // 45°, reached exactly at the cornering limit
 const ARM = .9;                     // seconds a tap waits for the steering
-const START = .24, STOP = .14;      // share of top speed needed to begin and to keep a slide
+const STOP = .14;                   // share of top speed needed to keep a slide
 const LET_GO = .16, SWAP = .10;     // seconds without steering before it ends, and of opposite steering before it swaps
 const STRAIGHT = .32;               // seconds without a bend before the bike stands up by itself
 const EARN = .14;                   // tank per second at full speed in a proper bend
@@ -42,14 +50,14 @@ function finish(state, clean) {
 export const failDrift = state => finish(state, false);
 
 // Before the speed step. Returns how much more cornering the tyres hold right now.
-export function driftHold(state, setup) { return state.drift?.on ? tyres[setup.slip ?? 1].hold : 1; }
+export function driftHold(state, setup) { return state.drift?.on ? rearTyre(setup).hold : 1; }
 
 export function stepDrift(state, { dt, steer, turn, top, setup, live }) {
-  const d = state.drift, tyre = tyres[setup.slip ?? 1], pace = Math.abs(state.speed) / top;
+  const d = state.drift, tyre = rearTyre(setup), pace = Math.abs(state.speed) / top;
   d.armed = Math.max(0, d.armed - dt);
   if (!live) { if (d.on) finish(state, false); return; }
   if (!d.on) {
-    if (d.armed > 0 && steer && pace > START) {
+    if (d.armed > 0 && steer && pace > tyre.start) {
       Object.assign(d, { on: true, dir: steer, time: 0, idle: 0, counter: 0, flat: 0, charge: 0, chain: 1, armed: 0 });
       state.hopVel = Math.max(state.hopVel, .0045);
     }
@@ -70,9 +78,9 @@ export function stepDrift(state, { dt, steer, turn, top, setup, live }) {
 
 // Heading of the path, positive to the left, and the angle of the body on top of it.
 export function driftYaw(state, { steer, apex, dt, setup }) {
-  const d = state.drift, tyre = tyres[setup.slip ?? 1];
+  const d = state.drift, tyre = rearTyre(setup);
   const want = d.on ? -d.dir * tyre.angle * (steer === d.dir ? 1 : steer ? .45 : .7) : 0;
-  state.driftAngle += (want - state.driftAngle) * (1 - Math.exp(-(d.on ? 6.5 : 5) * dt));
+  state.driftAngle += (want - state.driftAngle) * (1 - Math.exp(-(d.on ? 6.5 : tyre.recovery) * dt));
   if (!d.on) return null;
   if (steer === d.dir) return -d.dir * .18 * clamp((apex - d.dir * state.lateralOffset) / .0045, -.4, 1);
   return d.dir * (steer ? .13 : .03);

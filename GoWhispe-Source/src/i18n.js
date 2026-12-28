@@ -1,4 +1,11 @@
 const zh = {
+  "AFTERFALL":"终末纪元","GULF STORM":"海湾风暴","WINTER FESTIVAL":"冬星庆典","Normal":"正常","Always on":"固定开启",
+  "Random events have a 20% chance at each start and last 24 seconds. Visual only.":"每次发车有 20% 概率触发随机场景，持续 24 秒。仅改变画面。",
+  "Flame length":"尾焰长度","Full tank":"满罐时长",
+  "SUN CHASER":"协和逐日","Rear friction":"后轮摩擦","Brake sensitivity":"刹车灵敏度","Handling":"操控",
+  "Target drift angle":"目标漂移角","Full pressure":"刹车满压","Stock 100%":"原厂 100%",
+  "Slides sooner · faster nitrous charge":"更易起漂，蓄氮更快","Quicker recovery · less speed loss":"回正更快，漂移掉速更少","Standard drift and recovery":"原厂起漂与回正响应",
+  "Gentler onset · same maximum force":"制动建立更缓，最大制动力不变","Faster onset · same maximum force":"点刹响应更快，最大制动力不变","Standard onset · same maximum force":"原厂响应，最大制动力不变",
   "Slate ink":"岩蓝灰","Smoked bronze":"烟青铜","Champagne mist":"雾香槟","Mist silver":"冷雾银",
   "Pine grey":"松烟绿","Heather grey":"灰藤紫","Oxblood":"暗酒红","Rose titanium":"玫瑰钛",
   "Winter Star":"冬星","WINTER STAR":"冬星","T1-4 Snail":"T1-4 蜗牛弯","T5-6 Hairpin":"T5-6 发卡弯","T7-8 Long S":"T7-8 长 S 弯","T9-12 Switchbacks":"T9-12 连续掉头","T13-14 Back straight":"T13-14 后直道","Start straight":"发车直道","Embers":"余烬",

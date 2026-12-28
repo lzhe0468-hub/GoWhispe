@@ -1,5 +1,5 @@
 import { tune, suspension, bike } from './Setup.js';
-import { freshDrift, resetBike, tapDrift, failDrift, driftHold, stepDrift, driftYaw, stepLean } from './Drift.js';
+import { rearTyre, freshDrift, resetBike, tapDrift, failDrift, driftHold, stepDrift, driftYaw, stepLean } from './Drift.js';
 import {performance as carPerformance, cornerSpeed, overLimit, brakeForce, brakingSpeed, brakingDistance, PEDAL} from './Cars.js';
 import { BASIC_FULL, basicCar, basicCurvatures, basicAutoSpeed, basicSpeed, basicExitPush } from './Basic.js';
 import * as THREE from 'three';
@@ -771,8 +771,9 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     }
 
     state.throttle = throttle;
-    // The brake builds up while the key is held, so a tap only trims the speed. Pro only.
-    state.pedal = throttle < 0 ? Math.min(1, state.pedal + clampedDt / PEDAL) : 0;
+    // The brake builds up while the key is held, so a tap only trims the speed. T uses this in both modes.
+    const travel = two ? PEDAL * 2 ** ((100 - (setup.brakeSensitivity ?? 100)) / 50) : PEDAL;
+    state.pedal = throttle < 0 ? Math.min(1, state.pedal + clampedDt / travel) : 0;
     state.spraying = nitroHeld && !isAiCruise && !state.countdownLocked && !state.raceFinished &&
       throttle>0 && state.nitro>0 && state.speed>=0;
     if(state.spraying){
@@ -902,7 +903,12 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       targetYaw = THREE.MathUtils.clamp(targetYaw, -0.34, 0.34);
       if (two) targetYaw = driftYaw(state, { steer: turnRight, apex: apexTargetOffset, dt: clampedDt, setup }) ?? targetYaw;
 
-      const yawResponseRate = turnRight !== 0 ? steerResponseRate : Math.max(10.5, steerResponseRate - 1.0);
+      let yawResponseRate = turnRight !== 0 ? steerResponseRate : Math.max(10.5, steerResponseRate - 1.0);
+      // Residual slip affects actual steering recovery only while the rear straightens.
+      if (two && !state.drift.on) {
+        const tyre = rearTyre(setup);
+        yawResponseRate *= 1 + tyre.exitResponse * Math.min(1, Math.abs(state.driftAngle) / tyre.angle);
+      }
       const nextYaw = THREE.MathUtils.lerp(
         prevYaw,
         targetYaw,

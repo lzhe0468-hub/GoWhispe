@@ -376,7 +376,14 @@ export function buildSnowPeaks(track, letters) {
   for (let i = 0, made = 0; i < 2600 && made < 330; i++) {
     const x = -930+random()*1860, z = -600+random()*1240; if (noise(x/120+5, z/120) < .50 || !free(x, z, 22) || !clear(x, z)) continue;
     const y = ground(x, z); if (y < -40 || y > 150) continue; made++;
-    const h = 17+random()*24, w = h*.21; add(round, 0x3b2d28, x, y+h*.08, z, h*.03, h*.24, h*.03);
+    if(made%4===0){
+      for(const dx of [-8,5]){
+        const base=ground(x+dx,z+5);
+        add(rough,0x54647c,x+dx,base-1,z+5,5,4,5,dx);
+        add(rough,0xd6e4fa,x+dx,base+1.4,z+5,4,2,4,dx);
+      }
+    }
+    const h = 17+random()*24, w = h*(.18+.024*(made%4)); add(round, 0x3b2d28, x, y+h*.08, z, h*.03, h*.24, h*.03);
     for (let k = 0; k < 4; k++) { const f = 1-k*.21, yy = y+h*(.28+k*.205); add(tier, k%2 ? 0x24443f : 0x1d3a37, x, yy, z, w*f, h*.33, w*f, random()*3); add(tier, 0xc9d8ec, x+w*.05, yy+h*.092, z+w*.04, w*f*.44, h*.155, w*f*.44, random()*3); }
   }
 

@@ -1,3 +1,4 @@
+import {sceneEvents} from './scene/SceneEvents.js';
 import { buildRainCity } from './scene/RainCity.js';
 import { buildGulfCity } from './scene/GulfCity.js';
 import { buildSnowPeaks } from './scene/SnowPeaks.js';
@@ -21,7 +22,7 @@ import { installSettings, effectsChannel } from './Settings.js';
 import { createHomePlace } from './scene/HomePlace.js';
 import { createBestLapGhost } from './BestLapGhost.js';
 import { KMH, WARNING } from './physics/Cars.js';
-import { slips } from './physics/Setup.js';
+
 import { BASIC_KMH } from './physics/Basic.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -900,6 +901,8 @@ async function initApp() {
   const recordId=()=> (physics.state.basic?'':'v21.') + (physics.state.setup.car===1?'':`gw0${physics.state.setup.car}.`) +
     (activeTrackId==='shadow'?'shadow.v5':activeTrackId);
   // Light over track 02: moonlight, first sun, or moonlight with now and then a sunrise during the race.
+  const events=window.gwScene=sceneEvents();
+  options.bindEvents(events);
   const SUNRISE={chance:.2,seconds:24};
   let sunrise=false;
   const peaksMode=()=>document.documentElement.dataset.peaks;
@@ -948,9 +951,9 @@ async function initApp() {
     document.getElementById('fact-lap').textContent=lap?lap.time.toFixed(2)+' s':'—';
     // T has no wings to report on. Its two parts are the drift tyre and the nitrous.
     const two=setup.car===5;
-    document.getElementById('name-cd').textContent=t(two?slips[0]:'Drag Cd');
+    document.getElementById('name-cd').textContent=t(two?'Rear friction':'Drag Cd');
     document.getElementById('name-cl').textContent=t(two?'Nitrous':'Downforce −Cl');
-    document.getElementById('fact-cd').textContent=two?t(slips[1][setup.slip]):cd.toFixed(3);
+    document.getElementById('fact-cd').textContent=two?setup.rearFriction+'%':cd.toFixed(3);
     document.getElementById('fact-cl').textContent=two?setup.duration.toFixed(1)+' s':load.toFixed(3);
   }
   document.addEventListener('homechange',showCarFacts);
@@ -1869,6 +1872,7 @@ async function initApp() {
     physics.state.countdownLocked = true;
     physics.state.raceClockActive = false;
     lightPeaks();
+    events.prepare();
     sunrise = activeTrackId === 'apex_gp' && peaksMode() === 'chance' && Math.random() < SUNRISE.chance;
 
     f1CountdownState.active = true;
@@ -1923,6 +1927,7 @@ async function initApp() {
       physics.state.countdownLocked = false;
       physics.state.raceClockActive = true; // Lap timer immediately starts ticking!
       music.drop(activeTrackId);
+      events.start();
       if (sunrise) snowPeaks?.light(true, SUNRISE.seconds);
       if (physics.notifyLightsOut) {
         physics.notifyLightsOut();
@@ -2159,6 +2164,7 @@ async function initApp() {
     cancelF1StartCountdown();
     hideLapSplit();
     lightPeaks();
+    events.reset();
     audioSynth.setMenu(true);
     music.playHome();
     showCarFacts();
@@ -2348,18 +2354,42 @@ async function initApp() {
     const urban=isCityTrack();
     if (deskGlbScene) deskGlbScene.visible = !isCoaster && !urban;
     if (isSuzuka && !rainCity) {
-      rainCity=buildRainCity(splineData3);
+      rainCity=buildRainCity(splineData3,rainFog);
       scene.add(rainCity.root);
     }
     if (isShadow && !gulfCity) {
-      gulfCity=buildGulfCity(shadowData);
+      gulfCity=buildGulfCity(shadowData,gulfFog);
       scene.add(gulfCity.root);
+      const road=shadowCourse.trackGroup.getObjectByName('CoasterAsphaltRoadbed').material;
+      const stripes=road.onBeforeCompile;
+      road.customProgramCacheKey=()=>'storm-asphalt-v1';
+      road.onBeforeCompile=shader=>{
+        stripes(shader);
+        shader.uniforms.rainFilm=gulfCity.alert;
+        shader.fragmentShader='uniform float rainFilm;\n'+shader.fragmentShader
+          .replace('#include <roughnessmap_fragment>',`
+            #include <roughnessmap_fragment>
+            roughnessFactor=mix(roughnessFactor,.685,rainFilm);`)
+          .replace('#include <opaque_fragment>',`
+            if(rainFilm>.5)outgoingLight=outgoingLight/(1.+outgoingLight*.85);
+            #include <opaque_fragment>`)
+          .replace('#include <emissivemap_fragment>',`
+            #include <emissivemap_fragment>
+            if(rainFilm>.5){
+              float g=texture2D(map,vMapUv*vec2(.9,1.7)).r;
+              float wet=abs(lat-.5+.28*(g-.35));
+              float lamps=smoothstep(.4,.83,sin(vMapUv.y*.48+g*4.));
+              totalEmissiveRadiance+=vec3(.035,.068,.098)*g+
+                vec3(.21,.145,.065)*exp(-abs(wet-.32)*22.)*lamps;
+            }`);
+      };
     }
     if (isApex && !snowPeaks) {
       snowPeaks=buildSnowPeaks(splineData2, tibetanURL);
       scene.add(snowPeaks.root);
       lightPeaks();
     }
+    events.enter(normalizedId,isWinter?winterCity:isSuzuka?rainCity:isShadow?gulfCity:null);
     if(snowPeaks) snowPeaks.root.visible=isApex;
     if(gulfCity) gulfCity.root.visible=isShadow;
     if(rainCity) rainCity.root.visible=isSuzuka;
@@ -2625,6 +2655,7 @@ async function initApp() {
       switchTrack('apex_gp');
     }
   }
+  if(isScreenshotMode && urlParams.has('scene'))events.set(activeTrackId,urlParams.get('scene'));
   if (urlParams.has('sector')) {
     const requestedSector = parseInt(urlParams.get('sector'), 10);
     if (requestedSector >= 1 && requestedSector <= 6) {
@@ -2819,6 +2850,7 @@ async function initApp() {
     }
 
     // 0. Step Formula 1 5-Light Start Countdown if active
+    events.tick(dt);
     stepF1StartCountdown(isScreenshotMode ? 0.0 : dt);
 
     // 1. Step 60FPS Rapier3D + Banked Coaster Spline Physics
@@ -2861,7 +2893,16 @@ async function initApp() {
       }
       rainCity.update(elapsedTime,camera);
     }
-    if(activeTrackId==='winter')winterCity.update(elapsedTime,camera,renderer);
+    if(activeTrackId==='winter'){
+      if(isScreenshotMode && ['hit','gate'].includes(urlParams.get('district'))){
+        const close=urlParams.get('district')==='gate';
+        if(close)camera.position.set(.193,.024,.093);
+        else camera.position.set(.243,.045,.102);
+        camera.up.set(0,1,0);
+        camera.lookAt(.108,close?.029:.055,.076);
+      }
+      winterCity.update(elapsedTime,camera,renderer);
+    }
     if(activeTrackId==='apex_gp'){
       if(isScreenshotMode && urlParams.has('district')){
         const [from,to]={stupa:[[-.02,.13,.36],[-.30,.13,.02]],range:[[-.30,.30,.62],[-.42,.24,-1]],above:[[.62,.86,1.02],[-.10,.04,0]]}[urlParams.get('district')]??[[0,.3,.9],[0,.1,0]];

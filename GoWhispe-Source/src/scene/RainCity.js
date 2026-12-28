@@ -1,11 +1,12 @@
+import {stormSky,precipitation} from './SceneEvents.js';
 import * as T from 'three';
 
 // Original night waterfront, measured in the same millimetres as the circuit.
-export function buildRainCity(track) {
+export function buildRainCity(track,fog) {
   const root=new T.Group();
   root.name='Suzuka | Night crossing';
   root.scale.setScalar(.001);
-  const time={value:0};
+  const time={value:0},alert={value:0};
   let seed=309;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   const path=track.samples.map(s=>s.position.map(n=>n*1000));
@@ -32,9 +33,10 @@ export function buildRainCity(track) {
   }
   // Facade cells are stable in building coordinates, including the rooftop plant.
   glass.onBeforeCompile=s=>{
+    s.uniforms.alert=alert;
     s.vertexShader='varying vec3 facade;\n'+s.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nfacade=(instanceMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader='varying vec3 facade;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader='uniform float alert; varying vec3 facade;\n'+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec2 grid=vec2((facade.x+facade.z)*.25,facade.y*.185);
       vec2 f=fract(grid);
@@ -44,17 +46,22 @@ export function buildRainCity(track) {
       vec3 tint=mix(vec3(.095,.47,.56),vec3(.85,.40,.15),step(.78,cell));
       float light=pane*step(.68,cell*.8+line*.33)*(.1+line*.72);
       diffuseColor.rgb=diffuseColor.rgb*(.4+.48*f.y)+tint*light;
+      if(alert>.5){
+        float district=step(.55,fract(sin(dot(floor(facade.xz/100.),vec2(38.,17.)))*712.));
+        diffuseColor.rgb=vec3(.018,.006,.03)+district*light*vec3(.75,.085,.032);
+      }
     `);
   };
   const sky=new T.Mesh(new T.SphereGeometry(5600,40,24),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,vertexShader:`
     varying vec3 dir;
     void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec3 dir;
+    uniforms:{alert,weatherTime:time},fragmentShader:`${stormSky} varying vec3 dir;
     void main(){
       vec3 d=normalize(dir);
       vec3 mist=mix(vec3(.025,.113,.14),vec3(.11,.034,.094),.5+.5*sin(d.x*5.+d.z*2.));
       vec3 col=mix(mist,vec3(.005,.012,.034),smoothstep(.04,.78,d.y));
+      if(alert>.5)col=front(d,false);
       gl_FragColor=vec4(col,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -89,7 +96,19 @@ export function buildRainCity(track) {
     [...word].forEach((ch,j)=>ctx.fillText(ch,64,242+(j-(word.length-1)/2)*86));
     ctx.font='bold 24px Arial';ctx.fillText('N / '+(i+11),64,476);
     const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
-    return new T.MeshBasicMaterial({map,color:new T.Color(1.6,1.6,1.6)});
+    const mat=new T.MeshBasicMaterial({map,color:new T.Color(1.6,1.6,1.6)});
+    mat.onBeforeCompile=s=>{
+      Object.assign(s.uniforms,{alert,weatherTime:time});
+      s.fragmentShader='uniform float alert,weatherTime;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        if(alert>.5){
+          float strip=floor(vMapUv.y*31.);
+          float cut=fract(sin(strip*49.)*51.);
+          diffuseColor.rgb*=cut<.34?.012:.61;
+          if(cut>.92)diffuseColor.rgb=vec3(.8,.035,.01)*(.6+.3*sin(weatherTime*3.));
+        }`);
+    };
+    return mat;
   });
   const plane=new T.PlaneGeometry();
   function sign(x,y,z,h,angle,i){
@@ -104,6 +123,10 @@ export function buildRainCity(track) {
     box(x,h/2,z,w,h,d,deep,glass);
     box(x,h+1,z,w+1,2,d+1,0x394252);
     box(x,h+6,z,w*.58,9,d*.56,0x253649);
+    if(Math.sin(x+z)>.2){
+      for(let i=1;i<=3;i++)box(x-w*.28,h+9+i*2,z,w*.28,2,d*.28,0x32495f);
+      box(x-w*.28,h+16,z,w*.29,.7,d*.29,accent,glow);
+    }
     if(rand()<.56){
       beam([x,h,z],[x,h+28,z],.82,0x526473);
       box(x,h+28,z,1.9,2,1.9,0xff243b,glow);
@@ -297,7 +320,18 @@ export function buildRainCity(track) {
       void main(){gl_FragColor=vec4(.36,.68,.91,alpha);}`
   }));
   rain.frustumCulled=false;root.add(rain);
-  return {root,update(t,camera){
+  const ash=precipitation(root,false,time);
+  return {root,event(on){
+    alert.value=+on;ash.visible=on;
+    fog?.color.set(on?0x582035:0x285362);
+    key.color.set(on?0xd9caff:0xccedff);
+    rim.color.set(on?0xff3415:0xff417c);
+    glow.color.set(on?0xe67178:0xffffff);
+  },update(t,camera){
+    if(ash.visible){
+      ash.position.copy(camera.position).multiplyScalar(1000);
+      glow.color.setRGB(.78+.2*Math.sin(t*3.),.13,.17);
+    }
     time.value=t;
     sky.position.copy(camera.position).multiplyScalar(1000);
     wheel.rotation.z=t*.105;

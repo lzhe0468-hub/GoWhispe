@@ -21,7 +21,7 @@ import {installCocoonFinish,cocoonPaints,cocoonWheels,cocoonRims,cocoonFrames,co
 import {drawNumber} from './scene/CocoonPaint.js';
 import './finish.css';
 
-const paints=[['Factory','Carbon Drift','Rosso Whisper'],['Factory','Graphite cheetah','Sandstorm copper'],['Factory','Violet phantom','NINJAGO LEGENDS'],sharkPaints];
+const paints=[['Factory','Carbon Drift','Rosso Whisper','SUN CHASER'],['Factory','Graphite cheetah','Sandstorm copper'],['Factory','Violet phantom','NINJAGO LEGENDS'],sharkPaints];
 // Saved by index. Never reorder. Retired colours leave an empty place, and a car that wore one goes back to the factory finish.
 // The optional last colour is the outer shroud on S.
 // [name, face, accent, metalness, roughness, shroud]
@@ -73,7 +73,7 @@ const brakeTone=(id,j)=>j?brakeColors[j][1]:factoryLook[id][2];
 // Sidepod emblems. The projection leans inboard, so a tall emblem runs up the flank and
 // over the top edge without a seam. Units match the sheets in models/make_*_wraps.py.
 const pods={
-  0:[null,{z:-4.2,w:6.6,s:-1.2,h:2.7,lean:25,slope:0},{z:-4.2,w:6.6,s:-1.2,h:2.7,lean:25,slope:0}],
+  0:[null,{z:-4.2,w:6.6,s:-1.2,h:2.7,lean:25,slope:0},{z:-4.2,w:6.6,s:-1.2,h:2.7,lean:25,slope:0},{z:-4.2,w:6.6,s:-1.2,h:2.7,lean:25,slope:0}],
   2:[null,{z:-4.55,w:7.02,s:-1.42,h:2.6,lean:28,slope:.06},{z:-4.75,w:7.3,s:-1.3,h:2.7,lean:28,slope:.06}],
 };
 
@@ -89,6 +89,47 @@ function loadWrap(url){
 function loadDecal(url){
   const tex=loadWrap(url);
   tex.premultiplyAlpha=true;
+  return tex;
+}
+
+// Bridge the foremost machined slit on each side of G only for Sun Chaser.
+// Reuse the painted rim vertices, normals and decal coordinates of each pod.
+function closedForwardGill(geo,coords,variant){
+  const top=[2.62,2.92,3.02][variant],indices=Array.from(geo.index.array);
+  const angle=.42,c=Math.cos(angle),s=Math.sin(angle);
+  for(const side of [-1,1]){
+    const rim=(height,width)=>{
+      const y=top*.62+height*c-width*s,z=-.35+height*s+width*c;
+      let best=.006,index=-1;
+      for(let i=0;i<coords.length;i+=4){
+        if(side*coords[i]<2.8)continue;
+        const dist=Math.hypot(coords[i+1]-y,coords[i+2]-z);
+        if(dist<best){best=dist;index=i/4}
+      }
+      return index;
+    };
+    const h=top*.15,a=rim(-h,-.065),b=rim(h,-.065),d=rim(-h,.065),e=rim(h,.065);
+    if(Math.min(a,b,d,e)<0)return geo;
+    indices.push(...(side>0?[a,b,d,d,b,e]:[a,d,b,d,e,b]));
+  }
+  return geo.clone().setIndex(indices);
+}
+
+// Symmetric delta wing silhouette. Local +Z points to the nose on both pods.
+function sunChaser(){
+  const canvas=document.createElement('canvas');
+  canvas.width=1536;canvas.height=640;
+  const c=canvas.getContext('2d');
+  c.scale(1.5,1.5);
+  c.translate(743,222);c.scale(.57,.68);c.rotate(-.08);
+  c.fillStyle='#da762b';c.beginPath();c.arc(86,-8,105,0,2*Math.PI);c.fill();
+  c.strokeStyle='#9e532d';c.lineWidth=6;
+  c.beginPath();c.ellipse(12,0,363,68,-.21,0,2*Math.PI);c.stroke();
+  c.fillStyle='#222e3a';
+  c.fill(new Path2D('M-330 0 L-263 -13 L-248 -35 L-214 -35 L-203 -16 L-158 -19 L-174 -139 Q-41 -47 100 -24 Q226 -19 365 0 Q226 19 100 24 Q-41 47 -174 139 L-158 19 L-203 16 L-214 35 L-248 35 L-263 13Z'));
+  c.fillStyle='#e5ecee';c.fill(new Path2D('M-255 0 L-75 -5 L262 0 L-75 5Z'));
+  const tex=new T.CanvasTexture(canvas);
+  tex.colorSpace=T.SRGBColorSpace;tex.premultiplyAlpha=true;tex.anisotropy=8;
   return tex;
 }
 
@@ -184,8 +225,9 @@ function finishModel(model,kind,maps,decals){
       }else if(kind===0&&n==='Solar flare'){
         const cap=mesh.material;
         mesh.material=cap.clone();
-        updates.push(([,,color])=>{
-          mesh.material.color.copy(cap.color);
+        updates.push(([paint,,color])=>{
+          if(paint===3)mesh.material.color.set('#a8b2bc');
+          else mesh.material.color.copy(cap.color);
           if(color)mesh.material.color.set(palette[color][2]);
         });
       }else if(shark&&n==='Brushed steel'){
@@ -278,7 +320,7 @@ function finishModel(model,kind,maps,decals){
   if(kind===0)model.traverse(mesh=>{
     if(mesh.material?.name!=='Race accent')return;
     const accent=mesh.material=mesh.material.clone(),stock=accent.color.clone();
-    updates.push(([paint])=>paint?accent.color.set(paint===1?'#1fc4a0':'#e0212b'):accent.color.copy(stock));
+    updates.push(([paint])=>paint?accent.color.set(paint===3?'#435060':paint===1?'#1fc4a0':'#e0212b'):accent.color.copy(stock));
   });
   const inv=model.matrixWorld.clone().invert();
   model.traverse(mesh=>{
@@ -306,9 +348,15 @@ function finishModel(model,kind,maps,decals){
     geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     mesh.geometry=geo;
     const pod=/Pod/.test(mesh.parent.parent?.name)||/Pod/.test(mesh.parent.name);
+    const podGroup=mesh.parent.name.match(/^Pod([012])$/)??mesh.parent.parent?.name.match(/^Pod([012])$/);
+    let closedPod;
     const wing=/Wing|Tail|Nose|Adjustable/.test(mesh.parent.parent?.name)||/Wing|Tail|Nose/.test(mesh.parent.name);
     const variants=new Map();
     updates.push(([paint,,,brake])=>{
+      if(kind===0&&podGroup&&n==='Solar flare'){
+        if(paint===3)closedPod??=closedForwardGill(geo,coords,Number(podGroup[1]));
+        mesh.geometry=paint===3?closedPod:geo;
+      }
       const key=n==='Torch red'?paint*10+brake:paint;
       // The factory finish of H: teal and gold on white. Wings keep their plain white, only their metal turns gold.
       const own=hybrid&&!key&&(!wing||n==='HV Copper')?hybridLivery(n):null;
@@ -359,6 +407,8 @@ function finishModel(model,kind,maps,decals){
             m.roughness=paint===2?.79:.38;m.metalness=paint===2?.17:.34;
             code='if(abs(q.x)<3.7 || q.y>4.1) diffuseColor.rgb=vec3('+new T.Color(paint===2?'#ce905e':'#383e49').toArray().join(',')+');';
           }
+        }else if(paint===3){
+          m.map=null;m.color.set('#848e98');m.metalness=.94;m.roughness=.145;
         }else if(paint===1){
           if(n==='Ice pearl'){
             m.color.set('#a9b1ba');m.roughness=.26;m.metalness=.6;
@@ -379,23 +429,28 @@ function finishModel(model,kind,maps,decals){
         // Lettering must read left to right on both flanks, so each side has its own map.
         const other=!gt&&m.map?maps[(hybrid?5:7)+paint]:null;
         const area=pods[kind]?.[paint];
-        const emblem=pod&&area&&['Titanium Mist','Forged Carbon','Solar flare'].includes(n)?decals[kind]?.[paint]:null;
+        const emblem=pod&&area&&(['Titanium Mist','Forged Carbon','Solar flare'].includes(n)||(kind===0&&paint===3&&n==='Ice pearl'))?decals[kind]?.[paint]:null;
+        const satinInk=emblem&&kind===0&&paint===3;
         if(emblem){
+          if(satinInk)code+='float inkCoverage=0.;';
           const f=x=>x.toFixed(4);
           code+=`{vec2 e=vec2((q.z-(${f(area.z)}))/${f(area.w)},(q.y*${f(cos)}-abs(q.x)*${f(sin)}-q.z*${f(area.slope)}-(${f(area.s)}))/${f(area.h)});
             vec4 k=q.x>0.?texture2D(emblemLeft,e):texture2D(emblemRight,e);
             float on=smoothstep(.02,.22,q.w)*step(0.,e.x)*step(e.x,1.)*step(0.,e.y)*step(e.y,1.);
+            ${satinInk?'inkCoverage=k.a*on;':''}
             diffuseColor.rgb=mix(diffuseColor.rgb,k.rgb/max(k.a,.004),k.a*on);}`;
         }
         if(other)code='if(q.x>0.) diffuseColor.rgb=diffuse*texture2D(otherSide,vMapUv).rgb;'+code;
         if(code){
+          // Printed graphics stay legible in the dark reflections of the chrome body.
+          const metal=satinInk?'metalnessFactor=mix(metalnessFactor,.24,inkCoverage);':own?.metal??'';
           m.customProgramCacheKey=()=>code;
           m.onBeforeCompile=s=>{
             for(const k in own?.maps)s.uniforms[k]={value:own.maps[k]};
             if(other)s.uniforms.otherSide={value:other};
             if(emblem){s.uniforms.emblemRight={value:emblem[0]};s.uniforms.emblemLeft={value:emblem[1]??emblem[0]}}
             s.vertexShader='attribute vec4 finishPos; varying vec4 q;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nq=finishPos;');
-            s.fragmentShader='varying vec4 q;\n'+Object.keys(own?.maps??{}).map(k=>`uniform sampler2D ${k};\n`).join('')+(other?'uniform sampler2D otherSide;\n':'')+(emblem?'uniform sampler2D emblemRight,emblemLeft;\n':'')+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+code).replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n'+(own?.metal??''));
+            s.fragmentShader='varying vec4 q;\n'+Object.keys(own?.maps??{}).map(k=>`uniform sampler2D ${k};\n`).join('')+(other?'uniform sampler2D otherSide;\n':'')+(emblem?'uniform sampler2D emblemRight,emblemLeft;\n':'')+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+code).replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n'+metal);
           };
         }
         variants.set(key,m);
@@ -409,7 +464,7 @@ function finishModel(model,kind,maps,decals){
 export function installFinish(kart,showcase){
   const maps=[flank(false),flank(true),loadWrap(violetRightURL),loadWrap(ninjagoRightURL),loadWrap(carbonRightURL),loadWrap(rossoRightURL),loadWrap(violetLeftURL),loadWrap(ninjagoLeftURL),loadWrap(carbonLeftURL),loadWrap(rossoLeftURL)];
   const ninjago=[loadDecal(ninjagoPodRightURL),loadDecal(ninjagoPodLeftURL)];
-  const decals={0:[null,[loadDecal(carbonPodURL)],[loadDecal(rossoPodURL)]],2:[null,[loadDecal(violetPodURL)],ninjago]};
+  const decals={0:[null,[loadDecal(carbonPodURL)],[loadDecal(rossoPodURL)],[sunChaser()]],2:[null,[loadDecal(violetPodURL)],ninjago]};
   const cars=['GW-01','GW-02','GW-03','GW-04'].map((name,i)=>{
     const apply=[kart,showcase.preview,showcase.reflection].map(root=>finishModel(root.getObjectByName(name),i,maps,decals));
     const key='gowhispe.finish.v1.'+(i+1);
