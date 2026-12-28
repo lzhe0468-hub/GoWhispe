@@ -5,6 +5,8 @@
 // other way opens the line, and swaps sides once the road has turned the other way. Letting go straightens the bike.
 // A clean finish turns what was earned into nitrous. Touching the rail loses it.
 
+import { PEDAL } from './Cars.js';
+
 // Rear tyre of the kit. hold: how much more cornering a slide allows. angle: how far the rear steps out, in radians.
 // scrub: speed lost per second at full angle. charge: how fast the slide earns nitrous.
 export const tyres = [
@@ -20,6 +22,13 @@ const curves = Array.from({length:41}, (_,i) => {
     start:.24+.06*x, recovery:5+2*x, exitResponse:.6*x};
 });
 export const rearTyre = setup => curves[(setup.rearFriction ?? (120-20*(setup.slip ?? 1)))-80];
+// Seconds from touching the brake to full force. 100 % is what 130 % was up to 2.3.2. The force itself never changes.
+export const brakeTravel = setup => PEDAL * 2 ** ((70 - (setup.brakeSensitivity ?? 100)) / 50);
+// What the rider feels right now: 1 is the push of a half full tank at stock. The shove after a clean slide counts as well.
+export const punch = state => state.spraying ? state.setup.thrust / 1.5 * state.tankPush : state.boostActive > 0 ? .55 : 0;
+// A tyre has one lot of grip. What pushes the bike forward is not there for the bend: the circle of forces, as a game setting.
+const SHARE = .4;
+export const gripLeft = push => Math.sqrt(1 - Math.min(.95, SHARE * push) ** 2);
 export const LEAN_MAX = .79;        // 45°, reached exactly at the cornering limit
 const ARM = .9;                     // seconds a tap waits for the steering
 const STOP = .14;                   // share of top speed needed to keep a slide
@@ -38,9 +47,10 @@ function finish(state, clean) {
   const d = state.drift;
   if (!d.on) return;
   d.on = false; d.armed = 0;
-  d.last = clean && d.time > .35 ? d.charge : 0;
-  d.result = d.last > 0 ? 1 : -1; // shown by the page, which sets it back to 0
-  if (d.last) {
+  const good = clean && d.time > .35; // with a full tank there is nothing to add, but it is still a clean slide
+  d.last = good ? d.charge : 0;
+  d.result = good ? 1 : -1; // shown by the page, which sets it back to 0
+  if (good) {
     state.nitro = Math.min(1, state.nitro + d.last);
     state.boostActive = Math.max(state.boostActive, Math.min(.62, .22 + .24 * d.time));
   }

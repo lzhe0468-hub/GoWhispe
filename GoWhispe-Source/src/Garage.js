@@ -1,12 +1,12 @@
-import { drawInstrument } from './BikeInstrument.js';
+import { drawInstrument, drawBend, drawBeam } from './BikeInstrument.js';
+import { BEND, widest, sprayPoint, launch } from './physics/Preview.js';
 import {explain} from './AeroLesson.js';
 import { t, bindLabels, languagePicker, onLanguageChange } from './i18n.js';
-import {fields, stock, tune, parts, bike, fitAero, suspension, openWheel} from './physics/Setup.js';
+import {fields, stock, tune, fromSaved, parts, bike, fitAero, suspension, openWheel} from './physics/Setup.js';
 import {floorFlow} from './physics/Floor.js';
 import {windTunnel} from './scene/WindTunnel.js';
 import {ramps,rampCss,ranges} from './scene/Ramps.js';
-import { rearTyre } from './physics/Drift.js';
-import { PEDAL } from './physics/Cars.js';
+import { rearTyre, brakeTravel } from './physics/Drift.js';
 import './garage.css';
 
 const scaleKey='gowhispe.lab.scale.v1';
@@ -43,7 +43,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     key=car===1?'deskrace.setup.v1':`gowhispe.gw0${car}.setup.v1`;
     let old;
     try{old=JSON.parse(localStorage.getItem(key))}catch{}
-    saved=setups.get(car)??tune({...old,car});
+    saved=setups.get(car)??tune(fromSaved({...old,car}));
     apply();
     caption();
   }
@@ -75,11 +75,11 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
       </section>
       <section class="lab-form">
         <h2>Setup <button id="stock">Reset to stock</button></h2>
-        <nav class="systems"><button data-part="0">Aerodynamics</button><button data-part="1">Chassis</button><button data-part="3">Rear friction</button><button data-part="4">Brake sensitivity</button><button data-part="2">Power</button><button data-part="5">Power</button></nav>
+        <nav class="systems"><button data-part="0">Aerodynamics</button><button data-part="1">Chassis</button><button data-part="3"><span>Rear friction</span><output></output></button><button data-part="4"><span>Brake sensitivity</span><output></output></button><button data-part="2">Power</button><button data-part="5"><span>Nitrous</span><output></output></button></nav>
         <section data-field="0" class="aero-kit">
           ${parts.map(([k,title,choices])=>`<div><span>${title}</span><div role="group" aria-label="${title}">${choices.map((name,i)=>`<button data-kit="${k}" data-choice="${i}">${name}</button>`).join('')}</div></div>`).join('')}
         </section>
-        ${[['rearFriction','Rear friction',80,120,'Target drift angle'],['brakeSensitivity','Brake sensitivity',50,150,'Full pressure']].map(([k,title,min,max,metric],i)=>`
+        ${[['rearFriction','Rear friction',80,120,'Target drift angle','Looser','Steadier','<div class="trade"><div><span>Nitrous earned</span><strong id="trade-charge"></strong></div><div><span>Speed lost in a slide</span><strong id="trade-scrub"></strong></div></div>'],['brakeSensitivity','Brake sensitivity',50,150,'Full pressure','Gentle','Sharp','']].map(([k,title,min,max,metric,low,high,trade],i)=>`
           <section data-field="${3+i}" class="bike-control">
             <div class="instrument">
               <canvas id="plot-${k}" width="720" height="440" aria-hidden="true"></canvas>
@@ -88,25 +88,25 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
             <div class="adjust">
               <label for="${k}">${title}<output id="out-${k}"></output></label>
               <input type="range" id="${k}" min="${min}" max="${max}" step="1" aria-describedby="hint-${k}">
-              <div class="marks"><span>${min}%</span><span>Stock 100%</span><span>${max}%</span></div>
-              <p id="hint-${k}"></p>
+              <div class="marks"><span><b>${low}</b> ${min}%</span><span>Stock 100%</span><span><b>${high}</b> ${max}%</span></div>
+              ${trade}<p id="hint-${k}"></p>
             </div>
           </section>`).join('')}
         <section class="bike-control power-panel" data-field="5">
-          <div class="instrument boost">
-            <div class="bottle">
-              <div class="tank"><i></i><b>N₂O</b></div>
-              <input id="flow" type="range" min="${flowMin}" max="${flowMax}" step="${flowStep}" aria-orientation="vertical">
-              <div class="levels"><span>${flowMax}</span><span>100</span><span>${flowMin}</span></div>
-            </div>
-            <div class="jet">
-              <canvas id="plot-flow" width="320" height="490" aria-hidden="true"></canvas>
-              <div class="reading"><span>Flame length</span><strong id="jet-length"></strong></div>
-            </div>
+          <div class="pair">
+            <strong id="tank-time" data-tip="tank"></strong>
+            <figure>
+              <canvas id="plot-flow" width="440" height="420" aria-hidden="true"></canvas>
+              <figcaption><span data-tip="spray">Bend · spray from</span><strong id="fact-bend"></strong></figcaption>
+            </figure>
+            <figure>
+              <canvas id="plot-launch" width="240" height="420" aria-hidden="true"></canvas>
+              <figcaption><span data-tip="launch">Straight · 0–100</span><strong id="fact-launch"></strong></figcaption>
+            </figure>
           </div>
           <div class="adjust">
-            <label for="flow">Nitrous flow rate<output id="flow-value"></output></label>
-            <div class="reading"><span>Full tank</span><strong id="tank-time"></strong></div>
+            <input id="flow" type="range" min="${flowMin}" max="${flowMax}" step="${flowStep}" aria-label="Nitrous flow rate">
+            <div class="marks"><span>Gentle</span><span>Stock</span><span>Fierce</span></div>
           </div>
         </section>
         ${fields.map(([k,title,min,max,step])=>{const [group,head,tip,after='']=layout[k];return `
@@ -178,7 +178,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   };
   function showHandling(){
     const angle=rearTyre(draft).angle;
-    const travel=PEDAL*2**((100-draft.brakeSensitivity)/50);
+    const travel=brakeTravel(draft);
     for(const k of controls){
       const tyre=k==='rearFriction',v=draft[k];
       get(k).value=v;
@@ -187,16 +187,37 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
       const notes=tyre?['Slides sooner · faster nitrous charge','Standard drift and recovery','Quicker recovery · less speed loss']:
         ['Gentler onset · same maximum force','Standard onset · same maximum force','Faster onset · same maximum force'];
       get('hint-'+k).textContent=t(notes[1+Math.sign(v-100)]);
-      drawInstrument(get('plot-'+k),tyre?'tyre':'brake',tyre?angle:travel,tyre?rearTyre({rearFriction:100}).angle:PEDAL);
+      drawInstrument(get('plot-'+k),tyre?'tyre':'brake',tyre?angle:travel,tyre?rearTyre({rearFriction:100}).angle:brakeTravel({}));
       get(k).style.setProperty('--fill',((v-get(k).min)/(get(k).max-get(k).min)*100)+'%');
+    }
+    const stockTyre=rearTyre({rearFriction:100}),tyreNow=rearTyre(draft);
+    get('trade-charge').textContent=(tyreNow.charge/stockTyre.charge).toFixed(2)+'×';
+    get('trade-scrub').textContent=(tyreNow.scrub/stockTyre.scrub).toFixed(2)+'×';
+    // The whole setup stays in view, whichever page is open.
+    for(const [part,v] of [[3,draft.rearFriction],[4,draft.brakeSensitivity],[5,draft.shot]]){
+      const out=panel.querySelector(`[data-part="${part}"] output`);
+      out.textContent=v+'%';out.classList.toggle('changed',v!==100);
     }
     const flow=get('flow');
     flow.value=draft.shot;
-    flow.parentElement.style.setProperty('--fill',((draft.shot-flow.min)/(flow.max-flow.min)*100)+'%');
-    get('flow-value').textContent=draft.shot+'%';
-    get('tank-time').textContent=draft.duration.toFixed(2)+' s';
-    get('jet-length').textContent=(draft.shot/100).toFixed(2)+'×';
-    drawInstrument(get('plot-flow'),'jet',draft.shot/100);
+    flow.ariaValueText=draft.shot+'%';
+    const power=flow.closest('.power-panel');
+    power.style.setProperty('--fill',((draft.shot-flow.min)/(flow.max-flow.min)*100)+'%');
+    power.style.setProperty('--at',(draft.shot-flow.min)/(flow.max-flow.min));
+    get('tank-time').textContent=draft.duration.toFixed(1)+' s';
+    // Both facts come from the race's own numbers, for the road width of the chosen circuit.
+    const width=physics.trackWidth,plain=tune({car:draft.car}),from=sprayPoint(draft,width),path=[];
+    widest(draft,width,from,path);
+    // The line has the colour of the light on this T's own finish.
+    const light=kart.kartRoot.getObjectByName('NitroLine')?.material.uniforms?.colour?.value,colour=light?'#'+light.getHexString():'#ff5a26';
+    const push=draft.thrust/1.5,stockPush=plain.thrust/1.5;
+    drawBend(get('plot-flow'),{...BEND,width,path,from,stock:sprayPoint(plain,width),push,colour});
+    drawBeam(get('plot-launch'),{push,stock:stockPush,colour});
+    get('fact-bend').textContent=Math.round(from*100)+'%';
+    // The seconds go from white at the slowest flow to red at the quickest.
+    const time=launch(draft),slow=launch(tune({...draft,shot:+flow.min})),quick=launch(tune({...draft,shot:+flow.max}));
+    get('fact-launch').textContent=time.toFixed(2)+' s';
+    get('fact-launch').style.setProperty('--heat',(slow-time)/(slow-quick)*100+'%');
   }
   get('flow').oninput=e=>{
     draft=tune({...draft,shot:+e.target.value});
@@ -373,7 +394,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   const note=document.createElement('em');note.className='earned';note.setAttribute('aria-live','polite');meter.append(note);
   let noteTimer;
   function earned(d){
-    note.textContent=d.result>0?'+'+Math.round(d.last*100):t('Lost');
+    note.textContent=d.result>0?(Math.round(d.last*100)?'+'+Math.round(d.last*100):t('Tank full')):t('Lost');
     note.classList.toggle('lost',d.result<0);note.classList.add('on');
     clearTimeout(noteTimer);noteTimer=setTimeout(()=>note.classList.remove('on'),1100);
   }

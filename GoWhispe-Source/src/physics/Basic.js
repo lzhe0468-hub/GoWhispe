@@ -65,13 +65,13 @@ export function basicAutoSpeed(state, frame, car, dt, length, curvatureAt) {
 
 // Speed after one step with the player driving.
 export function basicSpeed(state, frame, car, throttle, dt) {
-  const setup = state.setup, aero = setup.basic, v = state.speed;
+  const setup = state.setup, aero = setup.basic, v = state.speed, thrust = setup.thrust * (state.tankPush ?? 1);
   const slope = MathUtils.clamp(1 + slopeDelta(frame.slope) * 0.45, 0.88, 1.10);
   const aeroSpeed = Math.min(1, Math.max(0, v) * aero.top / car.top);
   const turnLoad = Math.min(1, Math.abs(frame.signedCurvature) / 8);
   const corner = 1 + (aero.grip / aero.top - 1) * aeroSpeed ** 2 * turnLoad;
   const ceiling = (state.boostActive > 0
-    ? car.boost * aero.top * (state.spraying ? 1 + 0.3 * (setup.thrust - 1) : 1)
+    ? car.boost * aero.top * (state.spraying ? 1 + 0.3 * (thrust - 1) : 1)
     : car.top) * slope * corner;
   const ease = (speed) => MathUtils.lerp(speed, ceiling, 1 - Math.exp(-8.5 * dt));
   if (throttle === 0) {
@@ -83,7 +83,7 @@ export function basicSpeed(state, frame, car, throttle, dt) {
     return next > ceiling ? ease(next) : next;
   }
   const engine = throttle > 0
-    ? (v < -0.01 ? 1.25 : state.spraying ? car.accel + 0.23 * setup.thrust : state.boostActive > 0 ? 0.36 : car.accel) * throttle
+    ? (v < -0.01 ? 1.25 : state.spraying ? car.accel + 0.23 * thrust : state.boostActive > 0 ? 0.36 : car.accel) * throttle
     : (v > 0.01 ? 1.35 : 0.19) * throttle;
   const next = v + (engine - frame.slope * 0.22) * dt;
   return next > ceiling ? ease(next) : Math.max(-0.12 * state.topSpeedMultiplier, next);

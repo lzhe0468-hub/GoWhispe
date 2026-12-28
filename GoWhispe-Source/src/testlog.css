@@ -18,6 +18,14 @@
 #test-log th{border:0;color:#bdbcb8;font-weight:500}
 #test-log td small{display:block;color:var(--dim);font-size:12px}
 #test-log b{font-size:16px;font-weight:650}
+#test-log .feel{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px;margin:8px 0 4px;padding:12px 0}
+#test-log .feel small{display:block;margin-top:3px;color:var(--dim);font-size:14px}
+#test-log .feel div{display:flex;gap:6px}
+#test-log .feel button{width:44px;height:44px;border:1px solid #ffffff3d;border-radius:10px;background:#ffffff14;color:var(--text);font:600 17px/1 var(--sans);cursor:pointer}
+#test-log .feel button:hover{background:#ffffff26}
+#test-log .feel button[aria-pressed=true]{background:var(--text);color:#17191d}
+#test-log .bike th{white-space:normal;vertical-align:bottom;min-width:44px;max-width:76px;line-height:1.25}
+#test-log p.verdict{margin:14px 0;font-size:16px;line-height:1.7;color:var(--text)}
 #test-log .faster{color:#8fd3a0}
 #test-log .slower{color:#ff9a80}
 #test-log p{margin:10px 0 0;color:var(--dim)}

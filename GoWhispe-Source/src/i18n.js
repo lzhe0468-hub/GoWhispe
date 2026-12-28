@@ -1,7 +1,7 @@
 const zh = {
   "AFTERFALL":"终末纪元","GULF STORM":"海湾风暴","WINTER FESTIVAL":"冬星庆典","Normal":"正常","Always on":"固定开启",
   "Random events have a 20% chance at each start and last 24 seconds. Visual only.":"每次发车有 20% 概率触发随机场景，持续 24 秒。仅改变画面。",
-  "Flame length":"尾焰长度","Full tank":"满罐时长",
+  "Tank full":"已满","Bend · spray from":"弯道 · 开喷点","Straight · 0–100":"直道 · 0–100","Looser":"更滑","Steadier":"更稳","Gentle":"柔和","Sharp":"灵敏","Fierce":"猛烈","Nitrous earned":"蓄氮速度","Speed lost in a slide":"漂移掉速","Full tank":"满罐时长",
   "SUN CHASER":"协和逐日","Rear friction":"后轮摩擦","Brake sensitivity":"刹车灵敏度","Handling":"操控",
   "Target drift angle":"目标漂移角","Full pressure":"刹车满压","Stock 100%":"原厂 100%",
   "Slides sooner · faster nitrous charge":"更易起漂，蓄氮更快","Quicker recovery · less speed loss":"回正更快，漂移掉速更少","Standard drift and recovery":"原厂起漂与回正响应",

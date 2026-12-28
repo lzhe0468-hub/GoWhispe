@@ -22,6 +22,7 @@ import { installSettings, effectsChannel } from './Settings.js';
 import { createHomePlace } from './scene/HomePlace.js';
 import { createBestLapGhost } from './BestLapGhost.js';
 import { KMH, WARNING } from './physics/Cars.js';
+import { punch } from './physics/Drift.js';
 
 import { BASIC_KMH } from './physics/Basic.js';
 import * as THREE from 'three';
@@ -1028,16 +1029,22 @@ async function initApp() {
   });
 
   // T sits lower and closer. The view swings a little with the slide, widens on speed/nitro for sprint rush, and from inside the world tilts with the lean.
-  const bikeView = { swing: 0, pull: 0, fov: 0, up: new THREE.Vector3() };
+  // The nitrous view follows the push itself: a full tank hits hard and fades as the pressure drops. kick is the first shove.
+  const bikeView = { swing: 0, pull: 0, fov: 0, kick: 0, shake: 0, sprayed: false, up: new THREE.Vector3() };
+  const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   function updateBikeCamera(dt, elapsedTime, st, inside, shakeRight, shakeUp) {
     const ease = (rate) => (isScreenshotMode ? 1 : 1 - Math.exp(-dt * rate)), lean = st.lean?.angle ?? 0;
-    const boosting = st.spraying || st.boostActive > 0;
+    const push = punch(st), boosting = push > 0, calm = calmMotion.matches;
+    if (st.spraying && !bikeView.sprayed && !calm) bikeView.kick = Math.max(bikeView.kick, push);
+    bikeView.sprayed = st.spraying;
+    bikeView.kick *= Math.exp(-dt * 4.5);
+    bikeView.shake = calm || !st.spraying ? 0 : (Math.sin(elapsedTime * 71) + .6 * Math.sin(elapsedTime * 113)) * Math.max(0, push - .6);
     const speedRatio = Math.min(1.4, Math.abs(st.speed) / Math.max(0.05, st.topSpeed || 0.15));
     const speedFov = Math.max(0, speedRatio - 0.55) * 3.5;
-    const boostFov = boosting ? (inside ? 6.5 : 5.5) : 0;
-    const targetFovOffset = Math.min(inside ? 8.5 : 7.5, speedFov + boostFov);
+    const boostFov = (inside ? 7.5 : 6) * push + (inside ? 4 : 3) * bikeView.kick;
+    const targetFovOffset = Math.min(inside ? 15 : 12, speedFov + boostFov);
     bikeView.swing += ((st.driftAngle || 0) * (inside ? .38 : .30) - bikeView.swing) * ease(5);
-    bikeView.pull += ((boosting ? 1 : 0) - bikeView.pull) * ease(boosting ? 8 : 3.5);
+    bikeView.pull += (push - bikeView.pull) * ease(boosting ? 8 : 3.5);
     bikeView.fov += (targetFovOffset - bikeView.fov) * ease(boosting ? 8 : 3.5);
     if (Math.abs(camera.fov - (baseFov + bikeView.fov)) > 0.02) {
       camera.fov = baseFov + bikeView.fov;
@@ -1048,10 +1055,10 @@ async function initApp() {
     if (inside) {
       camera.position.copy(st.position).addScaledVector(camForward, .0008).addScaledVector(st.normal, .0030 + st.hopHeight * .38)
         .addScaledVector(st.right, Math.sin(lean) * .0011 + shakeRight).addScaledVector(st.normal, shakeUp);
-      _camDesiredLook.copy(camera.position).addScaledVector(camForward, .03).addScaledVector(st.normal, -.0010);
+      _camDesiredLook.copy(camera.position).addScaledVector(camForward, .03).addScaledVector(st.normal, -.0010 + .0007 * bikeView.pull); // the nose comes up with the push
       bikeView.up.copy(st.normal).applyAxisAngle(camForward, lean * .62);
     } else {
-      camera.position.copy(st.position).addScaledVector(camForward, -.0112 - .0010 * bikeView.pull).addScaledVector(st.normal, .0045 - .0002 * bikeView.pull + st.hopHeight * .38)
+      camera.position.copy(st.position).addScaledVector(camForward, -.0112 - .0014 * bikeView.pull - .0008 * bikeView.kick).addScaledVector(st.normal, .0045 - .0002 * bikeView.pull + st.hopHeight * .38)
         .addScaledVector(st.right, shakeRight).addScaledVector(st.normal, shakeUp);
       _camDesiredLook.copy(st.position).addScaledVector(camForward, .014).addScaledVector(st.normal, .0015 + st.hopHeight * .22);
       bikeView.up.set(0, .5, 0).addScaledVector(st.normal, .5).normalize().applyAxisAngle(camForward, lean * .16);
@@ -1082,6 +1089,7 @@ async function initApp() {
     if (bikeView.fov !== 0 || camera.fov !== baseFov) {
       bikeView.fov = 0;
       bikeView.pull = 0;
+      bikeView.kick = 0;
       camera.fov = baseFov;
       camera.updateProjectionMatrix();
     }
@@ -2884,7 +2892,7 @@ async function initApp() {
 
     // 4. Update the chase or cockpit camera.
     updateCamera(dt, elapsedTime, st);
-    bike.seat(camera, activeCameraMode === 2);
+    bike.seat(camera, activeCameraMode === 2, bikeView.pull + bikeView.kick, bikeView.shake);
     if(activeTrackId==='suzuka_gp'){
       if(isScreenshotMode && urlParams.has('district')){
         camera.position.set(.014,.291,-.214);

@@ -57,6 +57,47 @@ game.setAutopilot(false);game.clearTouchKeys();game.resetToStart();game.notifyLi
 for(let i=0;i<600;i++){drive(game);game.stepPhysics(1/60);log.update(s)}
 game.resetToStart();log.update(s);
 assert.equal(laps.length,before);
+// T: its own three settings tell kits apart, laps with nitrous count, and each slide is measured.
+function slideRace(kit,{hold=40,rail=false}={}){
+  const from=laps.length;let on=0,starts=0,was=false,full=0,held=0;
+  game.clearTouchKeys();game.setBrakeHeld(false);s.setup=tune({car:5,...kit});game.resetToStart();log.update(s);game.notifyLightsOut();
+  for(let i=0,n=0;i<20000&&!s.raceFinished;i++){
+    drive(game,.95,{});game.setBrakeHeld(false);
+    const turn=game.sampleTrackAtArcLength(s.s+.02).turn,side=Math.sign(turn);
+    if(Math.abs(turn)>4&&n<hold&&(rail||side*s.lateralOffset<.0055)){
+      if(!s.drift.on)game.tapDrift();
+      const out=rail&&n>25;game.setTouchKey('right',(side>0)!==out);game.setTouchKey('left',(side<0)!==out);
+      if(n===10)game.setBrakeHeld(true);
+      n++;
+    }else if(Math.abs(turn)<=4)n=0;
+    game.setNitroHeld(!s.drift.on&&s.throttle>0&&s.nitro>.5);
+    game.stepPhysics(1/60);log.update(s);
+    if(s.raceFinished)break;
+    if(s.drift.on){on++;if(!was)starts++;if(1-s.nitro-s.drift.charge<1e-6)full++;if(s.throttle<0)held++}
+    was=s.drift.on;
+  }
+  game.setNitroHeld(false);game.setBrakeHeld(false);
+  const now=laps.slice(from),sum=f=>now.reduce((a,l)=>a+f(l),0);
+  assert.equal(now.length,3);
+  assert(Math.abs(sum(l=>l.slides)-starts)<=1,'every slide is counted once');
+  assert(Math.abs(sum(l=>l.slides*(l.slide??0))-on/60)<.5,'slide seconds '+[sum(l=>l.slides*(l.slide??0)),on/60]);
+  assert(Math.abs(sum(l=>l.full)-full/60)<.1&&Math.abs(sum(l=>l.trail)-held/60)<.1);
+  assert(now.every(l=>l.race===now[0].race));
+  return now;
+}
+const calm=slideRace({}),loose=slideRace({rearFriction:80}),soft=slideRace({brakeSensitivity:50,shot:60}),rough=slideRace({},{rail:true,hold:200});
+assert(calm[1].slides>3&&calm[1].trail>0&&calm[1].nitro>0&&calm.every(l=>l.lost===0));
+assert(rough.some(l=>l.lost>0),'the rail takes a slide');
+const sets=compareKits([...calm,...loose,...soft]);
+assert.equal(sets.length,3);assert(sets.every(r=>r.n===2)&&sets.filter(r=>r.stock).length===1);
+assert.equal(kitText(loose[0].kit),'Rear friction 80%');assert.equal(kitText(calm[0].kit),'原厂');
+assert.equal(compareKits(calm.map(({kit:{rearFriction,...kit},...l})=>({...l,kit}))).length,0); // T laps from before the sliders
+assert.equal(compareKits(calm.map(l=>({...l,feel:4})))[0].avg_feel,4);
+// Laps from before T's last change in driving stay listed but are not compared.
+assert.equal(compareKits([...calm.map(({scale,...l})=>l),...calm.map(l=>({...l,scale:3}))]).length,0);
+assert(calm.every(l=>l.scale===4&&l.rescue>=0&&l.rescue<=l.lift+.1&&(l.level===null||l.level>.4&&l.level<=1))&&calm.some(l=>l.level),'the rider here starts to spray above half');
+assert(!('slides' in stock[0])&&!('rearFriction' in stock[0].kit),'the other cars are logged as before');
+console.log('T',sets.map(r=>[kitText(r.kit),+r.best.toFixed(2),+r.avg_slide.toFixed(2),+r.avg_drop.toFixed(1),+r.avg_full.toFixed(2),r.avg_gap]));
 game.setBasic(true);
 const basic=race({floor:2},{lift:false});
 assert(basic[1].mode==='basic'&&basic[1].load===.562&&basic[1].top<200);

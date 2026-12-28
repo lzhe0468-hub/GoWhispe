@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { punch } from '../physics/Drift.js';
 import { paintCocoon, prepareShell, tintGlass, cocoonPaints, numberFonts } from './CocoonPaint.js';
 export { cocoonPaints, numberFonts };
 
@@ -121,9 +122,9 @@ export function createBike(model, scene, kartRoot) {
     spin += state.speed*dt/(scale.x*.0019);
     front.rotation.set(spin, 0, 0); rear.rotation.x = spin;
     front.rotation.order = 'YXZ'; front.rotation.y = THREE.MathUtils.clamp((state.steerAngle || 0)*.35-angle*.55, -.30, .30);
-    const u = nitro().uniforms, burning = state.spraying || state.boostActive > 0;
+    const u = nitro().uniforms, push = state.setup ? punch(state) : 0;
     if (u) {
-      glow += ((burning ? 1 : 0)-glow)*(1-Math.exp(-10*dt));
+      glow += (push-glow)*(1-Math.exp(-10*dt));
       u.charge.value = state.nitro; u.earning.value = state.drift?.on ? state.drift.charge : 0; u.burn.value = glow;
       // The lab and the garage share this material, so the tail light is only driven while racing.
       tail.emissiveIntensity = 1.5+glow*3+(state.pedal > 0 ? 1.2 : 0);
@@ -139,16 +140,18 @@ export function createBike(model, scene, kartRoot) {
     Q.copy(kartRoot.quaternion).multiply(model.parent.quaternion);
     P.set(0, 0, -.0048*scale.x).applyAxisAngle(R.set(0, 1, 0), state.driftAngle || 0).applyQuaternion(kartRoot.quaternion).add(kartRoot.position);
     if (hard > .05 && Math.abs(state.speed) > .02) marks.add(P, state.right, state.normal, .00027*(1+.2*hard), hard); else marks.lift();
-    const burning = state.spraying || state.boostActive > 0;
+    const push = punch(state);
     P.set(0, 4.2, -6.9).multiplyScalar(.001).applyMatrix4(model.parent.matrixWorld);
-    trail.update(dt, P, state.right, burning && Math.abs(state.speed) > .03 ? 1 : 0, nitro().uniforms?.colour.value);
+    trail.update(dt, P, state.right, Math.abs(state.speed) > .03 ? push : 0, nitro().uniforms?.colour.value);
   }
   // Seen from inside: the frame stays still and the world tilts.
-  function seat(camera, show) {
+  // shove: how far the push presses the rider back, shake: the fine tremble that comes with it.
+  function seat(camera, show, shove = 0, shake = 0) {
     cabin.visible = show && on; if (show) shade.visible = false;
     if (!cabin.visible) return;
     const k = .001*scale.x*GROW;
-    cabin.scale.setScalar(k); cabin.quaternion.copy(camera.quaternion).multiply(turnRound); cabin.position.copy(camera.position);
+    cabin.scale.setScalar(k); cabin.quaternion.copy(camera.quaternion).multiply(turnRound); cabin.position.copy(camera.position)
+      .add(P.set(shake*.012*k, (shake*.02-shove*.10)*k, -shove*.34*k).applyQuaternion(camera.quaternion));
   }
   function reset() { marks.clear(); trail.clear(); }
   return { pose, road, seat, reset, cabin, get on() { return model.visible; } };
@@ -203,7 +206,7 @@ function createTrail() {
       mesh.visible = points.some(q => q.power); if (!mesh.visible) return;
       if (colour) mesh.material.uniforms.colour.value.copy(colour);
       for (let i = 0; i < N; i++) {
-        const q = points[Math.min(i, points.length-1)], w = .00026*Math.max(0, q.life);
+        const q = points[Math.min(i, points.length-1)], w = .00026*(.5+.5*q.power)*Math.max(0, q.life);
         pos.set([q.p.x-q.r.x*w, q.p.y-q.r.y*w, q.p.z-q.r.z*w, q.p.x+q.r.x*w, q.p.y+q.r.y*w, q.p.z+q.r.z*w], i*6);
         a[i*2] = a[i*2+1] = i < points.length ? Math.max(0, q.life)*q.power : 0;
       }

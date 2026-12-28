@@ -1,5 +1,5 @@
-import { tune, suspension, bike } from './Setup.js';
-import { rearTyre, freshDrift, resetBike, tapDrift, failDrift, driftHold, stepDrift, driftYaw, stepLean } from './Drift.js';
+import { tune, suspension, bike, tankPush } from './Setup.js';
+import { rearTyre, brakeTravel, punch, gripLeft, freshDrift, resetBike, tapDrift, failDrift, driftHold, stepDrift, driftYaw, stepLean } from './Drift.js';
 import {performance as carPerformance, cornerSpeed, overLimit, brakeForce, brakingSpeed, brakingDistance, PEDAL} from './Cars.js';
 import { BASIC_FULL, basicCar, basicCurvatures, basicAutoSpeed, basicSpeed, basicExitPush } from './Basic.js';
 import * as THREE from 'three';
@@ -342,7 +342,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     turnRight: 0.0, // +1 for D/Right, -1 for A/Left
     steerSmooth: 0.0, // Progressive smoothed manual steering input
     steerAngle: 0.0, // Front wheel steering angle in radians (+0.45 Left A, -0.45 Right D)
-    setup: tune(), drift: freshDrift(), lean: { angle: 0, rate: 0 }, nitro: 1, spraying: false, throttle: 0, pedal: 0,
+    setup: tune(), drift: freshDrift(), lean: { angle: 0, rate: 0 }, nitro: 1, tankPush: 1, spraying: false, throttle: 0, pedal: 0,
     pitch:{angle:0,rate:0}, roll:{angle:0,rate:0},
     topSpeedMultiplier: 1.0,
     basic: false, // set through setBasic()
@@ -676,8 +676,9 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     const pace=state.topSpeedMultiplier;
     const car=carPerformance(setup,pace);
     const two=bike(setup.car); // T: leans and drifts, on the physical limits in both modes
-    const hold=two?driftHold(state,setup):1;
-    if(hold>1){car.grip*=hold;car.aero*=hold;}
+    // Spraying in a bend takes grip from T. In Basic the car slows for bends by itself, so there it would only brake.
+    const hold=two?driftHold(state,setup)*(state.spraying&&!basic?gripLeft(punch(state)):1):1;
+    if(hold!==1){car.grip*=hold;car.aero*=hold;}
     const old=basic&&!two?basicCar(racingProfile,setup,pace):null;
     state.topSpeed=old?BASIC_FULL:car.top;
     const steerResponseRate = old?old.steer:12*setup.response;
@@ -772,10 +773,11 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
 
     state.throttle = throttle;
     // The brake builds up while the key is held, so a tap only trims the speed. T uses this in both modes.
-    const travel = two ? PEDAL * 2 ** ((100 - (setup.brakeSensitivity ?? 100)) / 50) : PEDAL;
+    const travel = two ? brakeTravel(setup) : PEDAL;
     state.pedal = throttle < 0 ? Math.min(1, state.pedal + clampedDt / travel) : 0;
     state.spraying = nitroHeld && !isAiCruise && !state.countdownLocked && !state.raceFinished &&
       throttle>0 && state.nitro>0 && state.speed>=0;
+    state.tankPush = two ? tankPush(state.nitro) : 1; // only T's push follows how full the tank is
     if(state.spraying){
       state.nitro = Math.max(0,state.nitro-clampedDt/setup.duration);
       state.boostActive=Math.max(state.boostActive,clampedDt);
@@ -804,7 +806,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       state.speed = Math.max(assist, v - (brakeForce(car, v) + air) * clampedDt);
     } else if (throttle > 0) {
       const extra = two
-        ? (state.spraying ? 0.072 * setup.thrust : state.boostActive > 0 ? 0.058 : 0)
+        ? (state.spraying ? 0.072 * setup.thrust * state.tankPush : state.boostActive > 0 ? 0.058 : 0)
         : (state.spraying ? 0.04 * setup.thrust : state.boostActive > 0 ? 0.04 : 0);
       const drive = state.speed < -0.005
         ? brakeForce(car, v)
@@ -1226,6 +1228,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     stepPhysics,
     sampleTrackAtArcLength,
     safeSpeed,
+    get trackWidth() { return halfTrackW * 2; },
     setTrack,
     teleportToSector,
     resetToStart,

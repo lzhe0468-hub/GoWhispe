@@ -1,5 +1,14 @@
 const say=(zh,en)=>document.documentElement.lang==='zh-CN'?zh:en;
 const tips={
+  tank:['满罐能够喷射的秒数','Seconds a full tank lasts',
+    '一直按住 Shift，从满罐喷到空要多久。喷射率越大，空得越快。',
+    'How long a full tank lasts with Shift held down. The bigger the flow, the sooner it is empty.'],
+  spray:['弯道 · 喷射率越高，越难在漂移时用上氮气','Bends · A big flow is hard to use while drifting',
+    '喷得越猛，弯里剩下的抓地力越少，只能更晚喷，这是高喷射率的代价。满罐时，过了这个位置再喷，车能干净地出弯，再早就会被推到外侧护栏。空心圆是原厂的位置。这里按 90 度弯、从中线入弯来算，路宽用现在选的赛道。真实的弯有长有短，适合拿来比较喷射率，不是每个弯的准确位置。',
+    'The harder it pushes, the less grip is left for the bend, so you have to wait longer. That is the price of a big flow. With a full tank, spray from this point on and the bike comes out clean. Any earlier and it is pushed into the outer rail. The empty ring is the factory setup. Worked out for a 90 degree bend entered on the centre line, with the road width of the chosen circuit. Real bends differ, so use it to compare flows, not as the exact spot in every bend.'],
+  launch:['直道 · 喷射率越低，直线加速越弱','Straights · A small flow is weak in a straight line',
+    '低喷射率在弯里好用，代价是直道上推得不够猛。这里是从起步加速到 100 km/h 的时间：灯灭后按住 W 和 Shift，用开局自带的 30% 氮气，越短，喷出来那一下越猛。光条旁的短线是原厂的长度。',
+    'A small flow is handy in bends. The price is a softer push on the straights. This is the time from the grid to 100 km/h, holding W and Shift from lights out with the 30% of nitrous you start with. The shorter it is, the harder the kick. The short mark beside the light is the factory length.'],
   q:['Q 准则 · 哪里有涡？','Q criterion · Where is the swirl?',
     '在不可压流动中，Q > 0 表示局部旋转强于变形。这里用无量纲 Q* 显示模拟涡核，蓝色较低，红色较高。固定风速和阈值，对比尾翼两端的颜色。红色多不能单独证明阻力更大。',
     'For incompressible flow, Q > 0 means rotation dominates strain. This preview colors modeled vortex cores by normalized Q*: blue is lower, red higher. Compare the wingtips at equal wind and threshold. Red alone cannot tell you drag.'],

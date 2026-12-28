@@ -27,6 +27,9 @@ export const fields = [
   ['damping','Damping ratio ζ',35,110,5,'%'],
   ['shot','Nitrous flow rate',60,150,5,'%']
 ];
+// T's nitrous. 100 % is the strength that 150 % had up to 2.3.2. A tank always holds the same push: a small flow spreads it
+// out, a big one gives it all at once. What a big one costs is grip in the bends, see gripLeft in Drift.js.
+export const flowAt=shot=>({duration:300/shot,thrust:1.5*shot/100});
 // T has a kit of its own: a rear tyre for drifting, and the nitrous flow every car has.
 export const slips = ['Drift tyre',['Grip','Balanced','Loose']];
 export const bike = car => car===5;
@@ -38,6 +41,7 @@ export function tune(input = {}) {
     setup.rearFriction=percent(input.rearFriction,80,120,120-20*legacy);
     setup.brakeSensitivity=percent(input.brakeSensitivity,50,150,100);
     setup.slip=Math.round((120-setup.rearFriction)/20); // nearest kit for older readers
+    setup.scale=2;
   }
   for (const [key,,min,max,step] of fields) {
     const v = Number.isFinite(input?.[key]) ? input[key] : stock[key];
@@ -59,7 +63,18 @@ export function tune(input = {}) {
   return {...setup,...(openWheel(setup.car)&&{air:front.air}),cd,load,balance,turnIn,rear,front,grip,top:topSpeed(cd),basic,
     response: Math.sqrt(spring/100)*(1-(damping-70)*.002),
     curb:1+(spring-100)*.006+Math.abs(damping-70)*.005,
-    duration:450/shot, thrust:shot/100};
+    duration:450/shot, thrust:shot/100, ...(bike(setup.car)&&flowAt(shot))};
+}
+// T's tank works by pressure: a full one pushes hardest, a nearly empty one is soft. The tank empties at the same rate
+// either way, so when to spray matters. A real bottle would also flow slower when low, which would even it out again.
+export const TANK={empty:.7,full:1.3};
+export const tankPush=level=>TANK.empty+(TANK.full-TANK.empty)*level;
+// T setups kept by 2.3.2 and earlier: brake 130 % and flow 150 % of that scale are 100 % now. An untouched one stays stock.
+export function fromSaved(saved){
+  if(!saved||!bike(saved.car)||saved.scale===2)return saved;
+  const old=tune(saved);
+  if(old.rearFriction===100&&old.brakeSensitivity===100&&old.shot===100)return old;
+  return {...old,brakeSensitivity:old.brakeSensitivity-30,shot:old.shot/1.5};
 }
 const topSpeed=cd=>Math.cbrt(.57072/cd);
 // Drag, downforce and front-rear balance, relative to the original twin front, standard pods, rear and floor.

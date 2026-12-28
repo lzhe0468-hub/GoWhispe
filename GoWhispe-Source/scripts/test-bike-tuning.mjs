@@ -3,19 +3,20 @@ import {readFileSync} from 'node:fs';
 import {buildCoasterTrack} from '../src/scene/CoasterTrackBuilder.js';
 import {buildWinterSplineData} from '../src/scene/TrackPresets.js';
 import {createKartPhysicsController} from '../src/physics/KartPhysicsController.js';
-import {tune} from '../src/physics/Setup.js';
+import {tune,fromSaved,stock,tankPush} from '../src/physics/Setup.js';
 import {KMH} from '../src/physics/Cars.js';
 import {drive} from '../src/physics/Driver.js';
 globalThis.document={createElement:()=>({getContext:()=>new Proxy({}, {get:(o,k)=>k in o?o[k]:String(k).endsWith('ImageData')?(...a)=>({data:new Uint8ClampedArray(4*a.at(-2)*a.at(-1))}):String(k).includes('Gradient')?()=>({addColorStop(){}}):()=>{}})})};
 const read=name=>JSON.parse(readFileSync('public/assets/data/'+name+'.json'));
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-import {stepDrift, resetBike, tapDrift} from '../src/physics/Drift.js';
+import {stepDrift, resetBike, tapDrift, failDrift, gripLeft} from '../src/physics/Drift.js';
 const track=buildWinterSplineData(), args=[track,read('desk_manifest'),buildCoasterTrack(track).roadGeo,false];
 const game=await createKartPhysicsController(...args);
-function replay(g,setup,basic){
+const s0=game.state;
+function replay(g,setup,basic,warm=tune({car:setup.car}),spray=false){
   const s=g.state, trace=[];
-  g.setBasic(basic);g.clearTouchKeys();g.setBrakeHeld(false);s.setup=tune({car:setup.car});g.resetToStart();g.notifyLightsOut();
+  g.setBasic(basic);g.clearTouchKeys();g.setBrakeHeld(false);s.setup=warm;g.resetToStart();g.notifyLightsOut();
   function run(n){
     for(let i=0;i<n;i++){
       g.stepPhysics(1/60);
@@ -30,6 +31,7 @@ function replay(g,setup,basic){
   const angle=Math.abs(s.driftAngle),speed=s.speed*KMH,charge=s.drift.charge;
   g.setTouchKey(side,false);run(22);
   const residual=Math.abs(s.driftAngle),exit=s.speed*KMH;
+  if(spray){g.setNitroHeld(true);run(90);g.setNitroHeld(false)}
   g.setBrakeHeld(true);run(6);
   const tap=s.speed*KMH,pedal=s.pedal;
   run(14);assert.equal(s.pedal,1);g.setBrakeHeld(false);run(1);assert.equal(s.pedal,0);
@@ -41,8 +43,10 @@ if(process.argv[2]){
   const baseline=await (await old('KartPhysicsController')).createKartPhysicsController(...args);
   const original=(await old('Setup')).tune;
   for(const basic of [false,true])for(const car of [1,2,3,4,5]){
-    const input=car===5?{car}:{car,rearFriction:80,brakeSensitivity:150};
-    assert.deepEqual(replay(game,tune(input),basic).trace,replay(baseline,original({car}),basic).trace);
+    // Run against 2.3.2: T's stock is what brake 130 % and flow 150 % were there. The other cars have no such settings.
+    // T is compared without nitrous, which follows the tank now. The other cars spray as well.
+    const now=tune(car===5?{car}:{car,rearFriction:80,brakeSensitivity:150}),then=original(car===5?{car,brakeSensitivity:130,shot:150}:{car});
+    assert.deepEqual(replay(game,now,basic,now,car!==5).trace,replay(baseline,then,basic,then,car!==5).trace);
   }
   console.log('10 reference traces identical');
 }
@@ -50,6 +54,45 @@ const T=(rearFriction,brakeSensitivity)=>tune({car:5,rearFriction,brakeSensitivi
 assert.deepEqual(T(NaN,Infinity),T(100,100));
 assert.deepEqual(T(999,-1),T(120,50));
 for(const slip of [0,1,2])assert.deepEqual(tune({car:5,slip}),T(120-slip*20,100));
+// Setups from the old scale. An untouched one stays stock, saving and loading again changes nothing.
+const kit=s=>[s.rearFriction,s.brakeSensitivity,s.shot];
+assert.deepEqual(kit(tune(fromSaved({car:5,brakeSensitivity:130,shot:150}))),[100,100,100]);
+assert.deepEqual(kit(tune(fromSaved({car:5,rearFriction:95,brakeSensitivity:120,shot:140}))),[95,90,95]);
+assert.deepEqual(kit(tune(fromSaved({car:5}))),[100,100,100]);
+assert.deepEqual(fromSaved(T(90,130)),T(90,130));
+for(const car of [1,2,3,4]){assert.deepEqual(fromSaved({car,shot:150}),{car,shot:150});const s=tune({car,shot:150});assert(s.thrust===1.5&&s.duration===3)}
+// The flow: more is always fiercer and shorter, and a tank always holds the same push. There is no right answer on the slider.
+const flow=[60,70,80,90,100,110,120,130,140,150].map(shot=>tune({car:5,shot}));
+for(let i=0;i<flow.length;i++){assert(Math.abs(flow[i].thrust*flow[i].duration-4.5)<1e-9);if(i)assert(flow[i].thrust>flow[i-1].thrust&&gripLeft(flow[i].thrust)<gripLeft(flow[i-1].thrust))}
+// The tank: a fuller one gains more speed over the same quarter of a second, in both modes. Other cars do not care.
+for(const basic of [false,true])for(const car of [5,1]){
+  const gain=level=>{
+    game.setBasic(basic);game.clearTouchKeys();game.setBrakeHeld(false);s0.setup=tune({car});game.resetToStart();game.notifyLightsOut();
+    game.setTouchKey('forward',true);s0.nitro=level;s0.speed=.08;s0.boostActive=0;const from=s0.speed;
+    game.setNitroHeld(true);for(let i=0;i<15;i++)game.stepPhysics(1/60);game.setNitroHeld(false);return s0.speed-from;
+  };
+  const [low,mid,full]=[.12,.5,1].map(gain);
+  if(car===5)assert(low<mid&&mid<full,'T '+[basic,low,mid,full]);else assert(Math.abs(low-full)<1e-9);
+}
+assert(Math.abs(tankPush(0)-.7)<1e-9&&Math.abs(tankPush(1)-1.3)<1e-9&&Math.abs(tankPush(.5)-1)<1e-9);
+// In the same bend at the same speed, a bigger flow runs wider in Pro. On the other cars, and in Basic, spraying takes no grip.
+const wide=(car,shot,spray,basic=false)=>{
+  game.setBasic(basic);game.clearTouchKeys();game.setBrakeHeld(false);s0.setup=tune({car});game.resetToStart();game.notifyLightsOut();
+  for(let i=0;i<4000&&!(Math.abs(game.sampleTrackAtArcLength(s0.s).turn)>6&&s0.speed>.05);i++){drive(game,.95,{});game.stepPhysics(1/60)}
+  s0.setup=tune({car,shot});game.clearTouchKeys();game.setBrakeHeld(false);game.setTouchKey('forward',true);s0.boostActive=0;s0.nitro=1;game.setNitroHeld(spray);
+  let slide=0;for(let i=0;i<12;i++){s0.speed=.15;game.stepPhysics(1/60);slide+=s0.slide}game.setNitroHeld(false);return slide;
+};
+{const [none,small,stockFlow,big]=[wide(5,100,false),wide(5,60,true),wide(5,100,true),wide(5,150,true)];
+  assert(none<small&&small<stockFlow&&stockFlow<big,'T runs wider '+[none,small,stockFlow,big]);
+  console.log('running wide: no spray, 60, 100, 150 %',[none,small,stockFlow,big].map(v=>v.toFixed(2)).join(' '));}
+assert(gripLeft(0)===1&&gripLeft(1.95)>.5);
+// A clean slide on a full tank earns nothing more, but it still counts and still gives its shove. The rail still ends it.
+{const s={speed:.12,hopVel:0,boostActive:0};resetBike(s);s.nitro=1;tapDrift(s);const setup=T(100,100);
+  for(let i=0;i<60;i++){stepDrift(s,{dt:1/60,steer:1,turn:6,top:.15,setup,live:true});s.driftAngle=-.4}
+  const lost=structuredClone(s);
+  for(let i=0;i<15;i++)stepDrift(s,{dt:1/60,steer:0,turn:6,top:.15,setup,live:true});
+  assert(!s.drift.on&&s.drift.result===1&&s.drift.last===0&&s.nitro===1&&s.boostActive>.3);
+  failDrift(lost);assert(lost.drift.result===-1&&lost.boostActive===0);}
 for(let f=80;f<=120;f++){
   const setup=T(f,117);
   assert.deepEqual(tune(JSON.parse(JSON.stringify(setup))),setup);
