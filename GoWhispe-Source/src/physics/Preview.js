@@ -22,12 +22,12 @@ export function widest(setup, width, from, path) {
     angle += (tyre.angle-angle)*(1-Math.exp(-6.5*DT));
     if (s >= from*length) {
       if (spraying) tank -= DT/setup.duration;
-      v += (Math.min(base.launch, base.power/v)+PUSH*1.5*push-base.air*v*v-(turn ? v*tyre.scrub*Math.min(1.3, angle/.48) : 0))*DT;
+      v += (Math.min(base.launch, base.power/v)+PUSH*1.5*push-base.air*v*v-(turn ? v*tyre.scrub*Math.min(1.3, angle/tyre.angle) : 0))*DT;
     }
     const over = turn ? overLimit(car, v, turn) : 0, slide = Math.max(0, Math.min(1, (over-.05)/.8));
     if (over > .05) {
       wide += v*v*turn*(1-1/(1+over))*DT;
-      v -= .62*brakeForce(car, v)*slide*DT;
+      v -= .62*brakeForce({...car,aero:car.aero/tyre.grip}, v)*slide*DT;
     } else wide *= Math.exp(-14*DT);
     // In a slide the heading follows the steering alone, as in driftYaw.
     const want = turn ? .18*Math.max(-.4, Math.min(1, (apex-side)/.0045)) : 0;

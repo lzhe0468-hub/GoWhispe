@@ -118,7 +118,7 @@ function bikeLap(game, length, line, progress, kit, early, { margin, tight, long
   game.clearTouchKeys(); game.setBrakeHeld(false); game.setNitroHeld(false);
   s.setup = tune(kit);
   game.resetToStart(); game.notifyLightsOut();
-  const grip = Math.sqrt(rearTyre(s.setup).hold);
+  const tyre = rearTyre(s.setup), grip = Math.sqrt(tyre.hold / tyre.grip);
   let rest = 0, open = false, flying = false;
   for (let i = 0; i < 12000 && s.lapTimes.length < 3; i++) {
     if (s.lapTimes.length === 1 && !flying) { flying = true; hits.n = 0; }
@@ -150,7 +150,7 @@ const bikeKeys = ['rearFriction', 'brakeSensitivity', 'shot'];
 // The setup on the bike now, then one of its three settings changed at a time.
 export function bikeKitsToTest(current) {
   const now = Object.fromEntries(bikeKeys.map(k => [k, current[k]])), list = [now];
-  for (const [key, values] of [['shot', [60, 75, 100, 125, 150]], ['rearFriction', [80, 100, 120]], ['brakeSensitivity', [70, 100, 130]]])
+  for (const [key, values] of [['shot', [60, 75, 100, 125, 150]], ['rearFriction', [80, 100, 120, 150]], ['brakeSensitivity', [70, 100, 130]]])
     for (const v of values) list.push({ ...now, [key]: v });
   return list.filter((kit, i) => list.findIndex(k => bikeKeys.every(x => k[x] === kit[x])) === i);
 }

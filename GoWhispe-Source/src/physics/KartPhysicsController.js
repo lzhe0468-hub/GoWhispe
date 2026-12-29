@@ -650,6 +650,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
   const _aheadOut = { position: new THREE.Vector3(), tangent: new THREE.Vector3(), right: new THREE.Vector3(), normal: new THREE.Vector3() };
   function safeSpeed(margin = 1, reaction = 0) {
     const car = carPerformance(state.setup, state.topSpeedMultiplier);
+    // Match the warning and the simulated rider to the tyre, even outside a drift.
+    if (bike(state.setup.car)) margin *= Math.sqrt(rearTyre(state.setup).grip);
     const lead = reaction * Math.abs(state.speed); // distance covered before the driver reacts
     const reach = brakingDistance(car, car.top) + 0.02 + lead;
     let best = Infinity;
@@ -678,7 +680,11 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     const two=bike(setup.car); // T: leans and drifts, on the physical limits in both modes
     // Spraying in a bend takes grip from T. In Basic the car slows for bends by itself, so there it would only brake.
     const hold=two?driftHold(state,setup)*(state.spraying&&!basic?gripLeft(punch(state)):1):1;
+    // The tyre slider changes cornering only. Keep the original aero term for braking.
+    const tyreGrip=two ? rearTyre(setup).grip : 1;
     if(hold!==1){car.grip*=hold;car.aero*=hold;}
+    const brakingCar=tyreGrip!==1
+      ? {...car,aero:car.aero/tyreGrip} : car;
     const old=basic&&!two?basicCar(racingProfile,setup,pace):null;
     state.topSpeed=old?BASIC_FULL:car.top;
     const steerResponseRate = old?old.steer:12*setup.response;
@@ -786,7 +792,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     // Longitudinal: traction-limited off the line, then power / speed against air drag.
     const v = Math.abs(state.speed);
     // Basic on T: hold W and it slows for the bends by itself. A slide carries more speed through.
-    const assist = two && basic && throttle > 0 && !isAiCruise ? safeSpeed(.97 * Math.sqrt(hold)) : Infinity;
+    const assist = two && basic && throttle > 0 && !isAiCruise ? safeSpeed(.97 * Math.sqrt(hold / tyreGrip)) : Infinity;
     const air = car.air * v * v;
     const slopePull = -frame.slope * 0.09 * pace * pace;
     if (old) {
@@ -798,25 +804,25 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       if (v < safe) {
         state.speed = Math.min(safe, state.speed + (Math.min(car.launch, car.power / Math.max(v, 1e-3)) - air + slopePull) * clampedDt);
       } else {
-        state.speed = Math.max(safe, state.speed - brakeForce(car, v) * clampedDt);
+        state.speed = Math.max(safe, state.speed - brakeForce(brakingCar, v) * clampedDt);
       }
     } else if (state.raceFinished) {
       state.speed = Math.sign(state.speed) * Math.max(0, v - 0.12 * clampedDt);
     } else if (throttle > 0 && v > assist) {
-      state.speed = Math.max(assist, v - (brakeForce(car, v) + air) * clampedDt);
+      state.speed = Math.max(assist, v - (brakeForce(brakingCar, v) + air) * clampedDt);
     } else if (throttle > 0) {
       const extra = two
         ? (state.spraying ? 0.072 * setup.thrust * state.tankPush : state.boostActive > 0 ? 0.058 : 0)
         : (state.spraying ? 0.04 * setup.thrust : state.boostActive > 0 ? 0.04 : 0);
       const drive = state.speed < -0.005
-        ? brakeForce(car, v)
+        ? brakeForce(brakingCar, v)
         : (Math.min(car.launch, car.power / Math.max(v, 1e-3)) + extra * pace * pace) * (state.recover > 0 ? 0.2 : 1);
       const next = state.speed + (drive - Math.sign(state.speed) * air + slopePull) * clampedDt;
       state.speed = state.speed >= 0 ? Math.max(0, next) : next; // no rolling back with W held
     } else if (throttle < 0) {
       // S brakes first, then reverses gently.
       state.speed = state.speed > 0.004
-        ? Math.max(0, state.speed - (brakeForce(car, v) * state.pedal + air - slopePull) * clampedDt)
+        ? Math.max(0, state.speed - (brakeForce(brakingCar, v) * state.pedal + air - slopePull) * clampedDt)
         : Math.max(-0.05 * pace, state.speed - 0.08 * clampedDt);
     } else {
       // Lift: engine braking and air. Never more than the speed left, so the car settles at rest.
@@ -836,7 +842,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       // The missing grip pushes the car outward. Scrubbing always slows less than the brakes do.
       const missing = state.speed ** 2 * Math.abs(frame.turn) * (1 - 1 / (1 + over));
       state.runWide += missing * clampedDt;
-      state.speed -= 0.62 * brakeForce(car, v) * state.slide * clampedDt;
+      state.speed -= 0.62 * brakeForce(brakingCar, v) * state.slide * clampedDt;
     } else {
       state.runWide *= Math.exp(-14 * clampedDt);
     }

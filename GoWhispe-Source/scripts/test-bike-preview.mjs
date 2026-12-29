@@ -28,7 +28,7 @@ for(const width of [.022,.024,.025]){
     for(let i=0,d=0;i<2000&&d<track.arc+.06;i++){const on=d>=p*track.arc;game.setTouchKey('forward',on);game.setNitroHeld(on);if(!on)s.speed=v;if(d>=track.arc)game.setTouchKey('right',false);game.stepPhysics(1/HZ);d+=s.speed/HZ}
     game.setNitroHeld(false);return !hit;
   };
-  for(const rearFriction of [100,80]){
+  for(const rearFriction of [100,80,120,150]){
     const row=flows.map(shot=>{const setup=tune({car:5,shot,rearFriction});let p=1;while(p>.005&&clean(setup,p-.01))p-=.01;return [p,sprayPoint(setup,width)]});
     // The page keeps a little room, so it may ask for a slightly later spray than the very limit. It must not ask for an earlier one.
     for(const [real,shown] of row)assert(shown>real-.02&&shown<real+.09,'spray point '+[width,rearFriction,real,shown]);

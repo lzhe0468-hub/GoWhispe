@@ -38,9 +38,9 @@ export function tune(input = {}) {
   if (bike(setup.car)) {
     const legacy=[0,1,2].includes(input.slip)?input.slip:1;
     const percent=(v,min,max,fallback)=>Number.isFinite(v)?Math.max(min,Math.min(max,Math.round(v))):fallback;
-    setup.rearFriction=percent(input.rearFriction,80,120,120-20*legacy);
+    setup.rearFriction=percent(input.rearFriction,80,150,120-20*legacy);
     setup.brakeSensitivity=percent(input.brakeSensitivity,50,150,100);
-    setup.slip=Math.round((120-setup.rearFriction)/20); // nearest kit for older readers
+    setup.slip=Math.max(0,Math.round((120-setup.rearFriction)/20)); // nearest kit for older readers
     setup.scale=2;
   }
   for (const [key,,min,max,step] of fields) {

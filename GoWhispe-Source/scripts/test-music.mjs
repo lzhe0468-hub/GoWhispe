@@ -10,6 +10,9 @@ assert(at(0,{lapCount:3}).heat>.5);
 assert.equal(at(.05,{spraying:true}).heat,1);
 assert.deepEqual(at(.2,{raceFinished:true}).beat,0);
 // The loop length must stay a whole number of bars at the gantry tempo, and the lamps must keep that tempo.
-const loop=+src.match(/loop: ([\d.]+)/)[1],step=+readFileSync('src/main.js','utf8').match(/stepDuration: ([\d.]+)/)[1];
+const loop=+src.match(/suzuka_gp: \{ loop: ([\d.]+)/)[1],step=+readFileSync('src/main.js','utf8').match(/stepDuration: ([\d.]+)/)[1];
 assert(Math.abs(loop/(step*2)-32)<1e-9);
+// 02: the five lamps are two bars of its own tempo, it loops after two bars, and the loop is 32 of them.
+const apex=src.match(/apex_gp: \{ loop: ([\d.]+), start: ([\d.]+)/).slice(1).map(Number),bar=step*5/2;
+assert(Math.abs(apex[0]/bar-32)<1e-9&&Math.abs(apex[1]/bar-2)<1e-9);
 console.log('PASS music mix, loop length and lamp tempo');

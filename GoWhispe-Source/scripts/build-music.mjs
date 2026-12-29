@@ -8,6 +8,10 @@ const TRACKS = {
     heat: 'suzuka-heat.mp3',
     intro: 'suzuka-intro.mp3',
   },
+  apex_gp: {
+    beat: 'apex-beat.mp3', melody: 'apex-melody.mp3',
+    heat: 'apex-heat.mp3', intro: 'apex-intro.mp3',
+  },
   shadow: {
     beat: 'shadow-beat.mp3', melody: 'shadow-melody.mp3',
     heat: 'shadow-heat.mp3', intro: 'shadow-intro.mp3',

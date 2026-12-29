@@ -95,7 +95,10 @@ assert.equal(compareKits(calm.map(({kit:{rearFriction,...kit},...l})=>({...l,kit
 assert.equal(compareKits(calm.map(l=>({...l,feel:4})))[0].avg_feel,4);
 // Laps from before T's last change in driving stay listed but are not compared.
 assert.equal(compareKits([...calm.map(({scale,...l})=>l),...calm.map(l=>({...l,scale:3}))]).length,0);
-assert(calm.every(l=>l.scale===4&&l.rescue>=0&&l.rescue<=l.lift+.1&&(l.level===null||l.level>.4&&l.level<=1))&&calm.some(l=>l.level),'the rider here starts to spray above half');
+assert.equal(compareKits(loose.map(l=>({...l,scale:4}))).length,0);
+assert.equal(compareKits(calm.map(l=>({...l,scale:4}))).length,0);
+assert.equal(compareKits(calm.map(l=>({...l,scale:5}))).length,0);
+assert(calm.every(l=>l.scale===6&&l.rescue>=0&&l.rescue<=l.lift+.1&&(l.level===null||l.level>.4&&l.level<=1))&&calm.some(l=>l.level),'the rider here starts to spray above half');
 assert(!('slides' in stock[0])&&!('rearFriction' in stock[0].kit),'the other cars are logged as before');
 console.log('T',sets.map(r=>[kitText(r.kit),+r.best.toFixed(2),+r.avg_slide.toFixed(2),+r.avg_drop.toFixed(1),+r.avg_full.toFixed(2),r.avg_gap]));
 game.setBasic(true);

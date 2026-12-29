@@ -1,3 +1,47 @@
+import { performance as carPerformance, KMH } from './physics/Cars.js';
+
+// Flat-road estimate for an established drift at the grip limit, not a lap replay.
+// Both bikes lift at 120 km/h. Follow the same one-second interval, without nitrous.
+function coast(car,tyre,radius){
+  const dt=1/240,points=[];
+  // Project the same distances onto the wide, shallow card. Speed stays in game units.
+  let v=120/KMH,x=31,y=120,yaw=.62;
+  for(let i=0;i<=240;i++){
+    points.push([x,y,yaw]);
+    if(i===240)break;
+    const turn=Math.min(1/radius,tyre.hold*(car.grip/(v*v)+car.aero));
+    yaw+=turn*v*dt;
+    x+=v*Math.sin(yaw)*dt*4930;
+    y-=v*Math.cos(yaw)*dt*2360;
+    v-=(car.engineBrake*(1+3*v/car.base)+car.air*v*v)*dt;
+    v-=v*tyre.scrub*dt;
+  }
+  return {points,speed:v*KMH};
+}
+
+export function drawCorner(canvas,setup,tyre,stock,radius){
+  const c=canvas.getContext('2d'),car=carPerformance(setup);
+  const base=coast(car,stock,radius),now=coast(car,tyre,radius),orange='#ff7845';
+  c.setTransform(2,0,0,2,0,0);
+  c.clearRect(0,0,360,130);
+  c.lineCap='round';c.lineJoin='round';
+  function trace(points,stroke,width){
+    c.beginPath();
+    for(const [x,y] of points)c.lineTo(x,y);
+    c.strokeStyle=stroke;c.lineWidth=width;c.stroke();
+  }
+  const road=base.points;
+  const [ex,ey,heading]=road.at(-1);
+  const guide=[[-40,174],...road,[ex+160*Math.sin(heading),ey-160*Math.cos(heading)*2360/4930]];
+  trace(guide,'#424950',48);
+  trace(guide,'#272c31',46);
+  trace(road,'#bcc3c8',2.5);
+  const line=c.createLinearGradient(31,120,252,42);
+  line.addColorStop(0,'#ff784533');line.addColorStop(.65,orange);line.addColorStop(1,'#ff996b');
+  trace(now.points,line,5);
+  return now.speed;
+}
+
 // Both drawings fill whatever room the page gives them.
 function fill(canvas){
   const box=canvas.getBoundingClientRect(),W=Math.max(60,box.width),H=Math.max(120,box.height),c=canvas.getContext('2d');
@@ -64,8 +108,57 @@ export function drawBeam(canvas,{push,stock,colour}){
   c.beginPath();c.roundRect(x-half,top-2.5,half*2,3.5,1.5);c.fillStyle='#fff';c.fill();
   if(Math.abs(push-stock)>.02){c.fillStyle='#9aa3ac';c.fillRect(x+22,top+reach(stock)-.75,12,1.5)}
 }
-// Laboratory illustrations only. The angle and pressure time come from the T setup.
-export function drawInstrument(canvas,mode,value,stock){
+// The dial and its hit area share a 300 x 260 view box, including letterboxing.
+const dialStart=.75*Math.PI,dialSweep=1.5*Math.PI;
+export function bindBrake(canvas,change,bindWheel){
+  let pointer=null,previous=0;
+  const current=()=>Number(canvas.getAttribute('aria-valuenow'));
+  const update=v=>{
+    const next=Math.min(150,Math.max(50,Math.round(v)));
+    if(next!==current())change(next);
+  };
+  function point(e){
+    const box=canvas.getBoundingClientRect(),scale=Math.min(box.width/300,box.height/260);
+    const x=(e.clientX-box.left-box.width/2)/scale,y=(e.clientY-box.top-box.height/2)/scale-6;
+    const angle=(Math.atan2(y,x)-dialStart+2*Math.PI)%(2*Math.PI);
+    return {radius:Math.hypot(x,y),angle};
+  }
+  bindWheel(canvas,step=>update(current()+step),e=>point(e).radius<=126);
+  canvas.onpointerdown=e=>{
+    if(pointer!==null||e.button!==0)return;
+    const {angle,radius}=point(e);
+    if(radius<74||radius>126||(angle>dialSweep+.13&&angle<2*Math.PI-.13))return;
+    e.preventDefault();
+    canvas.classList.add('pointer-focus');
+    canvas.focus({preventScroll:true});
+    pointer=e.pointerId;canvas.setPointerCapture(pointer);
+    previous=angle>dialSweep+.13?0:Math.min(angle,dialSweep);
+    update(50+100*previous/dialSweep);
+  };
+  canvas.onpointermove=e=>{
+    const {angle,radius}=point(e);
+    if(pointer===null){
+      canvas.style.cursor=radius>=74&&radius<=126&&(angle<=dialSweep+.13||angle>=2*Math.PI-.13)?'grab':'default';
+      return;
+    }
+    if(e.pointerId!==pointer||radius<32)return;
+    // Stop on the near end when the pointer travels through the open bottom.
+    previous=angle<=dialSweep?angle:previous<dialSweep/2?0:dialSweep;
+    update(50+100*previous/dialSweep);
+  };
+  canvas.onblur=()=>canvas.classList.remove('pointer-focus');
+  canvas.onlostpointercapture=()=>{pointer=null};
+  // Laboratory shortcuts capture keydown before it reaches the focused canvas.
+  return e=>{
+    canvas.classList.remove('pointer-focus');
+    const v=current();
+    const dest={ArrowLeft:v-1,ArrowDown:v-1,ArrowRight:v+1,ArrowUp:v+1,PageUp:v+10,PageDown:v-10,Home:50,End:150};
+    if(Object.hasOwn(dest,e.key)){e.preventDefault();update(dest[e.key])}
+  };
+}
+export function drawBrake(canvas,value,stockLabel){
+  canvas.setAttribute('aria-valuenow',String(value));
+  canvas.setAttribute('aria-valuetext',value+'%');
   const c=canvas.getContext('2d'),tau=2*Math.PI,amber='#ff7443';
   c.setTransform(2,0,0,2,0,0);
   c.clearRect(0,0,canvas.width/2,canvas.height/2);
@@ -81,51 +174,31 @@ export function drawInstrument(canvas,mode,value,stock){
     const g=c.createLinearGradient(x,y,X,Y);
     colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));return g;
   }
-  const metal=gradient(-24,0,24,0,'#67727e','#e8edf0','#9ca8b3','#515d6b');
-  if(mode==='tyre'){
-    c.translate(135,32);
-    // Fixed front contact patch. Sweep the rear over the target angle.
-    const end=Math.PI/2;
-    for(let i=0;i<=45;i++){
-      const a=end-i*Math.PI/180;
-      arc(0,0,i%5?157:160,a-.003,a+.003,i%5?'#67737c':'#cbd2d9',i%5?4:10);
-    }
-    c.beginPath();c.moveTo(0,0);c.arc(0,0,149,end-value,end);c.closePath();
-    c.fillStyle=gradient(0,0,0,150,'#ff682400','#ff682450');c.fill();
-    arc(0,0,149,end-value,end,amber,3);
-    const shell='M0 -7C-24 -4 -29 71 -16 101L-10 124Q0 130 10 124L16 101C29 71 24 -4 0 -7Z';
-    path(shell,'#c2d3e116');path(shell,'#d9e1e750',1);
-    c.setLineDash([4,4]);path('M0 -16V171','#788795',1.5);
-    c.save();c.rotate(-stock);path('M0 0V177','#e7ecf0',1.5);c.restore();c.setLineDash([]);
-    c.rotate(-value);
-    path('M0 125V171',amber,3);
-    path('M-6 -11Q0 -15 6 -11L6 133Q0 139 -6 133Z','#090d12');
-    c.shadowBlur=14;c.shadowColor='#0009';
-    path(shell,metal);
-    c.shadowBlur=0;
-    path('M0 3C-15 8 -20 47 -12 68Q0 78 12 68C20 47 15 8 0 3Z',gradient(-13,0,15,4,'#16212d','#506070','#0b121b'));
-    path('M-12 68Q0 79 12 68M-8 121H8',amber,3);
-    path('M-12 83L-5 107M12 83L5 107','#53606b',2);
-    path('M-3 91L0 97L3 91Z','#252c33');
-  }else if(mode==='brake'){
-    c.translate(180,110);
-    // A shorter sweep denotes less time to full pressure. Stock is at noon.
-    const start=.75*Math.PI,span=1.5*Math.PI;
-    for(let i=0;i<60;i++){
-      const a=start+i*span/60;
-      arc(0,0,91,a,a+.053,i<60*value/.3?amber:'#3a444d',8);
-    }
-    const a=start+span*stock/.3;
-    arc(0,0,99,a-.01,a+.01,'#ffffff',8);
-    arc(0,0,51,0,tau,gradient(-60,-60,55,60,'#414950','#c6cdd2','#515d66','#c8cdd2'),36);
-    for(let i=0;i<24;i++){
-      c.rotate(tau/24);arc(0,54,1,0,tau,'#242930',2);
-      arc(5,62,1,0,tau,'#242930',2);
-      if(i%4===0)arc(0,23,3,0,tau,'#a4adb5',2);
-    }
-    arc(0,0,35,0,tau,'#272f37',5);arc(0,0,12,0,tau,'#59616a',5);
-    c.rotate(.28);
-    path('M43 -35Q49 -46 63 -41Q88 0 63 41Q49 46 43 35L36 17V-17Z',gradient(38,0,75,0,'#923a21','#ff8050','#e84a19'));
-    path('M52 -22L57 -12M52 -8L57 2M52 6L57 16','#732714',3);
+  c.translate(150,136);
+  const fraction=(value-50)/100;
+  for(let i=0;i<100;i++){
+    const a=dialStart+i*dialSweep/100;
+    arc(0,0,99,a,a+.032,i<value-50?amber:'#48515a',i%10===0?11:8);
   }
+  c.font='500 12px Arial, sans-serif';c.textAlign='center';c.fillStyle='#c5cbd1';
+  c.fillText(stockLabel,0,-120);
+  c.fillText('50%',-85,94);c.fillText('150%',85,94);
+  c.fillStyle='#f7f8fa';c.font='bold 23px Consolas, monospace';c.fillText(value+'%',0,102);
+  c.save();
+  c.rotate(dialStart+dialSweep*fraction);
+  c.shadowColor='#0009';c.shadowBlur=8;
+  const thumb=new Path2D();thumb.roundRect(85,-7,28,14,5);
+  c.fillStyle='#f7f7f6';c.fill(thumb);c.shadowBlur=0;
+  c.fillStyle='#ed5824';c.fillRect(89,-1.5,20,3);
+  c.restore();
+  arc(0,0,51,0,tau,gradient(-60,-60,55,60,'#414950','#c6cdd2','#515d66','#c8cdd2'),36);
+  for(let i=0;i<24;i++){
+    c.rotate(tau/24);arc(0,54,1,0,tau,'#242930',2);
+    arc(5,62,1,0,tau,'#242930',2);
+    if(i%4===0)arc(0,23,3,0,tau,'#a4adb5',2);
+  }
+  arc(0,0,35,0,tau,'#272f37',5);arc(0,0,12,0,tau,'#59616a',5);
+  c.rotate(.28);
+  path('M43 -35Q49 -46 63 -41Q88 0 63 41Q49 46 43 35L36 17V-17Z',gradient(38,0,75,0,'#923a21','#ff8050','#e84a19'));
+  path('M52 -22L57 -12M52 -8L57 2M52 6L57 16','#732714',3);
 }

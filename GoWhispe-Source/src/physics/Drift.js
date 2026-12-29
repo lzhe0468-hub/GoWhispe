@@ -5,20 +5,26 @@
 // other way opens the line, and swaps sides once the road has turned the other way. Letting go straightens the bike.
 // A clean finish turns what was earned into nitrous. Touching the rail loses it.
 
-import { PEDAL } from './Cars.js';
+import { PEDAL, KMH } from './Cars.js';
 
 // Rear tyre of the kit. hold: how much more cornering a slide allows. angle: how far the rear steps out, in radians.
 // scrub: speed lost per second at full angle. charge: how fast the slide earns nitrous.
 export const tyres = [
-  { hold: 1.10, angle: .36, scrub: .22, charge: .7 },
+  { hold: 1.14*1.36, angle: .36, scrub: .42, charge: .7 },
   { hold: 1.14, angle: .48, scrub: .30, charge: 1 },
-  { hold: 1.18, angle: .62, scrub: .42, charge: 1.45 },
+  { hold: 1.14*.72, angle: .62, scrub: .18, charge: 1.45 },
 ];
-// Relative game settings, not measured coefficients. Keep the three original anchors.
-const curves = Array.from({length:41}, (_,i) => {
-  const x = (i-20)/20, side = tyres[x<0?2:0];
+// Relative game settings, not measured coefficients. Keep the original stock point.
+export const LEAN_MAX = .79; // stock upright-to-bank limit in radians
+const curves = Array.from({length:71}, (_,i) => {
+  // Beyond 120% isolate drift drag. Hold cornering, steering and charge fixed.
+  const extra = Math.max(0, i-40)/30;
+  const x = Math.min(1,(i-20)/20), side = tyres[x<0?2:0];
   const mix = k => tyres[1][k] + Math.abs(x)*(side[k]-tyres[1][k]);
-  return {hold:mix('hold'), angle:mix('angle'), scrub:mix('scrub'), charge:mix('charge'),
+  // Scale lateral capacity and the tangent of the lean limit together.
+  // Keep the stock drift bonus, without changing the brake force.
+  const hold=mix('hold'), grip=hold/tyres[1].hold;
+  return {hold, grip, lean:x===0?LEAN_MAX:Math.atan(Math.tan(LEAN_MAX)*grip), angle:mix('angle'), scrub:mix('scrub')+.36*extra, charge:mix('charge'),
     start:.24+.06*x, recovery:5+2*x, exitResponse:.6*x};
 });
 export const rearTyre = setup => curves[(setup.rearFriction ?? (120-20*(setup.slip ?? 1)))-80];
@@ -29,12 +35,11 @@ export const punch = state => state.spraying ? state.setup.thrust / 1.5 * state.
 // A tyre has one lot of grip. What pushes the bike forward is not there for the bend: the circle of forces, as a game setting.
 const SHARE = .4;
 export const gripLeft = push => Math.sqrt(1 - Math.min(.95, SHARE * push) ** 2);
-export const LEAN_MAX = .79;        // 45°, reached exactly at the cornering limit
 const ARM = .9;                     // seconds a tap waits for the steering
 const STOP = .14;                   // share of top speed needed to keep a slide
 const LET_GO = .16, SWAP = .10;     // seconds without steering before it ends, and of opposite steering before it swaps
 const STRAIGHT = .32;               // seconds without a bend before the bike stands up by itself
-const EARN = .14;                   // tank per second at full speed in a proper bend
+const EARN = .14;                   // reference tank per second in a proper bend
 const FIRST = .3;                   // nitrous on the grid. The rest has to be earned.
 
 export const freshDrift = () => ({ armed: 0, on: false, dir: 0, time: 0, idle: 0, counter: 0, flat: 0, charge: 0, chain: 0, last: 0, result: 0 });
@@ -60,7 +65,7 @@ function finish(state, clean) {
 export const failDrift = state => finish(state, false);
 
 // Before the speed step. Returns how much more cornering the tyres hold right now.
-export function driftHold(state, setup) { return state.drift?.on ? rearTyre(setup).hold : 1; }
+export function driftHold(state, setup) { return state.drift?.on ? rearTyre(setup).hold : rearTyre(setup).grip; }
 
 export function stepDrift(state, { dt, steer, turn, top, setup, live }) {
   const d = state.drift, tyre = rearTyre(setup), pace = Math.abs(state.speed) / top;
@@ -81,9 +86,12 @@ export function stepDrift(state, { dt, steer, turn, top, setup, live }) {
   if (d.counter > SWAP && d.dir * turn < .3) { d.dir = -d.dir; d.counter = 0; d.flat = 0; d.time = Math.min(d.time, 1); d.chain++; }
   if (d.idle > LET_GO || d.flat > STRAIGHT || pace < STOP) { finish(state, true); return; }
   const bend = clamp(d.dir * turn / 2.2, .2, 1), angle = Math.abs(state.driftAngle);
-  d.charge = Math.min(1 - state.nitro, d.charge + EARN * tyre.charge * clamp(pace / .6, 0, 1.15) * bend * clamp(angle / tyre.angle, 0, 1) * dt);
+  // Only scale newly earned charge. No change to tank consumption or the clean exit boost.
+  const fast = clamp((Math.abs(state.speed) * KMH - 150) / 100, 0, 1);
+  const earnScale = 1 - .25 * fast;
+  d.charge = Math.min(1 - state.nitro, d.charge + EARN * tyre.charge * clamp(pace / .6, 0, 1.15) * bend * clamp(angle / tyre.angle, 0, 1) * dt * earnScale);
   // Holding on for too long costs more and more speed.
-  state.speed -= state.speed * tyre.scrub * clamp(angle / .48, 0, 1.3) * (1 + Math.max(0, d.time - 1.6) * .8) * dt;
+  state.speed -= state.speed * tyre.scrub * clamp(angle / tyre.angle, 0, 1.3) * (1 + Math.max(0, d.time - 1.6) * .8) * dt;
 }
 
 // Heading of the path, positive to the left, and the angle of the body on top of it.
@@ -99,9 +107,11 @@ export function driftYaw(state, { steer, apex, dt, setup }) {
 // The body shows the grip: the angle is the share of the cornering limit in use. It swings over, it does not snap.
 export function stepLean(state, { dt, steer, load, bank, setup, basic }) {
   const d = state.drift, still = clamp(Math.abs(state.speed) / .03, 0, 1);
-  let want = clamp(load + .30 * steer, -1, 1) * LEAN_MAX;
-  if (d.on) want = d.dir * Math.max(.42, Math.abs(want) * .86);
-  want = clamp(want - bank * .5, -LEAN_MAX, LEAN_MAX) * still;
+  const limit = rearTyre(setup).lean;
+  let want = clamp(load + .30 * steer, -1, 1) * limit;
+  if (d.on) want = d.dir * Math.max(.42 * (limit / LEAN_MAX), Math.abs(want) * .86);
+  want = clamp(want - bank * .5, -limit, limit) * still;
   const w = basic ? 10.5 : 8.5, n = Math.ceil(dt * 120), s = state.lean;
   for (let i = 0; i < n; i++) { s.rate += ((want - s.angle) * w * w - 1.75 * w * s.rate) * dt / n; s.angle += s.rate * dt / n; }
+  if (Math.abs(s.angle)>limit) { s.angle=Math.sign(s.angle)*limit; s.rate=0; }
 }

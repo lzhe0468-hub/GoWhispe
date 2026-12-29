@@ -9,8 +9,8 @@ const {tune}=await import('../src/physics/Setup.js');
 const {bikeTest,bikeKitsToTest}=await import('../src/AutoTest.js');
 const all={'01':()=>Object.assign(JSON.parse(readFileSync('public/assets/data/track_spline.json')),{id:'coaster'}),'02':buildApexGpSplineData,'03':buildSuzukaGpSplineData,'04':buildShadowSplineData,'05':buildWinterSplineData};
 const kits=bikeKitsToTest(tune({car:5}));
-assert.equal(kits.length,9);assert.deepEqual(kits[0],{rearFriction:100,brakeSensitivity:100,shot:100});
-assert.equal(bikeKitsToTest(tune({car:5,shot:110})).length,10);
+assert.equal(kits.length,10);assert.deepEqual(kits[0],{rearFriction:100,brakeSensitivity:100,shot:100});
+assert.equal(bikeKitsToTest(tune({car:5,shot:110})).length,11);
 const names=process.argv.slice(2).filter(n=>all[n]);
 for(const code of names.length?names:['01','05']){
   const track=all[code](),road=buildCoasterTrack(track).roadGeo;

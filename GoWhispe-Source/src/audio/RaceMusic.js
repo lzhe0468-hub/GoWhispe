@@ -1,10 +1,12 @@
 // Adaptive race & home music.
 // - suzuka_gp: three seamless stems share one clock (beat, melody, heat) aligned to the start gantry.
 // - shadow (04): v8, rhythm, theme and a speed layer that plays through the whole loop.
+// - apex_gp (02): starts at bar 1, loops from bar 3; its intro rings on past lights out, so the ground never stops dead.
 // - home: seamless single-track loop played on the welcome/home screen.
 const songs = {
+  apex_gp: { loop: 68, start: 4.25, tail: true, floor: 5000, src: './music/apex_gp.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
   suzuka_gp: { loop: 54.4, src: './music/suzuka_gp.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
-  shadow: { loop: 68, src: './music/shadow.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
+  shadow: { loop: 68, floor: 6000, src: './music/shadow.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
   // 05 has no song of its own yet and borrows the one of Suzuka.
   winter: { loop: 54.4, pack: 'suzuka_gp', src: './music/suzuka_gp.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
   home: { loop: 70, start: 2, src: './music/home.js' },
@@ -144,12 +146,15 @@ export function createRaceMusic(isSoundOn) {
     if (!song || mode !== 'intro' || track !== activeSong) return;
     const id = ticket, buffers = await preload(track);
     if (!buffers || id !== ticket) return;
-    clear(.03);
+    // A song with a tail keeps its intro playing out under the first bars.
+    const ringing = song.tail ? sources : [];
+    if (song.tail) { sources = []; gains = {}; ticket++; } else clear(.03);
     mode = 'race';
     activeSong = track;
     startedAt = ctx.currentTime+.01;
     glide(master.gain, level(), .12);
-    for (const name of song.stems) play(buffers[name], name, startedAt, song.loop, track === 'shadow' ? HEAD : 0);
+    for (const name of song.stems) play(buffers[name], name, startedAt, song.loop, track === 'shadow' ? HEAD : 0, song.start);
+    sources.push(...ringing);
   }
   function stop() {
     wantHome = false;
@@ -163,9 +168,10 @@ export function createRaceMusic(isSoundOn) {
     for (const name of songs[activeSong].stems) {
       glide(gains[name], mix[name], state.raceFinished ? .6 : name === 'heat' ? .35 : .08);
     }
-    // Shadow opens up with speed too, but less than Suzuka, so its detail stays audible through slow corners.
-    const cutoff = activeSong === 'shadow' && !state.raceFinished
-      ? 6000 + 14000 * (mix.cutoff - 1400) / 18600 : mix.cutoff;
+    // Songs with a floor open up with speed too, but less than Suzuka, so their detail stays audible through slow corners.
+    const floor = songs[activeSong].floor;
+    const cutoff = floor && !state.raceFinished
+      ? floor + (20000 - floor) * (mix.cutoff - 1400) / 18600 : mix.cutoff;
     glide(filter.frequency, cutoff, state.raceFinished ? .5 : .18);
   }
   function setVolume(v) {

@@ -1,3 +1,4 @@
+import { leanLift } from './Cocoon.js';
 import * as THREE from 'three';
 import { fitAero, openWheel } from '../physics/Setup.js';
 import { ranges, rampTexels } from './Ramps.js';
@@ -309,8 +310,54 @@ export function windTunnel(root, environment){
     }
     flowTravel.needsUpdate=true;
   }
+  // A depth pass prevents the translucent body from showing its internal parts.
+  const ghost=new THREE.Group(),ghostParts=[];
+  ghost.visible=false;scene.add(ghost);
+  const tint=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{fade:{value:1},shade:{value:1}},
+    vertexShader:`
+      varying vec3 n;
+      void main(){
+        n=normalMatrix*normal;
+        // Orthographic depth offset keeps the comparison behind the upright bike
+        // without moving the projected tyre contact points.
+        vec4 eye=modelViewMatrix*vec4(position,1.);
+        eye.z-=3.;
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:`
+      uniform float fade,shade;
+      varying vec3 n;
+      void main(){
+        vec3 normal=normalize(n);
+        float rim=pow(1.-abs(normal.z),3.);
+        float light=.5+.5*normal.y;
+        vec3 surface=mix(vec3(.31,.56,.72),vec3(.85,.96,1.),light)*shade;
+        gl_FragColor=vec4(mix(surface,vec3(.75,.95,1.),rim),fade*(.12+.10*light+.73*rim));
+      }`
+  });
+  function prepareGhost(){
+    const glass=tint.clone();
+    glass.uniforms.fade=tint.uniforms.fade;
+    glass.uniforms.shade.value=.24;
+    const depth=tint.clone();
+    depth.colorWrite=false;depth.depthWrite=true;
+    kart.updateMatrixWorld(true);
+    kart.getObjectByName('GW-05').traverse(source=>{
+      if(!source.isMesh)return;
+      const dark=['T glass','T tyre','T graphite'].includes(source.material.name);
+      for(const mat of [depth,dark?glass:tint]){
+        const copy=new THREE.Mesh(source.geometry,mat);
+        copy.matrixAutoUpdate=false;
+        copy.matrix.copy(source.matrixWorld);
+        copy.renderOrder=mat===depth?40:41;
+        ghost.add(copy);ghostParts.push([copy,source]);
+      }
+    });
+  }
   let lastSetup,floor,lastScale;
-  return function render(renderer,rect,time,mode,settings,wind,azimuth,elevation,threshold,scale=[0,false],{rear,front}=settings){
+  return function render(renderer,rect,time,mode,settings,wind,azimuth,elevation,threshold,scale=[0,false],{rear,front}=settings,lean=0,opacity=0){
     if(rect.width<1 || rect.height<1)return;
     if(lastScale!==scale){
       texture.image.data.set(rampTexels(...scale));
@@ -360,12 +407,29 @@ export function windTunnel(root, environment){
       part.geometry=source.geometry;
       if(source.userData.finishOption)part.visible=source.visible;
     }
+    ghost.visible=opacity>0&&lean!==0;
+    grid.material.depthWrite=!ghost.visible;
+    if(ghost.visible){
+      if(!ghostParts.length)prepareGhost();
+      for(const [copy,source] of ghostParts){
+        copy.geometry=source.geometry;
+        copy.visible=source.visible;
+        for(let parent=source.parent;parent&&copy.visible;parent=parent.parent)copy.visible=parent.visible;
+      }
+      ghost.rotation.z=lean;
+      ghost.position.y=leanLift(lean)*.001*kart.scale.x;
+      // A side-on view foreshortens bank into a second belly under the bike.
+      const separation=Math.hypot(Math.cos(azimuth),Math.sin(azimuth)*elevation/Math.hypot(6,elevation));
+      tint.uniforms.fade.value=opacity*THREE.MathUtils.smoothstep(separation,.38,.76);
+    }
     const angle=mode===1?Math.PI/2:azimuth;
     const focus=new THREE.Vector3(0,mode===4?.05:.29,mode===2?-1.2:mode===1?-.32:0);
     camera.position.set(6*Math.sin(angle),mode===1?0:elevation,6*Math.cos(angle)).add(focus);
     camera.lookAt(focus);
     const aspect=rect.width/rect.height;
     camera.top=Math.max(mode===1?.89:.96,(mode===2?2.68:mode===1?1.95:1.5)/aspect);
+    // Keep a constant image scale while orbiting the T, including side views.
+    if(settings.car===5)camera.top=Math.max(.94,1.24/aspect);
     camera.bottom=-camera.top;
     camera.right=camera.top*aspect;
     camera.left=-camera.right;
