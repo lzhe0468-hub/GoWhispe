@@ -1,4 +1,4 @@
-import {stormSky,precipitation} from './SceneEvents.js';
+import {stormSky,buildGulfStorm} from './GulfStorm.js';
 import * as T from 'three';
 
 // A fictional Gulf waterfront. Geometry is authored in millimetres, like the track.
@@ -9,7 +9,7 @@ export function buildGulfCity(track,fog) {
   let seed=404;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const tau=Math.PI*2;
-  const clock={value:0},alert={value:0};
+  const clock={value:0},alert={value:0},flash={value:0},strike={value:new T.Vector3(1,0,0)};
   const vertex=`
     varying vec3 world;
     void main(){
@@ -18,10 +18,10 @@ export function buildGulfCity(track,fog) {
     }`;
   function surface(geo,body,sky=false){
     const mat=new T.ShaderMaterial({vertexShader:vertex,side:sky?T.BackSide:T.DoubleSide,
-      depthWrite:!sky,uniforms:{time:clock,alert,weatherTime:clock},fragmentShader:`
+      depthWrite:!sky,uniforms:{time:clock,alert,flash,strike},fragmentShader:`
+      uniform float time,alert;
       ${stormSky}
       varying vec3 world;
-      uniform float time;
       void main(){
         vec3 ray=normalize(world-cameraPosition);
         vec3 sun=normalize(vec3(-.23,.105,1.));
@@ -42,7 +42,7 @@ export function buildGulfCity(track,fog) {
     float veil=sin(h*127.+ray.x*5.)*.5+sin(h*63.+ray.z*9.)*.5;
     col+=vec3(.21,.085,.055)*smoothstep(.35,.95,veil)*(1.-smoothstep(.15,.52,h));
     col+=vec3(1.,.4,.085)*(.015/(.013+d*d)+7.*(1.-smoothstep(.044,.046,d)));
-    if(alert>.5)col=front(ray,true);
+    if(alert>.5)col=stormFront(ray);
   `,true);
   sky.renderOrder=-10;
   const sea=surface(new T.PlaneGeometry(8800,8800),`
@@ -59,17 +59,21 @@ export function buildGulfCity(track,fog) {
     vec3 haze=vec3(1.32,.35,.12)+vec3(1.,.4,.085)*(.015/(.013+dot(ray-sun,ray-sun)));
     col=mix(col,haze,smoothstep(1.25,3.55,length(world.xz)));
     if(alert>.5){
-      float swell=sin(114.*p.x+wave*1.8+time*3.);
-      float quay=abs(fract((p.x+p.y*.35+wave*.003)*19.)-.5);
-      col=mix(vec3(.008,.038,.068),vec3(.27,.41,.47),horizon)
-        +vec3(.084,.15,.17)*smoothstep(.96,1.7,swell+wave*.43)
-        +vec3(.65,.34,.13)*exp(-quay*21.)*max(0.,wave)*exp(-abs(p.y-.42)*11.);
-      col=mix(col,vec3(.37,.45,.52),smoothstep(.68,2.5,length(world.xz)));
+      // Short steep seas under the wind: dark backs, torn white crests in long streaks, the whole surface pocked by rain.
+      vec2 w=world.xz*11.,along=vec2(dot(w,vec2(.86,.51)),dot(w,vec2(-.51,.86)));float far=length(world.xz-cameraPosition.xz);
+      float heave=fxFbm(along*vec2(1.15,.42)+vec2(-time*.75,time*.05)),chop=fxFbm(along*vec2(3.6,1.5)+vec2(-time*1.5,heave*2.));
+      float steep=heave*.62+chop*.46,streak=fxFbm(along*vec2(1.3,9.)+vec2(-time*.9,0.));
+      float foam=smoothstep(.575,.70,steep+.10*streak)*(.45+.75*fxNoise(w*9.+time))+.30*smoothstep(.60,.82,streak)*smoothstep(.46,.62,steep);
+      col=mix(vec3(.010,.032,.040),vec3(.055,.115,.125),smoothstep(.34,.66,steep))+vec3(.16,.20,.215)*horizon*(.55+.6*steep);
+      col=mix(col,vec3(.52,.60,.62),clamp(foam,0.,1.)*(1.-smoothstep(.9,2.6,far)));
+      col+=vec3(.05,.06,.065)*step(.965,fxHash(floor(world.xz*620.)+floor(time*13.)))*(1.-smoothstep(.10,.45,far));
+      col+=vec3(.45,.55,.85)*flash*(.06+.55*horizon*pow(max(0.,dot(normalize(vec3(ray.x,0.,ray.z)),strike)),3.)+.14*chop);
+      col=mix(col,vec3(.200,.255,.272)+vec3(.35,.42,.6)*flash*.3,smoothstep(.55,2.3,length(world.xz)));
     }
   `);
   sea.rotation.x=-Math.PI/2;
   sea.position.y=-1;
-  root.add(new T.HemisphereLight(0xffe8fb,0x987489,1.18));
+  const air=new T.HemisphereLight(0xffe8fb,0x987489,1.18);root.add(air);
   const sun=new T.DirectionalLight(0xffc184,1.9);
   sun.position.set(-500,510,970);
   sun.castShadow=true;
@@ -124,40 +128,41 @@ export function buildGulfCity(track,fog) {
   for(const [x,z,w,d] of [[-112,0,2,1630],[63,-384,2,820],[315,28,500,2],[563,316,2,580]]){
     box(x,1,z,w,2,d,light,bright);
   }
-  // Folded brown ridges with overlapping spurs around the harbour.
-  for(let layer=0;layer<3;layer++){
-    const verts=[],indices=[],n=210;
-    for(let i=0;i<=n;i++){
-      const a=tau*i/n, rough=random()-.5;
-      const radius=1150+layer*208+70*Math.sin(a*7+layer);
-      const peak=165+layer*87+82*Math.sin(5*a+layer)+48*Math.sin(12*a)+rough*67;
-      for(let j=0;j<5;j++){
-        const r=radius+[-240,-120,0,94,197][j]+rough*76;
-        const angle=a+.017*j+.01*Math.sin(i+j);
-        const height=peak*[0,.43,1,.57,0][j]-16+random()*28-(j===0||j===4?20:0);
-        verts.push(r*Math.cos(angle),height,r*Math.sin(angle));
-        if(i&&j){
-          const k=i*5+j;
-          indices.push(k-6,k-5,k,k-6,k,k-1);
-        }
-      }
+  // A ring of dry mountains round the harbour: one height field with ridges, ribs and gullies, cut by a gap towards the sun.
+  {
+    const hash=(x,y)=>{const v=Math.sin(x*127.1+y*311.7)*43758.5453;return v-Math.floor(v)};
+    const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j,p=u*u*(3-2*u),q=v*v*(3-2*v);
+      return (hash(i,j)*(1-p)+hash(i+1,j)*p)*(1-q)+(hash(i,j+1)*(1-p)+hash(i+1,j+1)*p)*q};
+    const ridge=(x,y,n)=>{let sum=0,w=.55,keep=1;for(let k=0;k<n;k++){const v=(1-Math.abs(2*noise(x,y)-1))**2*keep;sum+=w*v;keep=Math.min(1,v*1.7);x=x*2.03+7.1;y=y*2.03+3.7;w*=.5}return sum};
+    const step=(a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t)};
+    const spokes=520,rings=54,at=[],index=[],tint=[];
+    for(let j=0;j<=rings;j++)for(let i=0;i<=spokes;i++){
+      const a=tau*(i%spokes)/spokes,wave=60*noise(Math.cos(a)*3+5,Math.sin(a)*3+5),r=930+wave+(j/rings)**1.25*1500;
+      const x=r*Math.cos(a),z=r*Math.sin(a),crest=ridge(x/520+3.1,z/520+8.4,6),ribs=ridge(x/150+1.7,z/150,3);
+      const rise=step(930+wave,1370+wave,r)*(1-.35*step(1750,2430,r)),gap=1-.62*Math.exp(-(((Math.atan2(x,z)+.23+Math.PI*3)%tau-Math.PI)**2)/.05);
+      at.push(x,-30+rise*gap*(95+470*crest+70*ribs)+(j===0?-25:0),z);
+      const pale=noise(x/90,z/90)*.5+noise(x/27,z/27)*.5;tint.push(pale,crest,ribs);
+      if(i&&j){const k=j*(spokes+1)+i;index.push(k-spokes-2,k-spokes-1,k-1,k-spokes-1,k,k-1)}
     }
-    verts.splice(n*15,15,...verts.slice(0,15));
     const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
-    geo.setIndex(indices);
-    const rock=new T.Mesh(geo,new T.MeshStandardMaterial({
-      color:[0x80544a,0x885849,0x6d4a49][layer],side:T.DoubleSide,flatShading:true
-    }));
+    geo.setAttribute('position',new T.Float32BufferAttribute(at,3));geo.setAttribute('rock',new T.Float32BufferAttribute(tint,3));geo.setIndex(index);geo.computeVertexNormals();
+    // The first and the last spoke are the same place.
+    const nn=geo.attributes.normal;for(let j=0;j<=rings;j++){const p=j*(spokes+1),q=p+spokes;nn.setXYZ(q,nn.getX(p),nn.getY(p),nn.getZ(p))}
+    const rock=new T.Mesh(geo,new T.MeshStandardMaterial({color:0xffffff,roughness:1,side:T.DoubleSide}));
     rock.material.onBeforeCompile=s=>{
-      s.vertexShader='varying vec3 cliff;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncliff=position;');
-      s.fragmentShader='varying vec3 cliff;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      s.uniforms.alert=alert;
+      s.vertexShader='attribute vec3 rock;varying vec3 cliff,seam,up;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncliff=position;seam=rock;up=normal;');
+      s.fragmentShader='uniform float alert;varying vec3 cliff,seam,up;\n'+s.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
-        float band=cliff.y+.19*cliff.x+12.*sin(cliff.z*.023);
-        diffuseColor.rgb*=.92+.13*sin(band*.19)+.07*sin(band*.49);
-      `);
+        // Limestone over red marl. The beds dip a little and only show where the face is steep, scree lies on the rest.
+        float steep=1.-smoothstep(.45,.88,normalize(up).y),bed=cliff.y*.017+cliff.x*.0021+cliff.z*.0014+seam.x*2.6+seam.y*.8;
+        float line=smoothstep(.12,.46,abs(fract(bed)-.5))*.7+.3*seam.z;
+        vec3 face=mix(vec3(.300,.168,.128),vec3(.470,.292,.212),seam.x)*(1.-.30*line*steep);
+        vec3 scree=mix(vec3(.430,.282,.205),vec3(.545,.392,.290),seam.x);
+        diffuseColor.rgb=mix(scree,face,steep)*(.80+.35*seam.z);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.30,.33,.37),alert);`);
     };
-    root.add(rock);
+    rock.name='Mountains';root.add(rock);
   }
   function block(x,z,w,h,d){
     const c=[0xd8a26e,0xe9bb8c,0xb87b59,0xf2d6aa][Math.floor(random()*4)];
@@ -264,6 +269,19 @@ export function buildGulfCity(track,fog) {
   leaf.setAttribute('position',new T.Float32BufferAttribute([0,0,0,.44,.22,-.14,.44,.31,0,.44,.22,.14,1,-.22,0],3));
   leaf.setIndex([0,2,1,0,3,2,1,2,4,2,3,4]);leaf.computeVertexNormals();
   const foliage=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:1});
+  foliage.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,{alert,time:clock});
+    s.vertexShader='uniform float alert,time;\n'+s.vertexShader.replace('#include <project_vertex>',`
+      vec4 leafAt=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        leafAt=instanceMatrix*leafAt;
+        // Every frond streams downwind and shivers, its tip most of all.
+        float tip=clamp(position.x,0.,1.),beat=sin(time*9.+instanceMatrix[3].x*.4+tip*3.)*.5+sin(time*15.+instanceMatrix[3].z)*.3;
+        float calm=sin(time*1.1+instanceMatrix[3].x*.1)*.5;
+        leafAt.xyz+=tip*tip*mix(vec3(.6,.3,.4)*calm,vec3(13.+3.*beat,2.5*beat+3.,8.+2.*beat),alert);
+      #endif
+      vec4 mvPosition=modelViewMatrix*leafAt;gl_Position=projectionMatrix*mvPosition;`);
+  };
   function palm(x,z,y=3){
     const h=24+random()*23;
     cyl(x,y,z,1.5,h,0x75412d);
@@ -384,16 +402,24 @@ export function buildGulfCity(track,fog) {
     mesh.castShadow=mesh.receiveShadow=mat!==bright;
     root.add(mesh);
   }
-  const rain=precipitation(root,true,clock);
-  return {root,alert,event(on){
-    alert.value=+on;rain.visible=on;
-    if(fog){fog.color.set(on?0x607890:0xe59780);fog.density=on?.96:.49}
-    sun.color.set(on?0xaccaff:0xffc184);
-    sun.intensity=on?.83:1.9;
-    root.children.find(o=>o.isHemisphereLight).color.set(on?0x8eb7d8:0xffe8fb);
+  let storm=null;
+  return {root,alert,get storm(){return storm},event(on){
+    if(on&&!storm)storm=buildGulfStorm({root,track,clock,flash,strike});
+    if(storm)storm.root.visible=on;
+    alert.value=+on;flash.value=0;
+    if(fog){fog.color.set(on?0x3c4b54:0xe59780);fog.density=on?.80:.49}
+    sun.color.set(on?0x9fb6cc:0xffc184);sun.intensity=on?.62:1.9;
+    air.color.set(on?0x7d98a8:0xffe8fb);air.groundColor.set(on?0x39464a:0x987489);air.intensity=on?.95:1.18;
+    fill.intensity=on?.25:.67;
+    bright.color.set(on?0xd9b68a:0xffffff);solid.color.set(on?0x8d9aa2:0xffffff);foliage.color.set(on?0x9aa8a4:0xffffff);
   },update(t,camera){
-    if(rain.visible)rain.position.copy(camera.position).multiplyScalar(1000);
     clock.value=t;
+    if(alert.value){
+      storm.update(t);
+      // Each stroke lights the town as well, and the grid does not like it.
+      sun.intensity=.62+2.6*flash.value;air.intensity=.95+1.7*flash.value;
+      bright.color.setScalar(Math.sin(t*.9)+Math.sin(t*2.3)>1.72?.25:.85);
+    }
     sky.position.copy(camera.position).multiplyScalar(1000);
   }};
 }

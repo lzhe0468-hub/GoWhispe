@@ -1,12 +1,11 @@
 const zh = {
+  "Full view":"赛道全貌","T10-16 Old Quarter":"T10-16 老城区","T9 Sunset Hairpin":"T9 日落发卡","Switchback and T6-8":"T6-8 回头弯","T5 Spiral Descent":"T5 螺旋下降","T1-4 Gate Square":"T1-4 城门广场","Stand climb":"支架爬坡","Cat helix":"橘猫螺旋","Mic underpass":"麦克风地道","Lamp corkscrew":"台灯螺旋","Mouse mat curve":"鼠标垫弯","T1 hairpin climb":"T1 发卡爬坡","S-chicane":"S 形连续弯","Stupa carousel":"佛塔环弯","Parabolica overpass":"大抛物线立交","Spoon hairpin":"勺子发卡","T1-7 Esses":"T1-7 S 弯群","T8-11 Degner":"T8-11 德格纳","T12-14 Spoon":"T12-14 勺子弯","130R crossover":"130R 立交","T16-18 Chicane":"T16-18 减速弯","Never":"关闭","See the whole circuit from a drone":"用无人机看整条赛道","Drag to look around · wheel to zoom":"拖动转视角 · 滚轮拉近","Surprise scene":"彩蛋场景","Start":"起点","All circuits":"全部赛道","GOLDEN PEAKS":"日照金山","By chance: one race in five. Only the scenery changes, not the driving. Full view on the home page shows each one at once.":"随机：约五场里出现一场。只改变画面，不影响驾驶。首页的「赛道全貌」里可以直接切换查看。",
   "AFTERFALL":"终末纪元","GULF STORM":"海湾风暴","WINTER FESTIVAL":"冬星庆典","Normal":"正常","Always on":"固定开启",
-  "Random events have a 20% chance at each start and last 24 seconds. Visual only.":"每次发车有 20% 概率触发随机场景，持续 24 秒。仅改变画面。",
-  "Glide":"保速","Drift angle":"甩尾角","Drift drag":"漂移阻力",
-  "Lift · 120 km/h":"松油入弯 · 120 km/h","Est. speed after 1 s":"1 秒后预计车速","Drag":"阻力","Grip peaks at 120% · more drag beyond":"120% 达到抓地上限，继续调高只增加漂移阻力",
-  "Tank full":"已满","Bend · spray from":"弯道 · 开喷点","Straight · 0–100":"直道 · 0–100","Same grip as 120% · stronger drift drag":"与 120% 同样抓地，漂移掉速更多","Keep speed":"保速","Turn tighter":"压弯","Gentle":"柔和","Sharp":"灵敏","Fierce":"猛烈","Max lean":"最大压弯角","Speed lost in a slide":"漂移阻力","Full tank":"满罐时长",
+  
+  "Slip":"打滑","Longer":"更久","Stronger":"更猛","s to empty":"秒喷完","One bottle per race · Hold W + Shift":"每场一罐 · 按住 W + Shift","Drag":"减速","Try":"试","Grip in bends":"弯里抓地","Speed lost":"漂移掉速","Earned":"蓄氮","Leans up to":"最多压到",
+  "Tank full":"已满","Bend · spray from":"弯道 · 开喷点","Straight · 0–100":"直道 · 0–100","Gentle":"柔和","Sharp":"灵敏","Fierce":"猛烈","Full tank":"满罐时长",
   "SUN CHASER":"协和逐日","Rear friction":"后轮摩擦","Brake sensitivity":"刹车灵敏度","Handling":"操控",
-  "Target drift angle":"目标甩尾角","Full pressure":"刹车满压","Stock 100%":"原厂 100%",
-  "Less speed loss · wider turns":"漂移更保速，急弯要提前减速","Tighter turns · more speed loss":"同速能转更紧，漂移掉速更多","Standard drift and recovery":"原厂起漂与回正响应",
+  "Full pressure":"刹车满压","Stock 100%":"原厂 100%",
   "Gentler onset · same maximum force":"制动建立更缓，最大制动力不变","Faster onset · same maximum force":"点刹响应更快，最大制动力不变","Standard onset · same maximum force":"原厂响应，最大制动力不变",
   "Slate ink":"岩蓝灰","Smoked bronze":"烟青铜","Champagne mist":"雾香槟","Mist silver":"冷雾银",
   "Pine grey":"松烟绿","Heather grey":"灰藤紫","Oxblood":"暗酒红","Rose titanium":"玫瑰钛",
@@ -21,8 +20,8 @@ const zh = {
   "Controls": "操作设置",
   "Settings": "设置", "Driving": "驾驶", "Sound": "声音", "Interface": "界面", "Keys": "按键说明",
   "Sound effects": "音效", "Music volume": "音乐音量", "Sound effects volume": "音效音量",
-  "Surprises": "彩蛋", "Light over Apex GP": "巅峰大奖赛的光线", "By chance": "随机", "Moonlight": "月照银山", "Golden sunrise": "日照金山",
-  "By chance: moonlight, and about one race in five the sun rises while you drive.": "随机：平时是月照银山，大约五场里有一场，会在比赛途中日出。",
+  "Surprises": "彩蛋", "By chance": "随机", 
+  
   "Home display": "首页展示", "On the grid": "实景发车格", "Command wall": "指挥室大屏",
   "Close": "关闭",
   "Speed and nitrous position": "码表与氮气条位置","Bottom right":"右下角","Bottom center":"正下方中间",

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { flutter, billow } from './Effects.js';
 
 // Track 02: a plateau above the clouds, after the snow mountains of Yunnan and Sichuan and the great stupas
 // of Nepal. A fictional place: the summits are drawn after real ones, but they do not stand together like this.
@@ -76,10 +77,13 @@ export function terrain(track) {
 }
 
 // letters: address of textures/tibetan.webp. Without it the stones stay blank.
-export function buildSnowPeaks(track, letters) {
+// galaxy: address of textures/milkyway.webp, the real Milky Way. Without it the band stays dark.
+export function buildSnowPeaks(track, letters, galaxy) {
   const root = new T.Group(); root.name = 'Apex | Snow peaks'; root.scale.setScalar(.001);
   let seed = 713; const random = () => ((seed = Math.imul(seed, 1664525)+1013904223 >>> 0)/4294967296);
   const clock = { value: 0 }, dawn = { value: 0 };
+  const band = { value: new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) }; band.value.needsUpdate = true;
+  if (galaxy) new T.TextureLoader().load(galaxy, map => { map.colorSpace = T.SRGBColorSpace; map.wrapS = T.RepeatWrapping; map.anisotropy = 8; band.value = map; });
   const ground = terrain(track);
   const path = track.samples.filter((_, i) => i%3 === 0).map(s => s.position.map(v => v*1000));
   const free = (x, z, r) => path.every(([u, , v]) => (x-u)**2+(z-v)**2 > (r+34)**2);
@@ -87,6 +91,7 @@ export function buildSnowPeaks(track, letters) {
   // ---- Sky, clouds, far range: one shader each, all reading the same light -----------------------------------------
   const light = `
     uniform float time, dawn;
+    uniform sampler2D band;
     const vec3 moonAt = vec3(-.507, .438, -.742), sunAt = vec3(.62, .13, .774);
     float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
@@ -95,9 +100,32 @@ export function buildSnowPeaks(track, letters) {
       vec3 night=mix(vec3(.075,.145,.265),vec3(.15,.255,.40),smoothstep(-.2,1.,dot(normalize(ray.xz),normalize(moonAt.xz))));
       vec3 day=mix(vec3(.25,.27,.44),vec3(.95,.46,.24),smoothstep(-.3,1.,dot(normalize(ray.xz),normalize(sunAt.xz))));
       return mix(night,day,dawn);
+    }
+    // The Milky Way, from the bright centre low over the far range up through the zenith. Derivatives are taken before the seam.
+    const vec3 core=vec3(.7453,.3105,-.5900),pole=vec3(.5151,.2937,.8052),side=vec3(-.4234,.9040,-.0590);
+    vec3 galaxyAt(vec3 ray){
+      float lat=asin(clamp(dot(ray,pole),-1.,1.));vec2 l=vec2(dot(ray,core),dot(ray,side));
+      float lon=atan(l.y,l.x)/6.28319;vec2 uv=vec2(.5-lon,.5+lat/1.25664);
+      vec2 dx=dFdx(uv),dy=dFdy(uv);dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);
+      if(abs(uv.y-.5)>.5)return vec3(0.);
+      vec3 c=textureGrad(band,uv,dx,dy).rgb;c*=1.-smoothstep(.36,.5,abs(uv.y-.5));
+      return c*c*mix(vec3(.62,.78,1.15),vec3(1.12,.95,.86),smoothstep(.1,.75,c.r));
+    }
+    // Shooting stars: three of them take turns, each on its own beat and never twice from the same place.
+    float meteor(vec3 ray){
+      float sum=0.;
+      for(int k=0;k<3;k++){
+        float q=float(k),beat=3.7+q*2.9,t=time/beat+q*.41,id=floor(t),f=fract(t)*beat/(.75+.35*h1(vec2(id,q+9.)));if(f>1.)continue;
+        float az=6.283*h1(vec2(id,q)),up=.42+.42*h1(vec2(q,id+3.));vec3 from=vec3(cos(az)*sqrt(1.-up*up),up,sin(az)*sqrt(1.-up*up));
+        vec3 to=normalize(cross(from,normalize(vec3(h1(vec2(id,1.))-.5,.35,h1(vec2(id,2.))-.5))));if(to.y>0.)to=-to;
+        vec3 d=ray-from;float along=dot(d,to),off=length(d-along*to),head=f*(.45+.3*h1(vec2(id,7.)));
+        float tail=smoothstep(head-.24,head,along)*step(along,head);
+        sum+=tail*tail*exp(-off*off*(260000.-150000.*tail))*(1.-smoothstep(.65,1.,f))*2.4+exp(-(pow(along-head,2.)+off*off)*70000.)*(1.-f)*3.;
+      }
+      return sum;
     }`;
   function surface(geo, body, options = {}) {
-    const mat = new T.ShaderMaterial({ ...options, uniforms: { time: clock, dawn },
+    const mat = new T.ShaderMaterial({ ...options, uniforms: { time: clock, dawn, band },
       vertexShader: 'varying vec3 world;void main(){world=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}',
       fragmentShader: `varying vec3 world;${light}
         void main(){vec3 ray=normalize(world-cameraPosition);vec3 col;float alpha=1.;${body}
@@ -111,7 +139,14 @@ export function buildSnowPeaks(track, letters) {
     float h=max(0.,ray.y);
     vec3 night=mix(haze(ray),vec3(.028,.070,.185),smoothstep(0.,.55,h));night=mix(night,vec3(.010,.026,.085),smoothstep(.4,1.,h));
     vec3 day=mix(haze(ray),vec3(.17,.24,.47),smoothstep(0.,.34,h));day=mix(day,vec3(.06,.13,.36),smoothstep(.28,1.,h));
+    float dark=(1.-dawn)*smoothstep(.015,.26,ray.y);
+    vec3 river=galaxyAt(ray);night+=river*.80/(1.+.75*max(river.r,max(river.g,river.b)))*(1.-.62*exp(-length(ray-moonAt)*3.2))*dark;
+    // Beams fan out from the low sun.
+    vec2 fan=vec2(atan(ray.y-sunAt.y,dot(ray,normalize(vec3(sunAt.z,0.,-sunAt.x)))),length(ray-sunAt));
+    float beams=smoothstep(.42,.82,fbm(vec2(fan.x*5.5+7.,time*.035)))*smoothstep(.06,.25,fan.y)*exp(-fan.y*1.35);
+    day+=vec3(1.05,.56,.22)*beams*.55*smoothstep(-.02,.1,ray.y);
     col=mix(night,day,dawn);
+    col+=vec3(.86,.94,1.)*meteor(ray)*dark;
     // Stars sit on a grid in the direction of view, a few of them larger.
     vec2 g=vec2(atan(ray.z,ray.x)*62.,asin(ray.y)*78.);vec2 c=floor(g);float r=h1(c);
     float star=smoothstep(.05+.07*h1(c+3.),0.,length(fract(g)-vec2(.3+.4*h1(c+1.),.3+.4*h1(c+2.))))*step(.84,r);
@@ -121,7 +156,9 @@ export function buildSnowPeaks(track, letters) {
     col+=(vec3(.34,.48,.66)*(.0065/(.006+d*d))*.55+vec3(.10,.15,.22)*exp(-d*4.))*(1.-dawn);
     col=mix(col,disc,(1.-smoothstep(.050,.0525,d))*(1.-dawn*.90));
     float s=length(ray-sunAt);col+=vec3(1.3,.62,.22)*(.020/(.03+s*s))*dawn;
-    float veil=fbm(vec2(atan(ray.z,ray.x)*5.,h*26.));col+=mix(vec3(.05,.08,.12),vec3(.34,.13,.07),dawn)*smoothstep(.5,.8,veil)*(1.-smoothstep(.08,.42,h));
+    // Thin cloud, laid round the sky in two overlapping halves so that no seam shows.
+    float turn=atan(ray.z,ray.x);float veil=mix(fbm(vec2(turn*5.,h*26.)),fbm(vec2(atan(-ray.z,-ray.x)*5.+40.,h*26.)),smoothstep(1.9,2.7,abs(turn)))*smoothstep(-.01,.05,ray.y);
+    col+=mix(vec3(.05,.08,.12),vec3(.34,.13,.07),dawn)*smoothstep(.5,.8,veil)*(1.-smoothstep(.08,.42,h));
   `, { side: T.BackSide, depthWrite: false });
   sky.renderOrder = -10;
 
@@ -178,6 +215,7 @@ export function buildSnowPeaks(track, letters) {
     vec3 ice=mix(vec3(.012,.060,.100),vec3(.08,.18,.28),dawn)+vec3(.02,.07,.09)*fbm(world.xz*11.);
     vec3 above=mix(haze(back),mix(vec3(.03,.07,.18),vec3(.30,.36,.62),dawn),smoothstep(0.,.6,back.y));
     col=mix(ice,above,.18+.62*pow(1.-max(0.,-ray.y),3.))+mix(vec3(.07,.13,.18),vec3(.18,.22,.28),dawn)*(vein*.7+fine*.4)+mix(vec3(.24,.33,.48),vec3(.62,.55,.62),dawn)*smoothstep(.55,.72,fbm(world.xz*7.+2.));
+    col+=galaxyAt(back)*.6*(1.-dawn);
     float g=length(back-mix(moonAt,sunAt,dawn));col+=mix(vec3(.7,.9,1.1),vec3(1.6,.8,.3),dawn)*(.012/(.02+g*g));
   `);
   lake.geometry.rotateX(-Math.PI/2); lake.scale.set(LAKE.rx*1.12, 1, LAKE.rz*1.12); lake.position.set(LAKE.x, -3, LAKE.z);
@@ -192,12 +230,14 @@ export function buildSnowPeaks(track, letters) {
   const moon = lamp(0xc4dcff, -760, 1060, 560), sun = lamp(0xffb067, 900, 330, 1120);
   const cold = new T.Color(0x86adff), warm = new T.Color(0xc9c3e8), coldLow = new T.Color(0x3e5fa6), warmLow = new T.Color(0x8c86a8);
   const fog = new T.FogExp2(0x5d7ba6, .22), fogCold = new T.Color(0x2c4875), fogWarm = new T.Color(0x8f7488);
+  let onDawn;
   function setDawn(v) {
     dawn.value = v;
     ambient.color.lerpColors(cold, warm, v); ambient.groundColor.lerpColors(coldLow, warmLow, v); ambient.intensity = mix(.36, .62, v);
     moon.intensity = .92*(1-smooth(0, .7, v)); sun.intensity = 1.9*smooth(.25, 1, v);
     moon.castShadow = v < .7; sun.castShadow = v >= .7;                     // one shadow at a time
     fog.color.lerpColors(fogCold, fogWarm, v);
+    onDawn?.(v);
   }
 
   // ---- Plateau -----------------------------------------------------------------------------------------------------
@@ -408,16 +448,43 @@ export function buildSnowPeaks(track, letters) {
   const rope = new T.BufferGeometry(); rope.setAttribute('position', new T.Float32BufferAttribute(cords, 3));
   root.add(new T.LineSegments(rope, new T.LineBasicMaterial({ color: 0x57606e })));
 
+  // Sunrise is the hour of the smoke offering. Paper horses in five colours are thrown into the wind, incense burns by the
+  // stupa, and griffons turn over the plateau.
+  const paper = flutter(root, clock, { count: 1500, box: 460, size: [2.6, 4.4], colours: [0x2f6fd0, 0xf6f2e6, 0xd23b2f, 0x2f9a5a, 0xf0c23a], speed: 15, wind: [46, 20], glow: .35, near: 10 });
+  const level = { value: 0 };
+  const incense = billow(root, clock, [[STUPA.x+96, 2, STUPA.z+92, 15, 210], [STUPA.x+92, 2, STUPA.z-96, 15, 190], [STUPA.x-104, 2, STUPA.z+76, 14, 200], [60, ground(60, 330), 330, 16, 230], [330, ground(330, -240), -240, 16, 240]],
+    { dark: '#a08aa0', lit: '#ffd2a0', wind: [.75, .3], speed: .07, puffs: 20, level });
+  const wing = new T.BufferGeometry();
+  // Two wings with spread fingers, a body and a short tail. The third value of tip says how far a point beats.
+  { const p = [], tip = [], f = [];
+    const put = (x, y, z, k) => { p.push(x, y, z); tip.push(k); return p.length/3-1; };
+    for (const s of [-1, 1]) { const a = put(0, 0, 2.4, 0), b = put(0, 0, -1.6, 0), c = put(s*6, .3, 2.7, .45), d = put(s*6, .3, -1.5, .45), e = put(s*11, .2, 1.7, 1), g = put(s*10.4, .2, .2, .95), h = put(s*9.2, .2, -1.1, .85), i = put(s*13, .1, .6, 1.2); f.push(a, b, c, b, d, c, c, d, e, d, h, g, d, g, e, e, g, i); }
+    const n = put(0, .3, 4.6, 0), l = put(-.8, 0, 2, 0), m = put(.8, 0, 2, 0), t1 = put(-1.8, 0, -4.4, 0), t2 = put(1.8, 0, -4.4, 0), w = put(0, .1, -1.4, 0); f.push(n, l, m, l, w, m, w, t1, t2);
+    wing.setAttribute('position', new T.Float32BufferAttribute(p, 3)); wing.setAttribute('tip', new T.Float32BufferAttribute(tip, 1)); wing.setIndex(f); }
+  const flock = new T.InstancedMesh(wing, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { time: clock },
+    vertexShader: `attribute float tip;uniform float time;varying float shade;
+      void main(){float id=float(gl_InstanceID),r=95.+37.*mod(id,5.),a=time*(.23+.03*mod(id,4.))+id*1.9;vec3 mid=vec3(mod(id,3.)*300.-330.,230.+38.*mod(id,4.),mod(id*7.,5.)*95.-210.);
+        vec3 p=position*(1.+.25*mod(id,3.));p.y+=tip*(2.1*sin(time*(1.6+.3*mod(id,3.))+id*2.)*smoothstep(-.2,.7,sin(time*.37+id*3.))+1.1)*(1.+.25*mod(id,3.));
+        float bank=.42;p=vec3(p.x*cos(bank)-p.y*sin(bank),p.x*sin(bank)+p.y*cos(bank),p.z);
+        vec3 fwd=vec3(-sin(a),0.,cos(a)),out_=vec3(cos(a),0.,sin(a));vec3 at=mid+out_*r+vec3(0.,14.*sin(time*.21+id),0.)-out_*p.x+vec3(0.,p.y,0.)+fwd*p.z;
+        shade=.35+tip*.35;gl_Position=projectionMatrix*modelViewMatrix*vec4(at,1.);}`,
+    fragmentShader: 'varying float shade;void main(){gl_FragColor=vec4(mix(vec3(.10,.055,.05),vec3(.55,.30,.16),shade),1.);\n#include <colorspace_fragment>\n}' }), 11);
+  flock.frustumCulled = false; flock.name = 'Griffons'; root.add(flock);
+
+  onDawn = v => { const high = smooth(.35, .9, v); paper.amount.value = level.value = high; paper.mesh.visible = incense.visible = flock.visible = high > .01; };
   setDawn(0);
   let target = 0, rate = 0;
   return {
     root, fog, get dawn() { return dawn.value; },
     // golden: true or false. seconds: how long the change takes, 0 for at once.
     light(golden, seconds = 0) { target = golden ? 1 : 0; rate = seconds ? 1/seconds : 0; if (!rate) { setDawn(target); moon.shadow.needsUpdate = sun.shadow.needsUpdate = true; } },
+    // The sun rises during the race and stays up.
+    lasting: true, event(on, slow) { this.light(on, on && slow ? 24 : 0); },
     update(t, camera) {
       const dt = Math.min(.1, Math.max(0, t-clock.value)); clock.value = t;
       if (rate && dawn.value !== target) setDawn(target > dawn.value ? Math.min(target, dawn.value+dt*rate) : Math.max(target, dawn.value-dt*rate));
       sky.position.copy(camera.position).multiplyScalar(1000);
+      if (paper.mesh.visible) paper.follow(camera);
     },
   };
 }

@@ -1818,6 +1818,11 @@ export function buildCoasterTrack(splineData, deskRoot) {
     underTrackLedGroup.visible = intensity > 0.005;
   }
 
+  // Strength alone: the storm of 04 dims the light while the race runs.
+  function setLedGlow(intensity) {
+    localUnderTrackUniforms.uIntensity.value = sharedUnderTrackUniforms.uIntensity.value = intensity;
+  }
+
   // -------------------------------------------------------------------------
   // 7. 3D FRENET-SERRET & SPLINE DEBUG OVERLAY GROUP (Toggled via HUD Tweaker)
   // -------------------------------------------------------------------------
@@ -1863,6 +1868,7 @@ export function buildCoasterTrack(splineData, deskRoot) {
     trackGroup,
     underTrackLedGroup,
     updateUnderTrackLed,
+    setLedGlow,
     activateGlowField,
     glowFieldTex,
     setF1StartLights,

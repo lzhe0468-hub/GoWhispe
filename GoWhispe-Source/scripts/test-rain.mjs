@@ -30,3 +30,17 @@ root.traverse(mesh=>{
 }
 console.log({count,closest,landmark});
 assert(closest>track.track_width_m/2+track.curb_width_m+.005);
+// The fallen city keeps the road clear as well. It is built when it is first shown.
+const camera={position:new Vector3()};
+assert.equal(city.after,null);city.event(true);city.update(5,camera);root.updateMatrixWorld(true);
+assert(city.after.root.visible&&city.after.count>900,'the dead');
+let gap=Infinity;
+city.after.root.traverse(mesh=>{
+  if(!mesh.isInstancedMesh)return;mesh.geometry.computeBoundingBox();
+  for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,m);const b=new Box3().copy(mesh.geometry.boundingBox).applyMatrix4(m.premultiply(mesh.matrixWorld));for(let k=0;k<points.length;k+=2)gap=Math.min(gap,b.distanceToPoint(points[k]))}
+});
+const where=city.after.root.getObjectByName('The dead').geometry.attributes.where;
+for(let i=0;i<where.count;i++)for(let k=0;k<points.length;k+=4){const dy=points[k].y*1000-where.getY(i);if(dy<12&&dy>-8)gap=Math.min(gap,Math.hypot(points[k].x-where.getX(i)/1000,points[k].z-where.getZ(i)/1000)-.004)}
+console.log({ruins:+gap.toFixed(4),dead:city.after.count,towers:city.after.fallen.length});
+assert(gap>track.track_width_m/2+track.curb_width_m+.003,'ruins on the road: '+gap);
+city.event(false);assert(!city.after.root.visible);city.update(6,camera);

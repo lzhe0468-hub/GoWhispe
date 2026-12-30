@@ -19,6 +19,14 @@ const SPAN = .011;      // half the side of the baked shadow
 const TOP = .02;        // height the shadow is looked at from
 const LAYER = 5;
 
+// A light that casts a shadow but has no shadow map yet makes the graphics card drop every surface it falls on.
+// That is the case in the first picture after a change of circuit. Asks for the missing maps and says whether there are any.
+export function missingShadows(scene) {
+  let missing = false;
+  scene.traverseVisible(l => { if (l.isLight && l.castShadow && l.shadow && !l.shadow.map) { l.shadow.needsUpdate = true; missing = true; } });
+  return missing;
+}
+
 export function createHomePlace({ renderer, scene, camera, composer, bokehPass, bloomPass, kart }) {
   const X = new THREE.Vector3(), F = new THREE.Vector3(), N = new THREE.Vector3(), P = new THREE.Vector3();
   const v = new THREE.Vector3(), w = new THREE.Vector3(), clear = new THREE.Color();
@@ -176,6 +184,7 @@ export function createHomePlace({ renderer, scene, camera, composer, bokehPass, 
       renderer.setClearColor(clear, alpha);
       renderer.getDrawingBufferSize(size).multiplyScalar(.5).floor();
       if (mirrored.width !== size.x || mirrored.height !== size.y) mirrored.setSize(size.x, size.y);
+      if (missingShadows(scene)) renderer.shadowMap.autoUpdate = true;
       reflect();
       renderer.setRenderTarget(null);
       renderer.shadowMap.autoUpdate = had.auto;

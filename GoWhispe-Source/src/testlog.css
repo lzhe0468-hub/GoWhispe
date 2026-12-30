@@ -35,3 +35,23 @@
  #test-log header{margin:0 -14px;padding:14px}
  #test-log table{min-width:640px}
 }
+
+/* The circuit from the air. */
+#open-drone{grid-area:track;justify-self:end;align-self:start;z-index:2;display:flex;align-items:center;justify-content:center;gap:5px;width:92px;height:36px;margin-top:calc(clamp(12px,2.4vh,26px) + 136px);padding:0 4px;border:1px solid #ffffff2b;border-radius:10px;background:#12141999;color:#d3d3d1;font:600 13px/1.2 var(--sans);white-space:nowrap;cursor:pointer}
+#open-drone svg{width:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#open-drone:hover{background:#ffffff1c;border-color:#ffffff5c;color:var(--text)}
+@media(min-width:761px){.track-rail.open ~ #open-drone{visibility:hidden}}
+@media(max-width:760px){#open-drone{grid-area:car;margin-top:44px}}
+.showcase-layout.droning>:not(#drone-view){visibility:hidden}
+.showcase-layout.droning #track-list,.showcase-layout.droning .dock-row *{visibility:hidden}
+#drone-view{position:fixed;inset:0;z-index:5}
+#drone-view canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#drone-view canvas:active{cursor:grabbing}
+#drone-view p{position:absolute;left:clamp(16px,3.6vw,68px);top:clamp(16px,3.4vh,40px);display:grid;gap:5px;margin:0;color:#d6d5d1;font-size:16px;text-shadow:0 1px 8px #000;pointer-events:none}
+#drone-view b{color:var(--text);font-size:clamp(24px,2.3vw,36px);line-height:1.1}
+.drone-bar{position:absolute;right:clamp(16px,3.6vw,68px);top:clamp(16px,3.4vh,40px);display:flex;align-items:center;gap:10px}
+.drone-bar small{margin-right:4px;padding:11px 14px;border-radius:10px;background:#12141f8c;color:#e6e5e1;font-size:14px;line-height:18px}
+.drone-bar button{min-height:40px;padding:0 18px;border:1px solid #ffffff40;border-radius:10px;background:#12141fb8;color:var(--text);font:600 15px/1 var(--sans);cursor:pointer;backdrop-filter:blur(14px)}
+.drone-bar button:hover{background:#ffffff26}
+.drone-bar button[aria-pressed=true]{border-color:var(--accent);background:#ff5a26c8}
+@media(max-width:760px){.drone-bar small{display:none}#drone-view p{top:auto;bottom:24px}}

@@ -1,4 +1,5 @@
 import {pitStations} from './PitStations.js';
+import { pitCrew } from './PitCrew.js';
 import * as THREE from 'three';
 import { themes } from '../theme.js';
 
@@ -167,9 +168,10 @@ export function createHomeWall(renderer, environment, tracks) {
 
   // Desks of the crew in front of the wall, seen as dark shapes with lit edges.
   const lit = new THREE.MeshBasicMaterial({ toneMapped: false });
-  const telemetry=pitStations(set,BACK,lit);
+  const telemetry=pitStations(set,BACK,lit),crew=pitCrew(set,BACK,lit);
   scene.add(set);
   const low = set.clone(); low.scale.y = -1; scene.add(low);
+  crew.mirror([set, low]);
 
   const turnFloor = { value: 0 };
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
@@ -208,7 +210,7 @@ export function createHomeWall(renderer, environment, tracks) {
     reflection.visible = true;
     time.value = now; tint.value.set(themes[trackId].main); lit.color.copy(tint.value).multiplyScalar(.8);
     glow.color.copy(tint.value).lerp(new THREE.Color(0xffffff), .45);
-    telemetry(now,trackId,plan);
+    telemetry(now,trackId,plan); crew.update(now);
     map.value = plan.map;
     const at = now * 110 % plan.line.length, i = Math.floor(at), a = plan.line[i], b = plan.line[(i + 1) % plan.line.length];
     spot.value.set(a[0] + (b[0] - a[0]) * (at - i), a[1] + (b[1] - a[1]) * (at - i));

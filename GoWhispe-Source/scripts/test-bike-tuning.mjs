@@ -144,7 +144,8 @@ assert(banks[0]>banks[1]&&banks[1]>=banks[2]);
 const ref=rearTyre(T(120,50));
 for(let f=121;f<=150;f++){
   const tyre=rearTyre(T(f,50));
-  assert.deepEqual({...tyre,scrub:ref.scrub},ref);
+  assert.deepEqual({...tyre,scrub:ref.scrub,charge:ref.charge},ref);
+  assert(tyre.charge<rearTyre(T(f-1,50)).charge);
   assert(tyre.scrub>rearTyre(T(f-1,50)).scrub);
   assert.equal(T(f,50).slip,0);
 }

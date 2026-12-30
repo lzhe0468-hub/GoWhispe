@@ -1,4 +1,4 @@
-import { drawCorner, drawBrake, bindBrake, drawBend, drawBeam } from './BikeInstrument.js';
+import { drawFriction, bindFriction, drawFlow, bindFlow, drawJet, drawGauge, drawBrake, bindBrake, drawBend, drawBeam } from './BikeInstrument.js';
 import { BEND, widest, sprayPoint, launch } from './physics/Preview.js';
 import {explain} from './AeroLesson.js';
 import { t, bindLabels, languagePicker, onLanguageChange } from './i18n.js';
@@ -72,7 +72,6 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     wing:[0,'','wing',`<div id="aero"><div><span>vs stock</span><span id="coeff"><button data-tip="cd" id="cd"></button><button data-tip="cl" id="cl"></button></span></div><div><span data-tip="top">Top speed</span><output id="straight"></output></div><div><span data-tip="grip">Fast corner grip</span><output id="grip"></output></div><p id="balance"></p></div>`],
     spring:[1,'Suspension'],
     damping:[1,'','',`<canvas id="response" width="640" height="100"></canvas><p>Step response · 0–1 s · Dashed line shows stock setup</p>`],
-    shot:[2,'Nitrous','','<p id="shot-info"></p>'],
   };
   const [,,flowMin,flowMax,flowStep]=fields.find(([k])=>k==='shot');
   panel.innerHTML=`
@@ -80,7 +79,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     <div class="lab-grid">
       <section class="lab-screen">
         <nav>${[['Car',0],['Surface pressure',3,'cp'],['Underbody',4,'under'],['Velocity slice',1,'speed']].map(([v,i,tip])=>`<button data-mode="${i}" ${tip?`data-tip="${tip}"`:''}>${v}</button>`).join('')}<button id="peek"></button></nav>
-        <div class="lab-model"><span id="lab-hint"></span><div id="scale-key"><div id="scales"><div role="group" aria-label="Colour scale">${ramps.map(([name],i)=>`<button data-ramp="${i}"><i style="background:${rampCss(i,false)}"></i><span>${name}</span></button>`).join('')}<button data-bands>Bands</button></div></div><div id="legend" tabindex="0"></div></div></div>
+        <div class="lab-model"><span id="lab-hint"></span><div id="lean-tag"><span>Leans up to</span><b></b></div><div id="scale-key"><div id="scales"><div role="group" aria-label="Colour scale">${ramps.map(([name],i)=>`<button data-ramp="${i}"><i style="background:${rampCss(i,false)}"></i><span>${name}</span></button>`).join('')}<button data-bands>Bands</button></div></div><div id="legend" tabindex="0"></div></div></div>
         <label class="inlet"><span data-tip="wind">Inlet speed</span><input id="wind" type="range" min="10" max="35" value="25"><output></output></label>
         <label class="inlet" id="q-control"><span data-tip="cut">Q* threshold</span><input id="qcut" type="range" min="0.05" max="2" step="0.05" value="0.40"><output></output></label>
         <section id="floor-read" aria-live="polite" hidden>
@@ -99,17 +98,13 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
           ${parts.map(([k,title,choices])=>`<div><span>${title}</span><div role="group" aria-label="${title}">${choices.map((name,i)=>`<button data-kit="${k}" data-choice="${i}">${name}</button>`).join('')}</div></div>`).join('')}
         </section>
         <section data-field="3" class="bike-control">
-          <div class="instrument">
-            <div class="corner-key"><span>Lift · 120 km/h</span><span>Stock</span></div>
-            <canvas id="plot-rearFriction" width="720" height="260" aria-hidden="true"></canvas>
-            <div class="reading"><span>Est. speed after 1 s</span><strong id="metric-rearFriction"></strong></div>
-          </div>
-          <div class="adjust">
-            <label for="rearFriction">Rear friction<output id="out-rearFriction"></output></label>
-            <input type="range" id="rearFriction" min="80" max="150" step="1" aria-describedby="hint-rearFriction">
-            <div class="marks"><span><b>Glide</b> 80%</span><span>Stock 100%</span><span class="grip-limit">120%</span><span><b>Drag</b> 150%</span></div>
-            <div class="trade"><div><span>Max lean</span><strong id="trade-lean"></strong></div><div><span>Drift angle</span><strong id="trade-angle"></strong></div><div><span>Drift drag</span><strong id="trade-scrub"></strong></div></div>
-            <p id="hint-rearFriction"></p>
+          <div class="instrument friction-disc">
+            <button class="disc-note earned-note" data-tip="earn">Earned</button>
+            <button class="disc-note" data-tip="try">Try</button>
+            <div class="disc-room"><div class="disc">
+              <canvas id="rearFriction" width="600" height="572" tabindex="0" role="slider" aria-label="Rear friction" aria-valuemin="80" aria-valuemax="150" aria-valuenow="100"></canvas>
+            </div></div>
+            <div class="gauges">${[['hold','Grip in bends'],['lost','Speed lost']].map(([k,name])=>`<div><canvas id="gauge-${k}" width="300" height="186" aria-hidden="true"></canvas><strong id="trade-${k}"></strong><span data-tip="${k}">${name}</span></div>`).join('')}</div>
           </div>
         </section>
         <section data-field="4" class="bike-control">
@@ -136,7 +131,16 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
             <div class="marks"><span>Gentle</span><span>Stock</span><span>Fierce</span></div>
           </div>
         </section>
-        ${fields.map(([k,title,min,max,step])=>{const [group,head,tip,after='']=layout[k];return `
+        <section data-field="2" class="bike-control flow-page">
+          <div class="instrument friction-disc">
+            <button class="disc-note" data-tip="flow">Try</button>
+            <div class="disc-room"><div class="disc">
+              <canvas id="shot" width="600" height="572" tabindex="0" role="slider" aria-label="Nitrous flow rate" aria-valuemin="${flowMin}" aria-valuemax="${flowMax}" aria-valuenow="100"></canvas>
+            </div></div>
+            <div class="jet"><canvas id="plot-shot" aria-hidden="true"></canvas><p id="shot-info"></p></div>
+          </div>
+        </section>
+        ${fields.filter(([k])=>k!=='shot').map(([k,title,min,max,step])=>{const [group,head,tip,after='']=layout[k];return `
           <section data-field="${group}">
           ${head?`<h3>${head}</h3>`:''}
           <label>${tip?`<span data-tip="${tip}">${title}</span>`:title}<output id="out-${k}"></output>
@@ -158,18 +162,16 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   const tabs=panel.querySelectorAll('[data-mode]');
   const systems=panel.querySelectorAll('[data-part]');
   let peek=null;
-  let section=0,ghostUntil=0;
-  const friction=get('rearFriction');
+  let section=0,ghostUntil=0,discHeld=false,discAt=100,discTime=0,flowHeld=false,flowAt=100;
+  const friction=get('rearFriction'),leanTag=get('lean-tag');
   function showGhost(){ghostUntil=performance.now()+2200}
-  friction.addEventListener('pointerdown',showGhost);
-  friction.addEventListener('pointerup',showGhost);
   function setSection(index){
     // T has independent tyre, brake and nitrous instruments.
     const two=bike(draft.car),pages=two?[3,4,5]:[0,1,2];
     panel.classList.toggle('bike-lab',two);
     if(!pages.includes(index))index=pages[0];
     for(const b of systems)b.hidden=!pages.includes(+b.dataset.part);
-    section=index;ghostUntil=0;
+    section=index;ghostUntil=0;discAt=draft.rearFriction;flowAt=draft.shot;
     for(const b of systems)b.setAttribute('aria-pressed',String(+b.dataset.part===index));
     for(const block of panel.querySelectorAll('[data-field]'))block.hidden=+block.dataset.field!==index;
     panel.querySelector('.lab-screen nav').hidden=index!==0;
@@ -203,11 +205,27 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     viewport.classList.toggle('peeking',on);
     refresh();
   }
-  friction.oninput=()=>{
+  const frictionKey=bindFriction(friction,(rearFriction,held)=>{
     showGhost();
-    draft=tune({...draft,rearFriction:+friction.value});
+    if(held!==undefined)discAt=held;
+    draft=tune({...draft,rearFriction});
     showHandling();
-  };
+  },bindWheel,on=>{discHeld=on;showGhost()});
+  const percent=ratio=>{const p=Math.round((ratio-1)*100);return p?(p>0?'+':'−')+Math.abs(p)+'%':t('Stock')};
+  const flowKey=bindFlow(get('shot'),(shot,held)=>{
+    if(held!==undefined)flowAt=held;
+    draft=tune({...draft,shot});
+    showFlow();
+  },bindWheel,on=>{flowHeld=on});
+  function showFlow(){
+    drawFlow(get('shot'),{value:draft.shot,shown:flowAt,seconds:draft.duration,unit:t('s to empty'),words:['Longer','Stronger'].map(k=>t(k))});
+    drawJet(get('plot-shot'),draft.shot);
+    get('shot-info').textContent=t('One bottle per race · Hold W + Shift');
+  }
+  function showDisc(){
+    const earned=v=>rearTyre({rearFriction:v}).charge/rearTyre({rearFriction:100}).charge;
+    drawFriction(friction,draft.rearFriction,discAt,['Slip','Grip','Drag'].map(k=>t(k)),{ratio:earned(Math.round(discAt)),figure:percent(earned(draft.rearFriction)),unit:'N₂O'});
+  }
   const dial=get('brakeSensitivity');
   for(const slider of panel.querySelectorAll('input[type=range]')){
     bindWheel(slider,direction=>{
@@ -223,21 +241,19 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   },bindWheel);
   function showHandling(){
     const stockTyre=rearTyre({rearFriction:100}),tyreNow=rearTyre(draft);
-    const {rearFriction:v,brakeSensitivity:brake}=draft;
-    friction.value=v;
-    get('out-rearFriction').textContent=v+'%';
-    const speed=drawCorner(get('plot-rearFriction'),draft,tyreNow,stockTyre,BEND.radius);
-    get('metric-rearFriction').textContent=speed.toFixed(1)+' km/h';
-    const notes=['Less speed loss · wider turns','Standard drift and recovery','Tighter turns · more speed loss'];
-    get('hint-rearFriction').textContent=t(v>=120?'Grip peaks at 120% · more drag beyond':notes[1+Math.sign(v-100)]);
-    friction.style.setProperty('--fill',((v-friction.min)/(friction.max-friction.min)*100)+'%');
+    const brake=draft.brakeSensitivity;
+    showDisc();
+    // Against stock.
+    for(const [k,ratio,full,more] of [['hold',tyreNow.grip/stockTyre.grip,1.5,true],['lost',tyreNow.scrub/stockTyre.scrub,2.7,false]]){
+      const better=drawGauge(get('gauge-'+k),ratio,full,more),out=get('trade-'+k);
+      out.textContent=percent(ratio);
+      out.className=better===null?'':better?'better':'worse';
+    }
+    leanTag.lastElementChild.textContent=Math.round(tyreNow.lean*180/Math.PI)+'°';
     drawBrake(dial,brake,t('Stock 100%'));
     get('metric-brakeSensitivity').textContent=Math.round(brakeTravel(draft)*1000)+' ms';
     const response=['Gentler onset · same maximum force','Standard onset · same maximum force','Faster onset · same maximum force'];
     get('hint-brakeSensitivity').textContent=t(response[1+Math.sign(brake-100)]);
-    get('trade-lean').textContent=(tyreNow.lean*180/Math.PI).toFixed(1)+'°';
-    get('trade-angle').textContent=(tyreNow.angle*180/Math.PI).toFixed(1)+'°';
-    get('trade-scrub').textContent=(tyreNow.scrub/stockTyre.scrub).toFixed(2)+'×';
     // The whole setup stays in view, whichever page is open.
     for(const [part,v] of [[3,draft.rearFriction],[4,draft.brakeSensitivity],[5,draft.shot]]){
       const out=panel.querySelector(`[data-part="${part}"] output`);
@@ -279,6 +295,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
       row.querySelectorAll('button').forEach((button,j)=>button.textContent=t(choices[j]));
     });
     for(const [k,,,,,unit] of fields){
+      if(k==='shot')continue;
       get(k).value=shown[k];
       get('out-'+k).textContent=k==='damping'?(shown[k]/100).toFixed(2):shown[k]+unit;
     }
@@ -300,7 +317,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     }
     get('balance').textContent=t(lean>.035?'Front bias · Sharper turn-in':lean<-.035?'Rear bias · Slower turn-in':'Balanced · Neutral turn-in');
     if(bike(draft.car))showHandling();
-    else get('shot-info').textContent=t('{n} s per bottle · One per race · Hold W + Shift',draft.duration.toFixed(2));
+    else showFlow();
     graph();
     peekButton.disabled=!changed();
     peekButton.title=changed()?'':t('Change a part to compare');
@@ -380,7 +397,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   };
   // The first touch of a front wing angle turns the camera to it. After that the view stays where the user puts it.
   let looking='';
-  for(const [k] of fields)get(k).oninput=e=>{
+  for(const [k] of fields)if(k!=='shot')get(k).oninput=e=>{
     draft=tune({...draft,[k]:+e.target.value});
     if(looking!==k&&(k==='pitch'||k==='plate')&&(mode===0||mode===3)){
       // From above, the endplates' angle and the front tyres they shield are both in view.
@@ -421,6 +438,8 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     if(panel.hidden)return;
     e.stopImmediatePropagation();
     if(e.target===dial)brakeKey(e);
+    if(e.target===friction)frictionKey(e);
+    if(e.target===get('shot'))flowKey(e);
     if(e.code==='KeyR'&&!e.ctrlKey&&!e.metaKey&&!e.altKey||e.target===peekButton&&(e.key===' '||e.key==='Enter')){e.preventDefault();hold(true)}
     if(e.key==='Escape'){e.preventDefault();if(!hideTip())close();}
   },true);
@@ -433,7 +452,20 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   peekButton.oncontextmenu=e=>e.preventDefault();
   showcase.lab=(renderer,time)=>{
     if(panel.hidden)return false;
-    const opacity=section===3&&ghostUntil ? (friction.matches(':active')?1:Math.max(0,Math.min(1,(ghostUntil-performance.now())/420))) : 0;
+    const opacity=section===3&&ghostUntil ? (discHeld?1:Math.max(0,Math.min(1,(ghostUntil-performance.now())/420))) : 0;
+    leanTag.style.opacity=opacity;
+    // The disc glides to its value after a step of the wheel, a key or a reset.
+    const now=performance.now(),passed=now-discTime;discTime=now;
+    if(section===2&&!flowHeld&&flowAt!==draft.shot){
+      const left=(draft.shot-flowAt)*Math.exp(-passed/55);
+      flowAt=draft.shot-(Math.abs(left)<.04?0:left);
+      showFlow();
+    }
+    if(section===3&&!discHeld&&discAt!==draft.rearFriction){
+      const left=(draft.rearFriction-discAt)*Math.exp(-passed/55);
+      discAt=draft.rearFriction-(Math.abs(left)<.04?0:left);
+      showDisc();
+    }
     draw(renderer,viewport.getBoundingClientRect(),time,mode,peek??draft,wind,azimuth,elevation,+get('qcut').value,scale,physics.state.basic?(peek??draft).basic:peek??draft,section===3?-rearTyre(draft).lean:0,opacity);
     return true;
   };

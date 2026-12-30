@@ -1,45 +1,185 @@
-import { performance as carPerformance, KMH } from './physics/Cars.js';
-
-// Flat-road estimate for an established drift at the grip limit, not a lap replay.
-// Both bikes lift at 120 km/h. Follow the same one-second interval, without nitrous.
-function coast(car,tyre,radius){
-  const dt=1/240,points=[];
-  // Project the same distances onto the wide, shallow card. Speed stays in game units.
-  let v=120/KMH,x=31,y=120,yaw=.62;
-  for(let i=0;i<=240;i++){
-    points.push([x,y,yaw]);
-    if(i===240)break;
-    const turn=Math.min(1/radius,tyre.hold*(car.grip/(v*v)+car.aero));
-    yaw+=turn*v*dt;
-    x+=v*Math.sin(yaw)*dt*4930;
-    y-=v*Math.cos(yaw)*dt*2360;
-    v-=(car.engineBrake*(1+3*v/car.base)+car.air*v*v)*dt;
-    v-=v*tyre.scrub*dt;
-  }
-  return {points,speed:v*KMH};
+// Rear friction: a disc that turns under a fixed pointer. What has been turned past, from stock to the pointer, is covered by a fan.
+const DISC={min:80,max:150,peak:120,radius:128,x:150,y:152};
+const discTurn=1.5*Math.PI/(DISC.max-DISC.min),BETTER='#8fd4e4',WORSE='#ff7a55',COST='#e0391f';
+// The face is turned metal: fine rings, and highlights that stay put while the disc moves, as they do under a fixed lamp.
+let turned;
+function metal(){
+  if(turned)return turned;
+  const R=DISC.radius;turned=document.createElement('canvas');turned.width=turned.height=R*4;
+  const c=turned.getContext('2d');c.scale(2,2);c.translate(R,R);
+  const disc=r=>{c.beginPath();c.arc(0,0,r,0,2*Math.PI)};
+  const shine=c.createConicGradient(-2.2,0,0);
+  [[0,'#a7b0b8'],[.05,'#7d868e'],[.15,'#3d454c'],[.27,'#2b3137'],[.36,'#4a535b'],[.45,'#6b757d'],[.5,'#87919a'],[.56,'#626c74'],[.66,'#363d44'],[.78,'#2a3036'],[.88,'#454e56'],[.96,'#8a949c'],[1,'#a7b0b8']].forEach(z=>shine.addColorStop(...z));
+  disc(R);c.fillStyle=shine;c.fill();
+  // Tool marks. The same pattern every time.
+  let seed=7;const random=()=>(seed=seed*16807%2147483647)/2147483647;
+  for(let r=2;r<R-3;r+=.7){const k=random()-.5;disc(r);c.strokeStyle=k>0?`rgba(255,255,255,${k*.11})`:`rgba(0,0,0,${-k*.2})`;c.lineWidth=.7;c.stroke()}
+  const depth=c.createRadialGradient(0,0,0,0,0,R);depth.addColorStop(0,'#0b0e10b0');depth.addColorStop(.55,'#0b0e1030');depth.addColorStop(1,'#0b0e1055');disc(R);c.fillStyle=depth;c.fill();
+  // A polished chamfer round the edge.
+  const edge=c.createLinearGradient(-R*.6,-R,R*.6,R);[[0,'#f2f6f9'],[.35,'#6f7981'],[.6,'#2a3036'],[1,'#a9b2ba']].forEach(z=>edge.addColorStop(...z));
+  disc(R-1.6);c.strokeStyle=edge;c.lineWidth=3.2;c.stroke();disc(R-3.6);c.strokeStyle='#0a0d0fa0';c.lineWidth=.8;c.stroke();
+  return turned;
 }
-
-export function drawCorner(canvas,setup,tyre,stock,radius){
-  const c=canvas.getContext('2d'),car=carPerformance(setup);
-  const base=coast(car,stock,radius),now=coast(car,tyre,radius),orange='#ff7845';
-  c.setTransform(2,0,0,2,0,0);
-  c.clearRect(0,0,360,130);
-  c.lineCap='round';c.lineJoin='round';
-  function trace(points,stroke,width){
-    c.beginPath();
-    for(const [x,y] of points)c.lineTo(x,y);
-    c.strokeStyle=stroke;c.lineWidth=width;c.stroke();
+// A small dial in the quarter the fan never reaches, from 13 degrees above level to straight down. It does not turn with the disc.
+// It has a fan and a needle of its own: straight up is stock, clockwise is more nitrous.
+function subDial(c,{ratio,figure,unit}){
+  const r=37.5,up=-Math.PI/2,turn=Math.max(-1,Math.min(1,Math.log(ratio)/Math.log(2.7)))*2.4,colour=turn>.02?BETTER:turn<-.02?WORSE:'#eef2f5';
+  const disc=q=>{c.beginPath();c.arc(0,0,q,0,2*Math.PI)};
+  c.save();c.translate(51.5,33);
+  const well=c.createRadialGradient(0,5,3,0,0,r);well.addColorStop(0,'#20272c');well.addColorStop(.75,'#13181b');well.addColorStop(1,'#06080a');disc(r);c.fillStyle=well;c.fill();
+  // The toothed rim of a tourbillon, standing still like everything else on the page. The middle stays clear.
+  disc(31.2);c.strokeStyle='#76818a';c.lineWidth=2.6;c.stroke();
+  for(let i=0;i<30;i++){const a=i*Math.PI/15;c.beginPath();c.moveTo(31.5*Math.cos(a),31.5*Math.sin(a));c.lineTo(35*Math.cos(a),35*Math.sin(a));c.strokeStyle='#8d98a1';c.lineWidth=2.6;c.stroke()}
+  for(let i=0;i<3;i++){const a=Math.PI/2+i*2*Math.PI/3;c.beginPath();c.arc(31.2*Math.cos(a),31.2*Math.sin(a),2.5,0,2*Math.PI);c.fillStyle='#ff7443';c.fill();c.strokeStyle='#2a1610';c.lineWidth=.8;c.stroke()}
+  if(Math.abs(turn)>.02){
+    c.beginPath();c.moveTo(0,0);c.arc(0,0,28.5,Math.min(up,up+turn),Math.max(up,up+turn));c.closePath();
+    const tint=c.createRadialGradient(0,0,4,0,0,28);tint.addColorStop(0,colour+'50');tint.addColorStop(1,colour+'c0');c.fillStyle=tint;c.fill();
   }
-  const road=base.points;
-  const [ex,ey,heading]=road.at(-1);
-  const guide=[[-40,174],...road,[ex+160*Math.sin(heading),ey-160*Math.cos(heading)*2360/4930]];
-  trace(guide,'#424950',48);
-  trace(guide,'#272c31',46);
-  trace(road,'#bcc3c8',2.5);
-  const line=c.createLinearGradient(31,120,252,42);
-  line.addColorStop(0,'#ff784533');line.addColorStop(.65,orange);line.addColorStop(1,'#ff996b');
-  trace(now.points,line,5);
-  return now.speed;
+  const ray=(a,from,to,color,width)=>{c.beginPath();c.moveTo(from*Math.cos(a),from*Math.sin(a));c.lineTo(to*Math.cos(a),to*Math.sin(a));c.strokeStyle=color;c.lineWidth=width;c.stroke()};
+  ray(up,23,28.5,'#fff',1.8);
+  const lip=c.createLinearGradient(-r,-r,r,r);lip.addColorStop(0,'#0a0d0f');lip.addColorStop(.45,'#5d6870');lip.addColorStop(1,'#e2e9ee');disc(r);c.strokeStyle=lip;c.lineWidth=2.4;c.stroke();
+  c.save();c.shadowColor='#000c';c.shadowBlur=4;ray(up+turn,-4,28,'#fff',2);disc(3);c.fillStyle='#e9eef2';c.fill();
+  c.textAlign='center';c.font='italic 900 14px Arial, sans-serif';c.fillStyle=colour;c.fillText(figure,-1,17);c.font='700 8px Arial, sans-serif';c.fillStyle='#d5dae0';c.fillText(unit,0,25.5);c.restore();
+  c.restore();
+}
+// shown is where the disc stands, which trails the value for a moment. words: [below stock, above stock, beyond the grip peak].
+// earn: how fast a drift fills the tank, as a ratio of stock, for the small dial.
+export function drawFriction(canvas,value,shown,words,earn){
+  canvas.setAttribute('aria-valuenow',String(value));canvas.setAttribute('aria-valuetext',value+'%');
+  const c=canvas.getContext('2d'),R=DISC.radius,at=v=>(v-shown)*discTurn-Math.PI/2;
+  c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,canvas.width/2,canvas.height/2);
+  c.translate(DISC.x,DISC.y);c.textAlign='center';
+  const text=(s,x,y,font,color)=>{c.font=font;c.fillStyle=color;c.fillText(s,x,y)};
+  const circle=r=>{c.beginPath();c.arc(0,0,r,0,2*Math.PI)};
+  const spoke=(v,from,to,color,width)=>{const a=at(v);c.beginPath();c.moveTo(from*Math.cos(a),from*Math.sin(a));c.lineTo(to*Math.cos(a),to*Math.sin(a));c.strokeStyle=color;c.lineWidth=width;c.stroke()};
+  c.save();c.shadowColor='#000c';c.shadowBlur=16;c.shadowOffsetY=5;circle(R-1);c.fillStyle='#20262b';c.fill();c.restore();
+  c.drawImage(metal(),-R,-R,R*2,R*2);
+  function fan(from,to,color,word){
+    if(to-from<.05)return;
+    c.beginPath();c.moveTo(0,0);c.arc(0,0,R-3.6,at(from),at(to));c.closePath();
+    const light=c.createRadialGradient(0,0,10,0,0,R);light.addColorStop(0,color+'50');light.addColorStop(1,color+'a8');c.fillStyle=light;c.fill();
+    // The words wait until the fan has room for all of them.
+    c.font='700 17px Arial, sans-serif';
+    const m=at((from+to)/2),half=(to-from)*discTurn/2,w=c.measureText(word).width/2,x=72*Math.cos(m),y=72*Math.sin(m);
+    const fits=half>=Math.PI/2||[[-w,-9],[w,-9],[-w,9],[w,9]].every(([dx,dy])=>{const a=Math.atan2(y+dy,x+dx)-m;return Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))<half});
+    if(fits){c.save();c.shadowColor='#0009';c.shadowBlur=5;text(word,x,y+6,'700 17px Arial, sans-serif','#fff');c.restore()}
+  }
+  fan(shown,100,COST,words[0]);
+  fan(100,Math.min(shown,DISC.peak),BETTER,words[1]);
+  fan(DISC.peak,shown,COST,words[2]);
+  // The scale runs inward from the edge.
+  for(let v=DISC.min;v<=DISC.max;v+=2){
+    const long=v%10===0,beyond=v>DISC.peak;
+    // Engraved: a dark cut with a bright lip.
+    spoke(v+.13,R-(long?14:9),R-4,'#0009',long?2.4:1.4);spoke(v,R-(long?14:9),R-4,beyond?'#ffab99':'#fff',long?2:1);
+    if(long){c.save();c.rotate(at(v)+Math.PI/2);c.shadowColor='#000a';c.shadowBlur=4;text(v,0,-(R-27),'700 12px Arial, sans-serif',beyond?'#ffab99':'#fff');c.restore()}
+  }
+  // Both edges of the fan stop short of the figures.
+  spoke(100,0,R-40,'#eef2f5',1.5);
+  if(Math.abs(shown-100)>.05){c.beginPath();c.moveTo(0,0);c.lineTo(0,40-R);c.strokeStyle='#ff7443';c.lineWidth=2;c.stroke()}
+  // One number, on a soft dark spot where the fans meet.
+  const spot=c.createRadialGradient(-6,-3,18,-6,-3,46);spot.addColorStop(0,'#14191df2');spot.addColorStop(1,'#14191d00');circle(52);c.fillStyle=spot;c.fill();
+  text(value,-8,7,'italic 900 30px Arial, sans-serif','#f7f8fa');
+  subDial(c,earn);
+  c.save();c.shadowColor='#000b';c.shadowBlur=6;c.beginPath();c.moveTo(-10,-R-16);c.lineTo(10,-R-16);c.lineTo(0,-R+5);c.closePath();c.fillStyle='#ff7443';c.fill();c.restore();
+}
+// Nitrous of the four cars: the same disc for the flow, with the seconds one bottle lasts in the middle.
+const FLOW={min:60,max:150,step:5};
+export function drawFlow(canvas,{value,shown,seconds,unit,words}){
+  canvas.setAttribute('aria-valuenow',String(value));canvas.setAttribute('aria-valuetext',value+'%');
+  const c=canvas.getContext('2d'),R=DISC.radius,per=1.5*Math.PI/(FLOW.max-FLOW.min),at=v=>(v-shown)*per-Math.PI/2;
+  c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,canvas.width/2,canvas.height/2);
+  c.translate(DISC.x,DISC.y);c.textAlign='center';
+  const circle=r=>{c.beginPath();c.arc(0,0,r,0,2*Math.PI)};
+  const text=(s,x,y,font,color)=>{c.font=font;c.fillStyle=color;c.fillText(s,x,y)};
+  const spoke=(v,from,to,color,width)=>{const a=at(v);c.beginPath();c.moveTo(from*Math.cos(a),from*Math.sin(a));c.lineTo(to*Math.cos(a),to*Math.sin(a));c.strokeStyle=color;c.lineWidth=width;c.stroke()};
+  c.save();c.shadowColor='#000c';c.shadowBlur=16;c.shadowOffsetY=5;circle(R-1);c.fillStyle='#20262b';c.fill();c.restore();
+  c.drawImage(metal(),-R,-R,R*2,R*2);
+  // Stronger is orange, longer is blue. Neither is better: it is the same bottle.
+  if(Math.abs(shown-100)>.05){
+    const more=shown>100,from=at(Math.min(shown,100)),to=at(Math.max(shown,100)),color=more?'#ff6a35':BETTER;
+    c.beginPath();c.moveTo(0,0);c.arc(0,0,R-3.6,from,to);c.closePath();
+    const light=c.createRadialGradient(0,0,10,0,0,R);light.addColorStop(0,color+'50');light.addColorStop(1,color+'a8');c.fillStyle=light;c.fill();
+    if(to-from>.85){const m=(from+to)/2;c.save();c.shadowColor='#0009';c.shadowBlur=5;text(words[+more],76*Math.cos(m),76*Math.sin(m)+6,'700 17px Arial, sans-serif','#fff');c.restore()}
+  }
+  for(let v=FLOW.min;v<=FLOW.max;v+=FLOW.step){
+    const long=v%10===0;spoke(v+.17,R-(long?14:9),R-4,'#0009',long?2.4:1.4);spoke(v,R-(long?14:9),R-4,'#fff',long?2:1);
+    if(long&&v%20===0||v===150){c.save();c.rotate(at(v)+Math.PI/2);c.shadowColor='#000a';c.shadowBlur=4;text(v,0,-(R-27),'700 12px Arial, sans-serif','#fff');c.restore()}
+  }
+  spoke(100,52,R-40,'#eef2f5',1.5);
+  if(Math.abs(shown-100)>.05){c.beginPath();c.moveTo(0,-52);c.lineTo(0,40-R);c.strokeStyle='#ff7443';c.lineWidth=2;c.stroke()}
+  const spot=c.createRadialGradient(0,0,34,0,0,62);spot.addColorStop(0,'#14191df5');spot.addColorStop(1,'#14191d00');circle(62);c.fillStyle=spot;c.fill();
+  text(seconds.toFixed(1),0,9,'italic 900 40px Arial, sans-serif','#f7f8fa');text(unit,0,29,'600 13px Arial, sans-serif','#c5cbd1');
+  c.save();c.shadowColor='#000b';c.shadowBlur=6;c.beginPath();c.moveTo(-10,-R-16);c.lineTo(10,-R-16);c.lineTo(0,-R+5);c.closePath();c.fillStyle='#ff7443';c.fill();c.restore();
+}
+// The jet of one bottle, lying down: as thick as it pushes, as long as it lasts. The area stays the same. A mark shows the factory length.
+export function drawJet(canvas,flow){
+  const box=canvas.getBoundingClientRect(),W=Math.max(60,box.width),H=Math.max(40,box.height),c=canvas.getContext('2d');
+  canvas.width=W*2;canvas.height=H*2;c.setTransform(2,0,0,2,0,0);
+  const x0=54,y=H/2,span=W-x0-14,length=span*(100/flow)/(100/FLOW.min),half=Math.min(H*.36,H*.2*flow/100);
+  c.globalCompositeOperation='lighter';
+  for(let x=0;x<length;x+=.5){
+    const u=x/length,life=1-u**5,w=half*(1-.16*u);
+    const glow=c.createLinearGradient(0,y-w*2.1,0,y+w*2.1);glow.addColorStop(0,'#0000');glow.addColorStop(.5,'#2f8cff');glow.addColorStop(1,'#0000');
+    c.globalAlpha=.34*life;c.fillStyle=glow;c.fillRect(x0+x,y-w*2.1,.5,w*4.2);
+    c.globalAlpha=.85*life;c.fillStyle='#49a4ff';c.fillRect(x0+x,y-w,.5,w*2);
+    c.globalAlpha=life*(1-u)**.7;c.fillStyle='#fff';c.fillRect(x0+x,y-w*.5,.5,w);
+  }
+  c.globalCompositeOperation='source-over';c.globalAlpha=1;
+  const steel=c.createLinearGradient(0,y-half-10,0,y+half+10);[[0,'#8d949c'],[.3,'#f4f6f8'],[.7,'#b9c0c7'],[1,'#626a72']].forEach(a=>steel.addColorStop(...a));
+  c.beginPath();c.moveTo(12,y-13);c.lineTo(30,y-13);c.lineTo(x0-4,y-half-5);c.lineTo(x0-4,y+half+5);c.lineTo(30,y+13);c.lineTo(12,y+13);c.quadraticCurveTo(6,y,12,y-13);c.fillStyle=steel;c.fill();
+  c.fillStyle='#15181b';c.fillRect(x0-6,y-half-6,5,half*2+12);
+  if(flow!==100){const x=x0+span*FLOW.min/100;c.fillStyle='#c5cbd1';c.fillRect(x-.75,y+H*.30,1.5,H*.16)}
+}
+// Drag the disc round, or roll the wheel over it. change(value, where the disc stands while it is held).
+export const bindFlow=(canvas,change,bindWheel,held)=>bindFriction(canvas,change,bindWheel,held,FLOW);
+export function bindFriction(canvas,change,bindWheel,held,{min,max,step:unit=1}=DISC){
+  const discTurn=1.5*Math.PI/(max-min);
+  let pointer=null,previous=0,raw=100;
+  const current=()=>Number(canvas.getAttribute('aria-valuenow'));
+  const clampValue=v=>Math.min(max,Math.max(min,v)),near=v=>unit*Math.round(v/unit);
+  function point(e){
+    const box=canvas.getBoundingClientRect(),scale=Math.min(box.width*2/canvas.width,box.height*2/canvas.height);
+    const x=(e.clientX-box.left-box.width/2)/scale+canvas.width/4-DISC.x,y=(e.clientY-box.top-box.height/2)/scale+canvas.height/4-DISC.y;
+    return {radius:Math.hypot(x,y),angle:Math.atan2(y,x)};
+  }
+  const set=v=>{v=clampValue(near(v));if(v!==current())change(v)};
+  bindWheel(canvas,step=>set(current()+step*unit),e=>point(e).radius<=DISC.radius+6);
+  canvas.onpointerdown=e=>{
+    const p=point(e);
+    if(pointer!==null||e.button!==0||p.radius>DISC.radius+6)return;
+    e.preventDefault();canvas.classList.add('pointer-focus');canvas.focus({preventScroll:true});
+    pointer=e.pointerId;canvas.setPointerCapture(pointer);previous=p.angle;raw=current();held(true);
+  };
+  canvas.onpointermove=e=>{
+    const p=point(e);
+    if(pointer===null){canvas.style.cursor=p.radius<=DISC.radius+6?'grab':'default';return}
+    if(e.pointerId!==pointer)return;
+    const turned=Math.atan2(Math.sin(p.angle-previous),Math.cos(p.angle-previous));previous=p.angle;
+    if(p.radius<16)return; // the direction means nothing this close to the middle
+    raw=clampValue(raw-turned/discTurn);change(near(raw),raw);
+  };
+  canvas.onblur=()=>canvas.classList.remove('pointer-focus');
+  canvas.onlostpointercapture=()=>{pointer=null;held(false)};
+  return e=>{canvas.classList.remove('pointer-focus');keyStep(e,current(),min,max,set,unit)};
+}
+// One of the three small gauges. Straight up is stock, full is the ratio at the end of the scale.
+export function drawGauge(canvas,ratio,full,moreIsBetter){
+  const c=canvas.getContext('2d'),reach=1.83,up=-Math.PI/2,a=Math.max(-1,Math.min(1,Math.log(ratio)/Math.log(full)))*reach;
+  const better=ratio===1?null:ratio>1===moreIsBetter;
+  c.setTransform(3,0,0,3,0,0);c.clearRect(0,0,100,62);c.translate(50,47);
+  const arc=(from,to,color)=>{c.beginPath();c.arc(0,0,38,from,to);c.strokeStyle=color;c.lineWidth=7.5;c.stroke()};
+  arc(up-reach,up+reach,'#3b434b');
+  if(better!==null)arc(up+Math.min(0,a),up+Math.max(0,a),better?BETTER:WORSE);
+  c.fillStyle='#eef2f5';c.fillRect(-1.2,-46,2.4,13);
+  c.save();c.rotate(a);c.beginPath();c.moveTo(-2.4,4);c.lineTo(0,-32);c.lineTo(2.4,4);c.fill();c.restore();
+  c.beginPath();c.arc(0,0,4.6,0,2*Math.PI);c.fillStyle='#cfd5da';c.fill();
+  return better;
+}
+// Laboratory shortcuts capture keydown before it reaches the focused canvas.
+function keyStep(e,v,min,max,update,unit=1){
+  const dest={ArrowLeft:v-unit,ArrowDown:v-unit,ArrowRight:v+unit,ArrowUp:v+unit,PageUp:v+10,PageDown:v-10,Home:min,End:max};
+  if(Object.hasOwn(dest,e.key)){e.preventDefault();update(dest[e.key])}
 }
 
 // Both drawings fill whatever room the page gives them.
@@ -148,13 +288,7 @@ export function bindBrake(canvas,change,bindWheel){
   };
   canvas.onblur=()=>canvas.classList.remove('pointer-focus');
   canvas.onlostpointercapture=()=>{pointer=null};
-  // Laboratory shortcuts capture keydown before it reaches the focused canvas.
-  return e=>{
-    canvas.classList.remove('pointer-focus');
-    const v=current();
-    const dest={ArrowLeft:v-1,ArrowDown:v-1,ArrowRight:v+1,ArrowUp:v+1,PageUp:v+10,PageDown:v-10,Home:50,End:150};
-    if(Object.hasOwn(dest,e.key)){e.preventDefault();update(dest[e.key])}
-  };
+  return e=>{canvas.classList.remove('pointer-focus');keyStep(e,current(),50,150,update)};
 }
 export function drawBrake(canvas,value,stockLabel){
   canvas.setAttribute('aria-valuenow',String(value));

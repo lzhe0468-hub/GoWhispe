@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { buildFestival, aurora, hue } from './WinterFestival.js';
 
 // Winter Star: Harbin and Moscow in one snowfall, some decades from now. Geometry is authored in millimetres, like the track.
 // In the middle the main building of the Harbin Institute of Technology, in the snail Saint Sophia of Harbin, along the
@@ -8,23 +9,29 @@ export function buildWinterCity(track) {
   const root = new T.Group(); root.name = 'Winter Star | Harbin and Moscow'; root.scale.setScalar(.001);
   let seed = 1920;
   const random = () => ((seed = Math.imul(seed, 1664525)+1013904223 >>> 0)/4294967296), tau = Math.PI*2;
-  const clock = { value: 0 };
+  const clock = { value: 0 }, party = { value: 0 };
   const fog = new T.FogExp2(0x59607a, .92);
 
   // ---- sky and ground ----
   const sky = new T.Mesh(new T.SphereGeometry(6000, 40, 20), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform float time;
+    fragmentShader: `varying vec3 d;uniform float time,party;
       float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+      ${aurora}
       void main(){vec3 r=normalize(d);float y=max(0.,r.y);
         // Low cloud lit from below by the city: a warm rose rim that fades into slate.
         vec3 c=mix(vec3(.30,.215,.225),vec3(.115,.135,.205),smoothstep(0.,.26,y));c=mix(c,vec3(.035,.05,.09),smoothstep(.2,.9,y));
         vec2 q=r.xz/(y+.22);float cloud=n(q*1.3)*.6+n(q*2.9)*.3+n(q*6.)*.1;c*=.78+.5*cloud;
+        if(party>.5){ // the sky opens for the festival
+          c=mix(vec3(.075,.085,.155),vec3(.010,.018,.050),smoothstep(0.,.45,y));
+          vec2 g=vec2(atan(r.z,r.x)*70.,asin(r.y)*80.),id=floor(g);c+=vec3(.8,.9,1.)*smoothstep(.11,0.,length(fract(g)-vec2(.3+.4*h(id+1.),.3+.4*h(id+2.))))*step(.86,h(id))*smoothstep(.08,.3,y);
+          c+=auroraAt(r)*vec3(.62,.70,.80);
+        }
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }`, uniforms: { time: clock } }));
+      }`, uniforms: { time: clock, party } }));
   sky.renderOrder = -10; root.add(sky);
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
   { const c = canvas.getContext('2d'); c.fillStyle = '#c9d0dc'; c.fillRect(0, 0, 512, 512);
@@ -34,7 +41,7 @@ export function buildWinterCity(track) {
   snow.rotation.x = -Math.PI/2; snow.receiveShadow = true; root.add(snow);
 
   // ---- light: a dim blue sky, one cold key, one warm fill from the city ----
-  root.add(new T.HemisphereLight(0xa9b9dc, 0x5a5560, 1.05));
+  const air = new T.HemisphereLight(0xa9b9dc, 0x5a5560, 1.05); root.add(air);
   const moon = new T.DirectionalLight(0xcfdcff, 1.15); moon.position.set(-420, 760, 520); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048);
   Object.assign(moon.shadow.camera, { left: -.85, right: .85, bottom: -.75, top: .75, near: .05, far: 2.6 }); moon.shadow.camera.updateProjectionMatrix();
   moon.shadow.bias = -.0004; moon.shadow.normalBias = .0008; moon.shadow.autoUpdate = false; moon.shadow.needsUpdate = true; root.add(moon);
@@ -43,16 +50,21 @@ export function buildWinterCity(track) {
   // ---- materials. Snow lies on everything that faces up ----
   function snowy(mat, windows) {
     mat.onBeforeCompile = s => {
-      s.uniforms.time = clock;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 up3,at3,face3;varying float die;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      s.uniforms.time = clock; s.uniforms.party = party;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 at6;varying vec3 up3,at3,face3;varying float die;').replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vec3 s2=vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz));
           up3=normalize(mat3(instanceMatrix)*(normal/s2)); at3=position*sqrt(s2); die=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9,78.2)))*437.5);
         #else
           up3=normal; at3=position; die=.5;
         #endif
-        face3=abs(normal);`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 up3,at3,face3;varying float die;\nfloat hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}')
+        face3=abs(normal);
+        #ifdef USE_INSTANCING
+          at6=(instanceMatrix*vec4(position,1.)).xyz;
+        #else
+          at6=position;
+        #endif`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float time,party;varying vec3 at6;'+hue+'\nvarying vec3 up3,at3,face3;varying float die;\nfloat hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}')
         .replace('#include <color_fragment>', `#include <color_fragment>
           float lit=0.; vec3 lamp=vec3(0.);
           ${windows ? `if(face3.y<.5){
@@ -66,6 +78,12 @@ export function buildWinterCity(track) {
             diffuseColor.rgb*=1.-.13*step(.90,f.x)-.10*step(.92,f.y);
             vec3 tint=mix(vec3(1.,.60,.27),vec3(1.,.80,.54),hh(id+3.));
             lamp=tint*mix(share*.24,hole*on*(.55+.45*hh(id+9.)),seen)*${(windows.glow ?? 1).toFixed(2)};
+            // One light show for the whole skyline: colour runs round the town, a brighter band climbs the houses.
+            if(party>.5){
+              float around=atan(at6.z,at6.x)*.159+at6.y*.0011-time*.045,climb=exp(-pow((fract(at6.y*.0042-time*.16+around*2.)-.5)*5.,2.));
+              float some=step(.42,hh(id+floor(time*.7)+3.));
+              lamp=hue(around*2.)*(mix(.30,hole*(.30+.85*some),seen)*(.42+1.35*climb))+hue(around*2.+.5)*.05*climb;
+            }
           }` : ''}
           float cover=smoothstep(.45,.78,up3.y); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.85,.94),cover);`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=lamp*(1.-cover);');
@@ -129,6 +147,25 @@ export function buildWinterCity(track) {
   // ---- the main building of the Harbin Institute of Technology ----
   // The forecourt faces the S-bend. Keep the wings within the 208 x 38 clearance envelope.
   const campus = new T.MeshStandardMaterial({color:0xffeed3, emissive:0xffab52, emissiveIntensity:.29});
+  campus.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,{time:clock,party});
+    s.vertexShader='varying vec3 at7,n7;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nat7=(instanceMatrix*vec4(position,1.)).xyz;n7=normal;');
+    s.fragmentShader='uniform float time,party;varying vec3 at7,n7;'+hue+`
+      float flake(vec2 p){float a=atan(p.y,p.x),r=length(p);a=abs(mod(a+.5236,1.0472)-.5236);vec2 q=r*vec2(cos(a),sin(a));float arm=smoothstep(.055,.02,q.y)*step(q.x,.95);
+        float twig=0.;for(int i=0;i<3;i++){float x=.32+.22*float(i);vec2 b=q-vec2(x,0.);twig=max(twig,smoothstep(.05,.018,abs(b.y-b.x*1.2))*step(0.,b.x)*step(b.x,.20-.04*float(i)));}return max(arm,twig);}
+      `+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(party>.5)diffuseColor.rgb*=.30;').replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      if(party>.5){
+        // Projected on to the walls: drifting colour, turning snow crystals and a white line that sweeps along the front.
+        vec2 w=vec2((at7.z-76.)*.98-(at7.x-108.)*.19,at7.y);float show=mod(floor(time/7.),3.),in_=smoothstep(0.,.12,fract(time/7.))*smoothstep(1.,.9,fract(time/7.));
+        vec3 wash=hue(w.x*.0055+w.y*.006-time*.09);vec3 light=wash*.55;
+        if(show<.5){vec2 c=vec2(w.x/26.+time*.10,(w.y-26.)/26.);vec2 id=floor(c+vec2(0.,.5)),q=(c-id-vec2(.5,0.))*2.3;float t=time*.5+id.x;q=mat2(cos(t),-sin(t),sin(t),cos(t))*q;light=vec3(.05,.12,.42)+vec3(.75,.92,1.)*flake(q)*1.7*in_;}
+        else if(show<1.5){float bars=smoothstep(.0,.25,.5+.5*sin(w.x*.23))*step(w.y,14.+46.*abs(sin(floor(w.x*.0366)*1.7+time*2.6)*sin(time*1.1+floor(w.x*.0366))));light=wash*.16+hue(w.y*.012+.55)*bars*1.35*in_;}
+        else{float ring=sin(length(w-vec2(0.,30.))*.26-time*3.4);light=mix(wash*.25,hue(time*.08+.1)*1.35,smoothstep(.2,.8,ring)*in_);}
+        light+=vec3(1.)*exp(-pow(w.x-(fract(time*.12)*300.-150.),2.)*.02)*.9;
+        totalEmissiveRadiance=light*(1.-.75*smoothstep(.5,.9,n7.y));
+      }`);
+  };
   const cornice = new T.MeshBasicMaterial({color:0xffd496});
   place(108, 76, 1.38, () => {
     const cream=0xffdfaa, chalk=0xffedd2, bronze=0x845232;
@@ -327,30 +364,7 @@ export function buildWinterCity(track) {
       box(RX*Math.cos(b),RY-6-9*Math.sin(k*Math.PI/8),RZ*Math.sin(b),2,2,2,palette[(i+k)%4],bulbs);
     }
   }
-  // Distant shells rise and fall without strobing. Thin ribbons trail the existing airships.
-  const stars=[],colors=[];
-  for(let i=0;i<12;i++)for(let j=0;j<64;j++){
-    const a=i*tau/12,b=j*2.4,r=30+52*(j%7)/6;
-    stars.push(490*Math.cos(a)+Math.sin(b)*r,185+i%3*38+Math.cos(b)*r,382*Math.sin(a));
-    colors.push(...new T.Color(palette[i%4]).toArray());
-  }
-  const bursts=new T.BufferGeometry();
-  bursts.setAttribute('position',new T.Float32BufferAttribute(stars,3));
-  bursts.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  const shells=new T.Points(bursts,new T.ShaderMaterial({
-    uniforms:{time:clock},vertexColors:true,transparent:true,depthWrite:false,
-    vertexShader:`uniform float time;varying vec4 light;
-    void main(){
-      float i=floor(float(gl_VertexID)/64.),a=i*6.283185/12.;
-      float t=fract(time*.16+i*.381966);
-      vec3 center=vec3(490.*cos(a),185.+mod(i,3.)*38.,382.*sin(a));
-      vec3 p=mix(center,position,1.-pow(1.-t,4.));p.y-=98.*t*t;
-      light=vec4(color,smoothstep(.0,.07,t)*(1.-smoothstep(.15,.58,t)));
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-      gl_PointSize=clamp(1.6/gl_Position.w,1.,4.);
-    }`,fragmentShader:`varying vec4 light;void main(){gl_FragColor=light;}`
-  }));
-  root.add(shells);festive.push(shells);
+  // Thin ribbons trail the airships.
   for(const {g} of ships)for(let i=-1;i<=1;i++){
     const trail=new T.Mesh(new T.CylinderGeometry(.5,2,115,5).rotateX(Math.PI/2),
       new T.MeshBasicMaterial({color:palette[i+1],transparent:true,opacity:.55,depthWrite:false}));
@@ -377,26 +391,42 @@ export function buildWinterCity(track) {
     const N = 5200, pos = new Float32Array(N*3), r = new Float32Array(N); for (let i = 0; i < N; i++) { pos.set([random(), random(), random()], i*3); r[i] = random(); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('r', new T.BufferAttribute(r, 1));
     // A box of falling snow travels with the camera. Positions wrap, so the flakes stay put in the world as you drive through them.
-    const m = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: clock, eye: { value: new T.Vector3() }, px: { value: 800 } },
-      vertexShader: `attribute float r;uniform float time,px;uniform vec3 eye;varying float a;
+    const m = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: clock, eye: { value: new T.Vector3() }, px: { value: 800 }, many: { value: 1 } },
+      vertexShader: `attribute float r;uniform float time,px,many;uniform vec3 eye;varying float a;
         void main(){vec3 size=vec3(340.,200.,340.);vec3 p=position*size;p.y-=time*(13.+11.*r);p.x+=time*7.+sin(time*(.6+r)+r*40.)*5.;p.z+=cos(time*(.5+r)+r*70.)*5.;
           p=mod(p-eye+size*.5,size)-size*.5+eye;vec4 v=modelViewMatrix*vec4(p,1.);float d=-v.z;gl_Position=projectionMatrix*v;gl_PointSize=clamp((.00026+.00034*r)*px/d,1.2,9.);
-          a=smoothstep(.004,.012,d)*(1.-smoothstep(.10,.17,d))*(.35+.55*r);}`,
+          a=smoothstep(.004,.012,d)*(1.-smoothstep(.10,.17,d))*(.35+.55*r)*step(fract(r*17.),many);}`,
       fragmentShader: 'varying float a;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.86,.90,1.),a*(1.-smoothstep(.35,1.,d)));}' })); m.frustumCulled = false; m.renderOrder = 6; return m;
   }
 
   const P = new T.Vector3(), Q = new T.Vector3(), size = new T.Vector2();
+  // The festival itself is only built when it is first wanted.
+  let show = null;
   function event(on){
+    if (on && !show) show = buildFestival({ root, clock, palette, free, campus: [108, 76, 1.38] });
+    if (show) show.root.visible = on;
+    party.value = +on;
     festive.forEach(m=>m.visible=on);
-    campus.emissiveIntensity=on?.65:.29;
-    cornice.color.set(on?0x61fff4:0xffd496);
+    cornice.color.set(0xffd496); strip.material.color.set(0xff4326);
+    fog.color.set(on ? 0x2a3560 : 0x59607a); fog.density = on ? .62 : .92;
+    air.color.set(on ? 0x8fa8ff : 0xa9b9dc); air.groundColor.set(on ? 0x5a3f7c : 0x5a5560); air.intensity = on ? .82 : 1.05;
+    town.color.set(on ? 0xff7ad0 : 0xffa873); town.intensity = on ? .9 : .55; moon.intensity = on ? .7 : 1.15;
+    snow.material.color.set(on ? 0x6f7cab : 0xb9c2d4);
+    ice.emissiveIntensity = 0; flakes.material.uniforms.many.value = on ? .35 : 1;
   }
   event(false);
-  return { root, fog, event, update(t, camera, renderer) {
+  const tone = new T.Color();
+  return { root, fog, event, get festival() { return show; }, update(t, camera, renderer) {
     clock.value = t;
     sky.position.copy(camera.position).multiplyScalar(1000);
     flakes.material.uniforms.eye.value.copy(camera.position).multiplyScalar(1000);
     if (renderer) { renderer.getDrawingBufferSize(size); flakes.material.uniforms.px.value = puff.material.uniforms.px.value = size.y/(2*Math.tan(camera.fov*Math.PI/360)); }
+    if (party.value) {
+      show.update(t, camera, flakes.material.uniforms.px.value);
+      cornice.color.copy(tone.setHSL((t*.07)%1, .9, .62)); strip.material.color.setHSL((t*.05+.5)%1, 1, .58);
+      ice.emissive.setHSL((t*.045)%1, .85, .5); ice.emissiveIntensity = .55+.2*Math.sin(t*1.3);
+      town.color.setHSL((t*.045+.5)%1, .8, .68);
+    }
     cars.forEach((g, i) => { const u = ((t*.012-i*.0128)%1+1)%1; loop.getPointAt(u, P); loop.getTangentAt(u, Q); g.position.copy(P); g.position.y += 10; g.lookAt(root.localToWorld(Q.multiplyScalar(10).add(g.position))); });
     for (const { g, ray, way, r, y, phase } of ships) { const a = phase+way*t*.021; g.position.set(r*1.15*Math.cos(a), y+6*Math.sin(t*.2+phase), r*.72*Math.sin(a)); g.rotation.y = -a+(way > 0 ? 0 : Math.PI); ray.rotation.set(.35*Math.sin(t*.31+phase), 0, .35*Math.cos(t*.23+phase)); }
   } };

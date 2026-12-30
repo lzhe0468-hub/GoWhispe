@@ -12,7 +12,7 @@ const KEY = 'gowhispe.testlog.v1', KEEP = 60, SHOWN = 12;
 export const REV = 2;
 // A kit whose downforce or drag has changed since is caught by its own numbers.
 const dated = l => {
-  if (bike(l.car) && (!(l.kit.rearFriction > 0) || l.scale !== 6)) return true; // All T setups now earn less at high speed
+  if (bike(l.car) && (!(l.kit.rearFriction > 0) || l.scale !== 8)) return true; // T laps from before a loose rear earned twice as fast and a tight one half
   if (l.mode !== 'pro') return false;
   const now = tune({ ...l.kit, car: l.car });
   const moved = (a, b) => !(Math.abs(a - b) < .0011); // the log keeps three decimals
@@ -83,7 +83,7 @@ export function createRecorder(track, save) {
           kit: Object.fromEntries([...new Set([...kitKeys, ...keysOf(s.setup.car)])].map(k => [k, s.setup[k]])), cd: round(aero.cd, 3), load: round(aero.load, 3),
           top: Math.round(lap.top * scale), low: lap.standing ? null : Math.round(lap.low * scale),
           lift: round(lap.lift, 2), nitro: round(lap.nitro, 2), hits: lap.hits,
-          ...(two && { scale: 6, race, rescue: round(lap.rescue, 2), level: lap.sprays ? round(lap.levels / lap.sprays, 2) : null, slides: lap.slides, slide: lap.slides ? round(lap.slideTime / lap.slides, 2) : null, trail: round(lap.trail, 2),
+          ...(two && { scale: 8, race, rescue: round(lap.rescue, 2), level: lap.sprays ? round(lap.levels / lap.sprays, 2) : null, slides: lap.slides, slide: lap.slides ? round(lap.slideTime / lap.slides, 2) : null, trail: round(lap.trail, 2),
             gap: lap.gaps ? round(lap.gapTime / lap.gaps, 2) : null, drop: lap.slides ? round(lap.drop / lap.slides * scale, 1) : null, full: round(lap.full, 2), lost: lap.lost }),
         });
       }

@@ -12,19 +12,19 @@ import { PEDAL, KMH } from './Cars.js';
 export const tyres = [
   { hold: 1.14*1.36, angle: .36, scrub: .42, charge: .7 },
   { hold: 1.14, angle: .48, scrub: .30, charge: 1 },
-  { hold: 1.14*.72, angle: .62, scrub: .18, charge: 1.45 },
+  { hold: 1.14*.72, angle: .62, scrub: .18, charge: 2 },
 ];
 // Relative game settings, not measured coefficients. Keep the original stock point.
 export const LEAN_MAX = .79; // stock upright-to-bank limit in radians
 const curves = Array.from({length:71}, (_,i) => {
-  // Beyond 120% isolate drift drag. Hold cornering, steering and charge fixed.
+  // Beyond 120% cornering and steering stay fixed. A drift drags more and earns less nitrous, down to half at 150%.
   const extra = Math.max(0, i-40)/30;
   const x = Math.min(1,(i-20)/20), side = tyres[x<0?2:0];
   const mix = k => tyres[1][k] + Math.abs(x)*(side[k]-tyres[1][k]);
   // Scale lateral capacity and the tangent of the lean limit together.
   // Keep the stock drift bonus, without changing the brake force.
   const hold=mix('hold'), grip=hold/tyres[1].hold;
-  return {hold, grip, lean:x===0?LEAN_MAX:Math.atan(Math.tan(LEAN_MAX)*grip), angle:mix('angle'), scrub:mix('scrub')+.36*extra, charge:mix('charge'),
+  return {hold, grip, lean:x===0?LEAN_MAX:Math.atan(Math.tan(LEAN_MAX)*grip), angle:mix('angle'), scrub:mix('scrub')+.36*extra, charge:mix('charge')-.2*extra,
     start:.24+.06*x, recovery:5+2*x, exitResponse:.6*x};
 });
 export const rearTyre = setup => curves[(setup.rearFriction ?? (120-20*(setup.slip ?? 1)))-80];

@@ -1,9 +1,12 @@
 import {sceneEvents} from './scene/SceneEvents.js';
+import { createDroneView } from './DroneView.js';
+import { buildDeskLife } from './scene/DeskLife.js';
 import { buildRainCity } from './scene/RainCity.js';
 import { buildGulfCity } from './scene/GulfCity.js';
 import { buildSnowPeaks } from './scene/SnowPeaks.js';
 import { buildWinterCity } from './scene/WinterCity.js';
 import tibetanURL from './textures/tibetan.webp?url&inline';
+import milkywayURL from './textures/milkyway.webp?url&inline';
 import prototypeURL from '../models/GW-02.glb?url&inline';
 import formulaURL from '../models/GW-01.glb?url&inline';
 import hybridURL from '../models/GW-03.glb?url&inline';
@@ -19,7 +22,7 @@ import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { installFinish } from './Finish.js';
 import { createGarage } from './Garage.js';
 import { installSettings, effectsChannel } from './Settings.js';
-import { createHomePlace } from './scene/HomePlace.js';
+import { createHomePlace, missingShadows } from './scene/HomePlace.js';
 import { createBestLapGhost } from './BestLapGhost.js';
 import { KMH, WARNING } from './physics/Cars.js';
 import { punch } from './physics/Drift.js';
@@ -304,6 +307,8 @@ async function initApp() {
   scene.add(roomEnv.roomRoot);
 
   const coaster1 = buildCoasterTrack(splineData1, diorama.root);
+  const deskLife = buildDeskLife(splineData1); // sketch book, bricks, figures and tools round track 01
+  scene.add(deskLife.root);
   scene.add(coaster1.trackGroup);
   if (coaster1.underTrackLedGroup) {
     scene.add(coaster1.underTrackLedGroup);
@@ -357,6 +362,8 @@ async function initApp() {
     coaster1.activateGlowField();
   }
   let activeCoaster = coaster1;
+  // The light under the track. In the storm of 04 the sea would only show its colours.
+  const ledGlow=()=>(settings.trackGlowIntensity??1)*(activeTrackId==='shadow'&&gulfCity?.alert.value ? .22 : 1);
   let deskGlbScene = null;
 
   // The standalone build carries the GLB as a data URL, including its materials.
@@ -656,6 +663,7 @@ async function initApp() {
 
       // Single 64x64 off-screen draw pass with frustumCulled=false compiles all visible shaders
       // and uploads all VBOs/IBOs across 360° with negligible fragment cost
+      missingShadows(scene); // without its shadow map every surface would be refused
       warmupTarget = new THREE.WebGLRenderTarget(64, 64);
       renderer.setRenderTarget(warmupTarget);
       renderer.autoClear = true;
@@ -901,14 +909,9 @@ async function initApp() {
   // Separate the revised T8 layout records from earlier layouts.
   const recordId=()=> (physics.state.basic?'':'v21.') + (physics.state.setup.car===1?'':`gw0${physics.state.setup.car}.`) +
     (activeTrackId==='shadow'?'shadow.v5':activeTrackId);
-  // Light over track 02: moonlight, first sun, or moonlight with now and then a sunrise during the race.
+  // Each world has a second face: always, never, or now and then during a race.
   const events=window.gwScene=sceneEvents();
   options.bindEvents(events);
-  const SUNRISE={chance:.2,seconds:24};
-  let sunrise=false;
-  const peaksMode=()=>document.documentElement.dataset.peaks;
-  const lightPeaks=()=>{sunrise=false;snowPeaks?.light(peaksMode()==='gold')};
-  document.addEventListener('peakschange',lightPeaks);
   const ghost = createBestLapGhost(microKart, document.querySelectorAll('.ghost-switch'), recordId(), physics.state);
   scene.add(ghost.mesh);
   installFinish(microKart.kartRoot,renderWelcome);
@@ -1879,9 +1882,7 @@ async function initApp() {
     physics.resetToStart();
     physics.state.countdownLocked = true;
     physics.state.raceClockActive = false;
-    lightPeaks();
     events.prepare();
-    sunrise = activeTrackId === 'apex_gp' && peaksMode() === 'chance' && Math.random() < SUNRISE.chance;
 
     f1CountdownState.active = true;
     music.arm(activeTrackId);
@@ -1936,7 +1937,6 @@ async function initApp() {
       physics.state.raceClockActive = true; // Lap timer immediately starts ticking!
       music.drop(activeTrackId);
       events.start();
-      if (sunrise) snowPeaks?.light(true, SUNRISE.seconds);
       if (physics.notifyLightsOut) {
         physics.notifyLightsOut();
       }
@@ -2171,7 +2171,6 @@ async function initApp() {
     // The race loop pauses behind the home page, so a running countdown would leave its number on screen.
     cancelF1StartCountdown();
     hideLapSplit();
-    lightPeaks();
     events.reset();
     audioSynth.setMenu(true);
     music.playHome();
@@ -2358,7 +2357,7 @@ async function initApp() {
     catFocus.set(.008,.068,-.01).add(deskCat.position);
     activeCoaster = isWinter ? winterCourse : isShadow ? shadowCourse : isSuzuka ? coaster3 : isApex ? coaster2 : coaster1;
 
-    coaster1.trackGroup.visible = isCoaster;
+    coaster1.trackGroup.visible = deskLife.root.visible = isCoaster;
     const urban=isCityTrack();
     if (deskGlbScene) deskGlbScene.visible = !isCoaster && !urban;
     if (isSuzuka && !rainCity) {
@@ -2393,11 +2392,10 @@ async function initApp() {
       };
     }
     if (isApex && !snowPeaks) {
-      snowPeaks=buildSnowPeaks(splineData2, tibetanURL);
+      snowPeaks=buildSnowPeaks(splineData2, tibetanURL, milkywayURL);
       scene.add(snowPeaks.root);
-      lightPeaks();
     }
-    events.enter(normalizedId,isWinter?winterCity:isSuzuka?rainCity:isShadow?gulfCity:null);
+    events.enter(normalizedId,isWinter?winterCity:isSuzuka?rainCity:isShadow?gulfCity:isApex?snowPeaks:null);
     if(snowPeaks) snowPeaks.root.visible=isApex;
     if(gulfCity) gulfCity.root.visible=isShadow;
     if(rainCity) rainCity.root.visible=isSuzuka;
@@ -2440,7 +2438,7 @@ async function initApp() {
     if (activeCoaster.updateUnderTrackLed) {
       activeCoaster.updateUnderTrackLed(
         clock ? clock.getElapsedTime() : 0.0,
-        settings.trackGlowIntensity ?? 1.0
+        ledGlow()
       );
     }
     if (atmosphere.requestShadowMapUpdate) {
@@ -2813,6 +2811,38 @@ async function initApp() {
     return bestZ < Infinity ? bestZ : computeExactViewDepth(kartWorldPt);
   }
 
+  const moveWorld=elapsedTime=>{
+    if(activeTrackId==='coaster')deskLife.update(elapsedTime);
+    if(activeTrackId==='suzuka_gp')rainCity.update(elapsedTime,camera);
+    if(activeTrackId==='shadow')gulfCity.update(elapsedTime,camera);
+    if(activeTrackId==='apex_gp')snowPeaks.update(elapsedTime,camera);
+    if(activeTrackId==='winter')winterCity.update(elapsedTime,camera,renderer);
+  };
+  // Light and glow of the race. The drone flies in the same light.
+  function raceLight(elapsedTime){
+    if(isCityTrack()){
+      const night=activeTrackId==='suzuka_gp';
+      const peaks=activeTrackId==='apex_gp';
+      const winter=activeTrackId==='winter';
+      renderer.toneMappingExposure=night ? .82 : peaks || winter ? .92 : .84;
+      bloomPass.strength=night ? .145 : winter ? .13 : peaks ? .10 : settings.bloomStrength;
+      bloomPass.threshold=night ? .79 : winter ? .86 : peaks ? .98 : 1.12;
+    } else {
+      atmosphere.updateAtmosphere(elapsedTime, settings, renderer, bloomPass, scene, diorama);
+    }
+    activeCoaster.updateUnderTrackLed?.(elapsedTime, ledGlow());
+  }
+  const drone=createDroneView({camera,composer,renderer,scene,bokehPass,preview:on=>events.preview(on),surprised:()=>events.active});
+  function renderDrone(elapsedTime){
+    microKart.kartRoot.position.copy(grid.position);
+    microKart.kartRoot.quaternion.copy(grid.quaternion);
+    bike.seat(camera,false);
+    microKart.setCockpitRoadOnly?.(false);
+    ghost.mesh.visible=false;
+    raceLight(elapsedTime);
+    drone.render(elapsedTime,grid,activeSplineData,()=>moveWorld(elapsedTime));
+    microKart.setCockpitRoadOnly?.(activeCameraMode===2);
+  }
   const renderPlace=createHomePlace({renderer,scene,camera,composer,bokehPass,bloomPass,kart:microKart});
   function renderGrid(dt,elapsedTime){
     microKart.kartRoot.position.copy(grid.position);
@@ -2829,13 +2859,8 @@ async function initApp() {
       bloomPass.strength=night||winter?.11:peaks?.05:.02;
       bloomPass.threshold=night||winter?.88:peaks?1:1.12;
     }else atmosphere.updateAtmosphere(elapsedTime,settings,renderer,bloomPass,scene,diorama);
-    activeCoaster.updateUnderTrackLed?.(elapsedTime,settings.trackGlowIntensity??1);
-    renderPlace(elapsedTime,grid,activeSplineData,renderWelcome.turn(elapsedTime),physics.state.setup,()=>{
-      if(activeTrackId==='suzuka_gp')rainCity.update(elapsedTime,camera);
-      if(activeTrackId==='shadow')gulfCity.update(elapsedTime,camera);
-      if(activeTrackId==='apex_gp')snowPeaks.update(elapsedTime,camera);
-      if(activeTrackId==='winter')winterCity.update(elapsedTime,camera,renderer);
-    });
+    activeCoaster.updateUnderTrackLed?.(elapsedTime,ledGlow());
+    renderPlace(elapsedTime,grid,activeSplineData,renderWelcome.turn(elapsedTime),physics.state.setup,()=>moveWorld(elapsedTime));
     microKart.setCockpitRoadOnly?.(activeCameraMode===2);
   }
 
@@ -2847,7 +2872,8 @@ async function initApp() {
 
     if (elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden')) {
       music.update();
-      if(document.documentElement.dataset.homeView==='grid' && !document.querySelector('.showcase-layout').hidden) renderGrid(dt,elapsedTime);
+      if(drone.on) renderDrone(elapsedTime);
+      else if(document.documentElement.dataset.homeView==='grid' && !document.querySelector('.showcase-layout').hidden) renderGrid(dt,elapsedTime);
       else renderWelcome(activeTrackId, elapsedTime);
       if (isScreenshotMode && ++screenshotFrameCounter >= 2) {
         document.body.id = 'screenshot-ready';
@@ -2876,23 +2902,12 @@ async function initApp() {
     nitroHUD(st);
 
     // 3. Update Warm Night-Time Lamp Key Lighting, Under-Track LEDs & #1E6BFF Mic Aura
-    if(isCityTrack()){
-      const night=activeTrackId==='suzuka_gp';
-      const peaks=activeTrackId==='apex_gp';
-      const winter=activeTrackId==='winter';
-      renderer.toneMappingExposure=night ? .82 : peaks || winter ? .92 : .84;
-      bloomPass.strength=night ? .145 : winter ? .13 : peaks ? .10 : settings.bloomStrength;
-      bloomPass.threshold=night ? .79 : winter ? .86 : peaks ? .98 : 1.12;
-    } else {
-      atmosphere.updateAtmosphere(elapsedTime, settings, renderer, bloomPass, scene, diorama);
-    }
-    if (activeCoaster.updateUnderTrackLed) {
-      activeCoaster.updateUnderTrackLed(elapsedTime, settings.trackGlowIntensity ?? 1.00);
-    }
+    raceLight(elapsedTime);
 
     // 4. Update the chase or cockpit camera.
     updateCamera(dt, elapsedTime, st);
     bike.seat(camera, activeCameraMode === 2, bikeView.pull + bikeView.kick, bikeView.shake);
+    if(activeTrackId==='coaster')deskLife.update(elapsedTime);
     if(activeTrackId==='suzuka_gp'){
       if(isScreenshotMode && urlParams.has('district')){
         camera.position.set(.014,.291,-.214);
@@ -2926,6 +2941,7 @@ async function initApp() {
         camera.lookAt(west ? -.53 : 0,.105,west ? .28 : 0);
       }
       gulfCity.update(elapsedTime,camera);
+      activeCoaster.setLedGlow(ledGlow());
     }
 
     // 4b. Dynamically Autofocus Depth of Field (BokehPass)
