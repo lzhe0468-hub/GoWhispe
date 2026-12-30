@@ -7,6 +7,7 @@ import {floorFlow} from './physics/Floor.js';
 import {windTunnel} from './scene/WindTunnel.js';
 import {ramps,rampCss,ranges} from './scene/Ramps.js';
 import { rearTyre, brakeTravel } from './physics/Drift.js';
+import { createAeroLab, markup as wideLab } from './AeroLab.js';
 import './garage.css';
 
 // One step per wheel detent. Accumulate small trackpad deltas within a gesture.
@@ -152,7 +153,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
         <button id="save-setup">Apply and return</button>
 
       </section>
-    </div>`;
+    </div>${wideLab}`;
   bindLabels(panel);
   caption();
   const hideTip=explain(panel);
@@ -162,6 +163,24 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   const tabs=panel.querySelectorAll('[data-mode]');
   const systems=panel.querySelectorAll('[data-part]');
   let peek=null;
+  // G and H have a page of their own: the car in the middle of the whole window. Small windows keep the old one.
+  const wideRoom=window.matchMedia('(min-width:1080px) and (min-height:640px)'),header=panel.querySelector('header');
+  let wide=false;
+  const lab=createAeroLab(panel,{bindWheel,change(key,value){
+    hold(false);
+    if(draft[key]===value)return;
+    draft=tune({...draft,[key]:value});
+    if(parts.some(p=>p[0]===key))turnTo(key);
+    refresh();
+  }});
+  onLanguageChange(()=>lab.language());
+  for(const [name,click] of [['Reset to stock',()=>get('stock').click()],['Apply',()=>get('save-setup').click()]]){
+    const b=document.createElement('button');b.className='wide-only'+(name==='Apply'?' go':'');b.onclick=click;
+    const label=()=>{b.textContent=t(name)};onLanguageChange(label);label();
+    header.insertBefore(b,name==='Apply'?null:get('discard'));
+  }
+  header.insertBefore(lab.dots,header.querySelector('.language-picker'));
+  wideRoom.addEventListener('change',()=>{if(!panel.hidden)setSection(section)});
   let section=0,ghostUntil=0,discHeld=false,discAt=100,discTime=0,flowHeld=false,flowAt=100;
   const friction=get('rearFriction'),leanTag=get('lean-tag');
   function showGhost(){ghostUntil=performance.now()+2200}
@@ -169,6 +188,9 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     // T has independent tyre, brake and nitrous instruments.
     const two=bike(draft.car),pages=two?[3,4,5]:[0,1,2];
     panel.classList.toggle('bike-lab',two);
+    wide=openWheel(draft.car)&&wideRoom.matches;
+    panel.classList.toggle('wide-lab',wide);
+    if(wide)index=0;
     if(!pages.includes(index))index=pages[0];
     for(const b of systems)b.hidden=!pages.includes(+b.dataset.part);
     section=index;ghostUntil=0;discAt=draft.rearFriction;flowAt=draft.shot;
@@ -315,7 +337,11 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
       get(id).textContent=(change>0?'+':'')+change.toFixed(1)+'%';
       get(id).style.color=change<0?'#ff9a80':change>0?'#8fd3a0':'';
     }
-    get('balance').textContent=t(lean>.035?'Front bias · Sharper turn-in':lean<-.035?'Rear bias · Slower turn-in':'Balanced · Neutral turn-in');
+    // G and H in Pro: which end lets go first. The others keep their single balance number.
+    const loose=aero.oversteer??0;
+    get('balance').textContent=t(!basic&&openWheel(draft.car)?(loose>.15?'Rear lets go first · Tail slides':loose<-.15?'Front lets go first · Pushes wide':'Both ends hold together · Balanced')
+      :lean>.035?'Front bias · Sharper turn-in':lean<-.035?'Rear bias · Slower turn-in':'Balanced · Neutral turn-in');
+    if(wide)lab.show(shown,basic);
     if(bike(draft.car))showHandling();
     else showFlow();
     graph();
@@ -325,6 +351,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     peekButton.textContent=t(peek?'Showing stock':'Hold for stock · R');
     for(const tab of tabs)tab.setAttribute('aria-pressed',String(+tab.dataset.mode===mode));
     panel.querySelector('.inlet').hidden=mode===0;
+    panel.classList.toggle('mapped',mode===1||mode===4);
     get('model-note').hidden=mode===0||mode===4;
     get('floor-read').hidden=mode!==4;
     if(mode===4){
@@ -380,6 +407,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     home.hidden=true;
     panel.hidden=false;
     panel.parentElement.scrollTop=0;
+    lab.reset();
     setSection(section);
     get('discard').focus({preventScroll:true});
   };
@@ -407,16 +435,18 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     refresh();
   };
   for(const b of panel.querySelectorAll('[data-kit]'))b.onclick=()=>{
-    const part=b.dataset.kit;
-    looking='';
-    draft=tune({...draft,[part]:+b.dataset.choice});
-    if(mode===0||mode===3){
-      azimuth={nose:.61,pod:1.36,tail:2.48,floor:2.92,slip:2.5}[part];
-      // Wings pull with their underside, so the pressure map looks up at them.
-      elevation={nose:mode===3?-1.7:2.7,pod:2.8,tail:mode===3?-1.7:2.4,floor:.46,slip:1.4}[part];
-    }
+    draft=tune({...draft,[b.dataset.kit]:+b.dataset.choice});
+    turnTo(b.dataset.kit);
     refresh();
   };
+  function turnTo(part){
+    looking='';
+    // On the wide page the nose stays on the left and the tail on the right, beside their instruments.
+    if(wide||mode!==0&&mode!==3)return;
+    azimuth={nose:.61,pod:1.36,tail:2.48,floor:2.92,slip:2.5}[part];
+    // Wings pull with their underside, so the pressure map looks up at them.
+    elevation={nose:mode===3?-1.7:2.7,pod:2.8,tail:mode===3?-1.7:2.4,floor:.46,slip:1.4}[part];
+  }
   get('qcut').oninput=refresh;
   get('wind').oninput=e=>{wind=+e.target.value;refresh()};
   for(const tab of tabs)tab.onclick=()=>{
@@ -440,13 +470,14 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     if(e.target===dial)brakeKey(e);
     if(e.target===friction)frictionKey(e);
     if(e.target===get('shot'))flowKey(e);
+    if(wide)lab.key(e);
     if(e.code==='KeyR'&&!e.ctrlKey&&!e.metaKey&&!e.altKey||e.target===peekButton&&(e.key===' '||e.key==='Enter')){e.preventDefault();hold(true)}
     if(e.key==='Escape'){e.preventDefault();if(!hideTip())close();}
   },true);
   window.addEventListener('keyup',e=>{if(e.code==='KeyR'||e.key===' '||e.key==='Enter')hold(false)},true);
   window.addEventListener('blur',()=>hold(false));
   // Any other control ends the comparison first, so a click always changes the own kit.
-  panel.addEventListener('pointerdown',e=>{if(e.target!==peekButton&&e.target.closest('button,input'))hold(false)},true);
+  panel.addEventListener('pointerdown',e=>{if(e.target!==peekButton&&e.target.closest('button,input,[data-control]'))hold(false)},true);
   peekButton.onpointerdown=e=>{peekButton.setPointerCapture(e.pointerId);hold(true)};
   peekButton.onlostpointercapture=()=>hold(false);
   peekButton.oncontextmenu=e=>e.preventDefault();
@@ -456,6 +487,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     leanTag.style.opacity=opacity;
     // The disc glides to its value after a step of the wheel, a key or a reset.
     const now=performance.now(),passed=now-discTime;discTime=now;
+    if(wide)lab.tick(now);
     if(section===2&&!flowHeld&&flowAt!==draft.shot){
       const left=(draft.shot-flowAt)*Math.exp(-passed/55);
       flowAt=draft.shot-(Math.abs(left)<.04?0:left);
@@ -466,7 +498,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
       discAt=draft.rearFriction-(Math.abs(left)<.04?0:left);
       showDisc();
     }
-    draw(renderer,viewport.getBoundingClientRect(),time,mode,peek??draft,wind,azimuth,elevation,+get('qcut').value,scale,physics.state.basic?(peek??draft).basic:peek??draft,section===3?-rearTyre(draft).lean:0,opacity);
+    draw(renderer,viewport.getBoundingClientRect(),time,mode,peek??draft,wind,azimuth,elevation,+get('qcut').value,scale,physics.state.basic?(peek??draft).basic:peek??draft,section===3?-rearTyre(draft).lean:0,opacity,wide?lab.look():null);
     return true;
   };
   // T: what the last slide earned, shown beside the bottle for a moment.

@@ -1071,6 +1071,7 @@ async function initApp() {
     camera.lookAt(_camDesiredLook);
   }
 
+  let tailView = 0; // G and H: the view follows a tail that steps out a little
   function updateCamera(dt, elapsedTime, st) {
     // Compute kart-anchored forward unit vector directly from C2-smoothed st.tangent + 40% of st.headingYaw
     // (both already smoothed in KartPhysicsController.js) so the camera and kart have ZERO phase desync!
@@ -1078,6 +1079,9 @@ async function initApp() {
       .copy(st.tangent)
       .applyAxisAngle(st.normal, (st.headingYaw || 0.0) * 0.40)
       .normalize();
+    const tailWant = !bike.on && st.tailOut > .2 && !calmMotion.matches ? (st.driftAngle || 0) * .42 * st.tailOut : 0;
+    tailView += (tailWant - tailView) * (isScreenshotMode ? 1 : 1 - Math.exp(-dt * 7));
+    if (!bike.on && Math.abs(tailView) > 1e-4) camForward.applyAxisAngle(st.normal, tailView).normalize();
     // Subtle 1P guardrail impact camera shake (±0.8mm decayed over 0.18s)
     let shakeRight = 0.0;
     let shakeUp = 0.0;

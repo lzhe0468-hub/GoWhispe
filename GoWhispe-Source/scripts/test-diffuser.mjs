@@ -55,10 +55,10 @@ for(const track of [Object.assign(read('track_spline'),{id:'coaster'}),buildApex
     assert.equal(s.lapTimes.length,2);
     return sum+s.lapTimes[1]/3;
   },0);
-  const [off,std,ext]=kits.map(lap),swap=lap(tune({floor:2,wing:6}));
+  const [off,std,ext]=kits.map(lap),swap=lap(tune({floor:2,wing:6,pitch:3})); // both ends give up the same, or the rear would let go first
   assert.equal(hits,0);
   assert(off>std+.2&&std>ext+.1,track.id+' three clearly different diffusers');
-  assert(swap<std-.05,track.id+' longer diffuser with a smaller wing beats stock');
+  assert(swap<std-.05,track.id+' longer diffuser with smaller wings beats stock');
   rows.push({track:track.id,off:+off.toFixed(2),standard:+std.toFixed(2),extended:+ext.toFixed(2),extendedWing6:+swap.toFixed(2)});
   if(track.id==='coaster'){
     // The tightest point of the three fast bends of track 01, found on the stock car.

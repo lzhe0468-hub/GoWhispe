@@ -5,6 +5,8 @@ import { BASIC_FULL, basicCar, basicCurvatures, basicAutoSpeed, basicSpeed, basi
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 
+const TAIL_LENGTH = 0.0042; // from the middle of G or H to the end of the tail, in desk metres
+
 /**
  * Initializes the @dimforge/rapier3d-compat 3D Physics World with colliders for the
  * oak desk, 8 monuments, and 720-sample coaster trimesh, paired with a 60FPS
@@ -349,6 +351,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     cornerCleanTimer: 0.0, // Basic only
     topSpeed: 0.235, // flat-out speed of this car and kit, m/s
     slide: 0.0, // 0 = gripping, 1 = fully sliding wide
+    spin: 0.0, // how far a tail slide has got, 0 to 1
+    tailOut: 0.0, // G and H in Pro. below 0 the front lets go first, above 0 the rear
     recover: 0.0, // seconds of weak drive left after hitting the outer rail
     runWide: 0.0, // outward speed gained while past the limit, m/s
     steerInput: 0.0,
@@ -545,7 +549,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     state.steeringAway = false;
     resetBike(state);
     if(!bike(state.setup.car))state.nitro=1;
-    state.slide=0;
+    state.slide=0;state.tailOut=0;state.spin=0;
     state.runWide=0;
     state.recover=0;
     state.spraying=false;
@@ -836,13 +840,23 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
 
     // Too fast for the bend: the tyres run wide and scrub speed, more the further past the limit.
     // The limit comes from the real radius, the bank and this car's grip and downforce.
-    const over = isAiCruise || old ? 0 : overLimit(car, state.speed, frame.turn, frame.bankDeg);
+    // Which end of G and H lets go first, from the wings. It needs air, so slow bends hardly know it.
+    const press = car.aero * v * v;
+    const tail = isAiCruise || old ? 0 : (setup.oversteer || 0) * Math.min(1, 2 * press / (car.grip + press));
+    // With the rear at its limit, turning in further makes it step out. Less steering eases it, but it takes the brake to catch it.
+    const catching = Math.max(0, tail) * (0.21 * state.steerSmooth * Math.sign(frame.turn) - 0.15);
+    const over = isAiCruise || old ? 0 : overLimit(car, state.speed, frame.turn, frame.bankDeg) + catching;
+    state.tailOut = tail;
+    // A tail that lets go turns the car first: the front still grips and tucks in, then the whole car goes wide.
+    const stepping = tail > 0.2 && over > 0.05;
+    state.spin = stepping ? Math.min(1, state.spin + clampedDt / 0.32) : state.spin * Math.exp(-5 * clampedDt);
+    const bite = stepping ? tail * (1 - state.spin) : 0;
     state.slide = THREE.MathUtils.clamp((over - 0.05) / 0.8, 0, 1);
     if (over > 0.05) {
       // The missing grip pushes the car outward. Scrubbing always slows less than the brakes do.
       const missing = state.speed ** 2 * Math.abs(frame.turn) * (1 - 1 / (1 + over));
-      state.runWide += missing * clampedDt;
-      state.speed -= 0.62 * brakeForce(brakingCar, v) * state.slide * clampedDt;
+      state.runWide += missing * (1 - bite + 0.35 * Math.max(0, tail) * state.spin) * clampedDt;
+      state.speed -= 0.62 * brakeForce(brakingCar, v) * state.slide * (1 + 0.5 * Math.max(0, tail)) * clampedDt;
     } else {
       state.runWide *= Math.exp(-14 * clampedDt);
     }
@@ -907,7 +921,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       }
 
       // Sliding tyres answer the wheel less and point the car wide.
-      targetYaw = targetYaw * (1 - 0.75 * state.slide) + Math.sign(frame.turn) * 0.30 * state.slide;
+      targetYaw = targetYaw * (1 - 0.75 * state.slide) + Math.sign(frame.turn) * (0.30 - 0.12 * Math.max(0, tail)) * state.slide - Math.sign(frame.turn) * 0.17 * bite;
       targetYaw = THREE.MathUtils.clamp(targetYaw, -0.34, 0.34);
       if (two) targetYaw = driftYaw(state, { steer: turnRight, apex: apexTargetOffset, dt: clampedDt, setup }) ?? targetYaw;
 
@@ -963,7 +977,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
         state.driftDir = (old ? Math.sign(turnRight) || Math.sign(state.steerInput) : Math.sign(frame.turn)) || 1;
         state.driftAngle = THREE.MathUtils.lerp(
           state.driftAngle,
-          -state.driftDir * 0.18,
+          // A tail that steps out points the nose into the bend, a car that pushes hardly turns its body.
+          -state.driftDir * (0.18 + 0.15 * tail),
           1.0 - Math.exp(-10.0 * clampedDt)
         );
         state.boostCharge = Math.min(1.0, state.boostCharge + clampedDt * 0.32);
@@ -1009,6 +1024,19 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
 
     if (absLat < curbExitThreshold) {
       state.railImpactActive = false;
+    }
+
+    // The tail hangs out over the middle of the car, so it reaches the outer rail first and is knocked straight.
+    const reach = tail > 0.2 && state.slide > 0 && signLatCurrent * frame.turn < 0 ? TAIL_LENGTH * Math.sin(Math.abs(state.driftAngle)) : 0;
+    if (reach > 0 && absLat < railLimitLat && absLat + reach >= railLimitLat && state.railHitCooldown <= 0) {
+      state.railHitCooldown = 0.3;
+      state.driftAngle *= -0.35;
+      state.headingYaw = signLatCurrent * 0.05;
+      state.runWide = 0;
+      state.recover = Math.max(state.recover, 0.1 + 0.9 * state.slide);
+      state.speed = Math.min(state.speed, Math.max(0.025 * pace, cornerSpeed(car, frame.turn, frame.bankDeg) * (0.86 - 0.4 * state.slide)));
+      state.hopVel = Math.max(state.hopVel, 0.005);
+      if (onRailImpactCallback) onRailImpactCallback(0.3 + 0.6 * state.slide);
     }
 
     if (absLat >= curbStartLat && absLat < railLimitLat) {

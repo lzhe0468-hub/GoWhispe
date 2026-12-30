@@ -12,7 +12,7 @@ export const tails = [
 export const noses = [
   { lift: .10, slope: .008, stall: 9, skin: .0141, air: 1 },   // one element: little drag, stalls first
   { lift: .20, slope: .016, stall: 11, skin: .0633, air: .95 }, // two elements: the original wing
-  { lift: .40, slope: .022, stall: 12, skin: .0574, air: .86 }, // cascade: turns the most air
+  { lift: .40, slope: .022, stall: 12, skin: .1174, air: .86 }, // cascade: turns the most air, and pays for it on the straights
 ];
 export const PITCH = 6, PLATE = 5;
 // Endplates turned outward roll up a vortex. It pushes the wake of the front tyres aside, which saves drag and cleans the

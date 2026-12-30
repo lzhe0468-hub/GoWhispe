@@ -1,6 +1,6 @@
 // Test log for development: every timed lap with its kit, so one part can be compared at a time.
 // To take it out for release, delete this file, testlog.css and the lines marked "test log" in main.js.
-import { stock, parts, fields, tune, bike } from './physics/Setup.js';
+import { stock, parts, fields, tune, bike, openWheel } from './physics/Setup.js';
 import { KMH } from './physics/Cars.js';
 import { BASIC_KMH } from './physics/Basic.js';
 import { autoTest, kitsToTest, bikeTest, bikeKitsToTest } from './AutoTest.js';
@@ -14,6 +14,8 @@ export const REV = 2;
 const dated = l => {
   if (bike(l.car) && (!(l.kit.rearFriction > 0) || l.scale !== 8)) return true; // T laps from before a loose rear earned twice as fast and a tight one half
   if (l.mode !== 'pro') return false;
+  // G and H laps with other wings, from before the weaker axle set the corner limit.
+  if (openWheel(l.car) && !l.axle && ['nose', 'tail', 'pitch', 'plate', 'wing'].some(k => l.kit[k] !== stock[k])) return true;
   const now = tune({ ...l.kit, car: l.car });
   const moved = (a, b) => !(Math.abs(a - b) < .0011); // the log keeps three decimals
   return l.rev !== REV || moved(l.load, now.load) || moved(l.cd, now.cd);
@@ -83,6 +85,7 @@ export function createRecorder(track, save) {
           kit: Object.fromEntries([...new Set([...kitKeys, ...keysOf(s.setup.car)])].map(k => [k, s.setup[k]])), cd: round(aero.cd, 3), load: round(aero.load, 3),
           top: Math.round(lap.top * scale), low: lap.standing ? null : Math.round(lap.low * scale),
           lift: round(lap.lift, 2), nitro: round(lap.nitro, 2), hits: lap.hits,
+          ...(openWheel(s.setup.car) && { axle: 1 }),
           ...(two && { scale: 8, race, rescue: round(lap.rescue, 2), level: lap.sprays ? round(lap.levels / lap.sprays, 2) : null, slides: lap.slides, slide: lap.slides ? round(lap.slideTime / lap.slides, 2) : null, trail: round(lap.trail, 2),
             gap: lap.gaps ? round(lap.gapTime / lap.gaps, 2) : null, drop: lap.slides ? round(lap.drop / lap.slides * scale, 1) : null, full: round(lap.full, 2), lost: lap.lost }),
         });

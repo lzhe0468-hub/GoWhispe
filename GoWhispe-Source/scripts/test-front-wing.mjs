@@ -30,7 +30,7 @@ assert(push<-.2&&mended>-.12&&mended<0,'the cascade brings most of the turn-in b
 assert(tune({...big,nose:0}).turnIn<push-.05);
 
 // Pitch and endplate angle. The stock 6° and 5° keep every choice as it was before the angles existed.
-[[.46,.5337],[.48,.57072],[.546,.6252]].forEach(([load,cd],nose)=>{const x=tune({nose,pitch:6,plate:5});assert(Math.abs(x.load-load)<.0006&&Math.abs(x.cd-cd)<.0006,nose+' '+x.load+' '+x.cd)});
+[[.46,.5337],[.48,.57072],[.546,.6852]].forEach(([load,cd],nose)=>{const x=tune({nose,pitch:6,plate:5});assert(Math.abs(x.load-load)<.0006&&Math.abs(x.cd-cd)<.0006,nose+' '+x.load+' '+x.cd)});
 noses.forEach(({stall},type)=>{
   for(let a=1;a<=12;a++){
     const [x,y]=[frontWing(type,a-1),frontWing(type,a)];
@@ -44,6 +44,13 @@ noses.forEach(({stall},type)=>{
 const least=[0,1,2].map(nose=>[...Array(13).keys()].reduce((b,plate)=>tune({nose,plate}).cd<tune({nose,plate:b}).cd?plate:b,0));
 assert(least[2]>0&&least[2]<least[1]&&least[1]<least[0],'least drag at '+least);
 assert(tune({pitch:9}).turnIn>.02&&tune({pitch:3}).turnIn<-.02);
+// Which end lets go first. Even wings hold together, and grip is what the weaker end gives.
+assert.equal(base.oversteer,0);
+assert(tune(big).oversteer<-.5&&tune({nose:0}).oversteer<-.5&&tune({nose:2}).oversteer>.5);
+assert(Math.abs(tune({...big,nose:2,pitch:9,plate:3}).oversteer)<.15);
+assert(Math.abs(tune(big).grip-1)<.002,'a big rear wing alone corners no faster');
+assert(tune({nose:2}).grip<.96&&tune({...big,nose:2}).grip>1.08);
+for(const car of [2,4,5])assert.equal(tune({car,...big,nose:2}).oversteer,0);
 for(const angles of [{pitch:12},{plate:12},{pitch:0,plate:0}])for(const k of ['cd','load','turnIn','grip','top']){
   assert.equal(tune({car:2,...angles})[k],tune({car:2})[k]);
   if(k!=='turnIn')assert.equal(tune(angles).basic[k],tune().basic[k]);
@@ -72,16 +79,45 @@ for(const name of ['GW-01','GW-03']){
   }
 }
 
-const kits=[{},{nose:0},{nose:2},big,{...big,nose:0},{...big,nose:2},{tail:0,wing:10},{tail:0,wing:10,nose:0},{tail:0,wing:10,nose:2}],rows=[];
+const kits=[{},{nose:0},{nose:2},big,{...big,nose:0},{...big,nose:2},{tail:0,wing:10},{tail:0,wing:10,nose:0},{tail:0,wing:10,nose:2},{tail:0,wing:8,nose:0,pitch:8,plate:11},{tail:2,wing:12,nose:2,pitch:9,plate:3}],rows=[];
 for(const track of [Object.assign(read('track_spline'),{id:'coaster'}),buildApexGpSplineData(),buildSuzukaGpSplineData(),buildShadowSplineData()]){
-  const {rows:r}=await autoTest({track,road:buildCoasterTrack(track).roadGeo,car:1,kits:kits.map(k=>{const {nose,pod,tail,floor,wing,spring,damping,shot}=tune(k);return {nose,pod,tail,floor,wing,spring,damping,shot}})});
+  const {rows:r}=await autoTest({track,road:buildCoasterTrack(track).roadGeo,car:1,kits:kits.map(k=>{const {nose,pod,tail,floor,pitch,plate,wing,spring,damping,shot}=tune(k);return {nose,pod,tail,floor,pitch,plate,wing,spring,damping,shot}})});
   assert(r.every(x=>x.hits===0&&x.time>10));
   const t=r.map(x=>x.time-r[0].time);
-  rows.push({track:track.id,one:t[1],cascade:t[2],bigRear:t[3],'bigRear+one':t[4],'bigRear+cascade':t[5],smallRear:t[6],'smallRear+one':t[7],'smallRear+cascade':t[8]});
+  rows.push({track:track.id,one:t[1],cascade:t[2],bigRear:t[3],'bigRear+one':t[4],'bigRear+cascade':t[5],smallRear:t[6],'smallRear+one':t[7],'smallRear+cascade':t[8],lowPair:t[9],highPair:t[10]});
   assert(t[2]>-.05,'a big front wing alone is no gain');
-  assert(t[5]<t[3]-.01,'with a big rear wing it is');
+  assert(t[2]>.2&&t[3]>.1,'either big wing alone is slower');
+  assert(t[5]<t[3]-.1&&t[10]<t[3]-.2,'together they work');
 }
 console.table(rows.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,typeof v==='number'?+v.toFixed(2):v]))));
-assert(rows.some(r=>r['smallRear+one']<r.smallRear-.03)&&rows.some(r=>r['smallRear+one']>r.smallRear+.03),'one element pays on some circuits only');
+const by=id=>rows.find(r=>r.track===id);
+assert(by('apex_gp').lowPair<-.1&&by('apex_gp').lowPair<by('apex_gp').highPair,'02 wants little wing');
+for(const id of ['suzuka_gp','shadow'])assert(by(id).highPair<-.15&&by(id).highPair<by(id).lowPair,id+' wants a lot');
+
+// Too fast into the long helix of 01, a bend to the right. lateralOffset is positive on its inside.
+const {createKartPhysicsController}=await import('../src/physics/KartPhysicsController.js');
+const {KMH}=await import('../src/physics/Cars.js');
+const helix=Object.assign(read('track_spline'),{id:'coaster'}),game=await createKartPhysicsController(helix,read('desk_manifest'),buildCoasterTrack(helix).roadGeo,false),st=game.state;
+let hit=0;game.onRailImpact(()=>hit++);
+const enter=(kit,brake=false)=>{
+  game.resetToStart();game.clearTouchKeys();game.setBrakeHeld(false);st.setup=tune(kit);game.notifyLightsOut();game.stepPhysics(1/60);
+  st.s=.245*helix.total_length_m;st.speed=190/KMH;st.lateralOffset=0;st.headingYaw=0;hit=0;
+  game.setTouchKey('forward',true);game.setTouchKey('right',true);
+  let inside=0,angle=0,crash=0,early=0;
+  for(let i=0;i<48;i++){
+    if(brake&&i===18)game.setBrakeHeld(true);if(brake&&st.speed*KMH<178)game.setBrakeHeld(false);
+    const x=st.lateralOffset;game.stepPhysics(1/60);
+    if(i===15)early=st.lateralOffset;
+    if(hit&&!crash)crash=Math.abs(x);
+    if(!hit){inside=Math.max(inside,st.lateralOffset);angle=Math.min(angle,st.driftAngle)}
+  }
+  return {early,inside,angle,crash,tail:st.tailOut};
+};
+const spin=enter({nose:2}),saved=enter({nose:2},true),wide=enter(big),even=enter({});
+console.log('helix from 190 km/h: tail',spin,'with a tap on the brake',saved,'push',wide,'stock',even);
+assert(spin.early>.0015&&wide.early<0,'the tail lets go: the nose tucks in first. The front lets go: wide from the start');
+assert(spin.crash>.005&&wide.crash>0&&spin.crash<wide.crash,'both end on the outer rail, the tail gets there sooner');
+assert.equal(saved.crash,0,'the brake catches it');
+assert(spin.angle<even.angle-.03&&even.angle<wide.angle-.03,'the body shows which end lets go');
 console.log('PASS front wing: stock unchanged, maps equal −Cl, balance, models, lap times');
 process.exit(0);

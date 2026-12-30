@@ -133,8 +133,15 @@ export function windTunnel(root, environment){
       solids.push([o,source,wheel,blade]);
     }
   });
-  const grid=new THREE.GridHelper(20,80,0x55585c,0x2a2c2f);
-  scene.add(grid);
+  // The plane behind the car. The wide page has it in the colours of its skin and over the whole window.
+  const planes=new Map(),usual=scene.background.clone();
+  let grid=plane([0x55585c,0x2a2c2f],20);
+  function plane(lines,size){
+    const id=lines.join()+size;
+    if(!planes.has(id)){const g=new THREE.GridHelper(size,size*4,...lines);planes.set(id,g);scene.add(g)}
+    for(const [k,g] of planes)g.visible=k===id;
+    return planes.get(id);
+  }
   // Side-view illustration. Inlet, bypass acceleration and wake deficit are analytic masks.
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(18,5),new THREE.ShaderMaterial({
     uniforms,side:THREE.DoubleSide,
@@ -357,7 +364,15 @@ export function windTunnel(root, environment){
     });
   }
   let lastSetup,floor,lastScale;
-  return function render(renderer,rect,time,mode,settings,wind,azimuth,elevation,threshold,scale=[0,false],{rear,front}=settings,lean=0,opacity=0){
+  return function render(renderer,rect,time,mode,settings,wind,azimuth,elevation,threshold,scale=[0,false],{rear,front}=settings,lean=0,opacity=0,look=null){
+    grid=look?plane(look.lines,60):plane([0x55585c,0x2a2c2f],20);
+    if(look)scene.background.setHex(look.background);else scene.background.copy(usual);
+    if(look?.glass){
+      // The page round the glass, then the car inside it.
+      const before=renderer.getClearColor(new THREE.Color()),alpha=renderer.getClearAlpha();
+      renderer.setScissor(0,0,innerWidth,innerHeight);renderer.setClearColor(look.outside,1);renderer.clear();renderer.setClearColor(before,alpha);
+      rect=look.stage;
+    }
     if(rect.width<1 || rect.height<1)return;
     if(lastScale!==scale){
       texture.image.data.set(rampTexels(...scale));
@@ -434,6 +449,13 @@ export function windTunnel(root, environment){
     camera.right=camera.top*aspect;
     camera.left=-camera.right;
     camera.updateProjectionMatrix();
+    if(look){
+      // One scale for both directions, so that the car fills the free room and the plane runs on to every edge.
+      const {left,right,top,bottom}=look.room,scale=Math.min((right-left)/(2*(mode===1?1.95:mode===2?2.68:1.48)),(bottom-top)/(2*(mode===1?.86:.78)));
+      const cx=(left+right)/2-rect.left,cy=(top+bottom)/2-rect.top;
+      camera.left=-cx/scale;camera.right=(rect.width-cx)/scale;camera.top=cy/scale;camera.bottom=-(rect.height-cy)/scale;
+      camera.updateProjectionMatrix();
+    }
     const x=Math.round(rect.left),y=Math.round(innerHeight-rect.bottom);
     renderer.setViewport(x,y,rect.width,rect.height);
     renderer.setScissor(x,y,rect.width,rect.height);

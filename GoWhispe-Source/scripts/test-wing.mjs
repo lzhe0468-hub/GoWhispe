@@ -59,6 +59,11 @@ for(const [,make] of all){
   ['one','two','three'].forEach((n,i)=>row[n]=+best[track.id][i].toFixed(2));
   row.oneTooSteep=+(lap({tail:0,wing:18})-stock).toFixed(2);
   row.longDiffuserSmallWing=+(lap({floor:2,tail:0,wing:10})-lap({floor:2})).toFixed(2);
+  // The weaker axle sets the limit: a big rear wing gains nothing until the front wing grows with it.
+  row.threeWithCascade=+(lap({tail:2,wing:12,nose:2,pitch:9,plate:3})-stock).toFixed(2);
+  assert(best[track.id][2]>.02,'a big rear wing alone is no gain');
+  assert(row.threeWithCascade<best[track.id][2]-.05,'its partner makes it work');
+  best[track.id][2]=Math.min(best[track.id][2],row.threeWithCascade);
   assert(row.oneTooSteep>best[track.id][0]+.15,'a stalled wing is slower');
   assert.equal(hits,0);
   rows.push(row);game.world.free();
