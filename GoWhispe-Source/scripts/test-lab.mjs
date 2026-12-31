@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const lab=readFileSync('src/AeroLab.js','utf8'),words=readFileSync('src/i18n.js','utf8'),{tune,parts}=await import('../src/physics/Setup.js'),{noses,tails}=await import('../src/physics/Wing.js');
 const chinese=word=>new RegExp('"'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'"\\s*:').test(words);
-const markup=lab.slice(lab.indexOf('export const markup'),lab.indexOf('const SKIN ='));
+const {markup,skins}=await import('../src/AeroLab.js');
 const shown=[...markup.matchAll(/>([^<>${}]*[A-Za-z][^<>${}]*)</g)].map(m=>m[1].trim()).filter(Boolean);
 const spoken=[...lab.matchAll(/\bt\(([^)]*)\)/g)].flatMap(m=>[...m[1].matchAll(/'([^']+)'/g)].map(x=>x[1]));
-const names=[...lab.matchAll(/name: '([^']+)'/g)].map(m=>m[1]);
+const names=Object.values(skins).map(skin=>skin.name);
 assert(shown.length>15&&names.length===4);
 for(const word of new Set([...shown,...spoken,...names,...parts.flatMap(p=>[p[1],...p[2]])]))assert(chinese(word),'no Chinese for: '+word);
 // The danger marks start where the wing really lets go.

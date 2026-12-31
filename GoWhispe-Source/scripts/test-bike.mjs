@@ -35,7 +35,7 @@ const start=(game,car,basic=false)=>{game.setBasic(basic);game.state.setup=tune(
 if(!pick.length||pick.includes('rules')){
   const game=await make('winter'),s=game.state,step=(n,f=()=>{})=>{for(let i=0;i<n;i++){f(i);game.stepPhysics(1/60)}};
   // The drift key does nothing on the four cars, even while steering through a bend.
-  for(const car of [1,2,3,4]){start(game,car);assert.equal(s.nitro,1);step(200,()=>{game.tapDrift();drive(game,.9,{})});assert(!s.drift.on&&s.drift.charge===0,'car '+car+' must not drift')}
+  for(const car of [1,2,3,4]){start(game,car);assert.equal(s.nitro,car===3?0:1);step(200,()=>{game.tapDrift();drive(game,.9,{})});assert(!s.drift.on&&s.drift.charge===0,'car '+car+' must not drift')}
   const toBend=()=>{start(game,5);for(let i=0;i<4000&&!(Math.abs(game.sampleTrackAtArcLength(s.s).turn)>6&&s.speed>.06);i++){drive(game,.95,{});game.stepPhysics(1/60)}game.clearTouchKeys();game.setTouchKey('forward',true);return Math.sign(game.sampleTrackAtArcLength(s.s).turn)};
   // A tap alone is not a drift. A tap and then steering is.
   let side=toBend();assert(Math.abs(s.nitro-.3)<1e-9,'T starts with a part of its bottle');game.tapDrift();step(6);assert(!s.drift.on);

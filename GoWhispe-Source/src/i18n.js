@@ -1,4 +1,8 @@
 const zh = {
+  "Titanium / Copper":"钛灰 / 铜橙","Graphite / Ice":"石墨 / 冰蓝",
+  "Battery":"电池","Electric boost":"电动助推","Motor output":"电机输出","Speed and battery position":"码表与电池位置",
+  "s full":"秒满电续航","Brake to charge · W + Shift":"刹车充电 · W + Shift 助推","Brake to charge":"刹车充电",
+  "Regen":"回收","Assist":"助推","Battery assist":"电池助推",
   "Full view":"赛道全貌","T10-16 Old Quarter":"T10-16 老城区","T9 Sunset Hairpin":"T9 日落发卡","Switchback and T6-8":"T6-8 回头弯","T5 Spiral Descent":"T5 螺旋下降","T1-4 Gate Square":"T1-4 城门广场","Stand climb":"支架爬坡","Cat helix":"橘猫螺旋","Mic underpass":"麦克风地道","Lamp corkscrew":"台灯螺旋","Mouse mat curve":"鼠标垫弯","T1 hairpin climb":"T1 发卡爬坡","S-chicane":"S 形连续弯","Stupa carousel":"佛塔环弯","Parabolica overpass":"大抛物线立交","Spoon hairpin":"勺子发卡","T1-7 Esses":"T1-7 S 弯群","T8-11 Degner":"T8-11 德格纳","T12-14 Spoon":"T12-14 勺子弯","130R crossover":"130R 立交","T16-18 Chicane":"T16-18 减速弯","Never":"关闭","See the whole circuit from a drone":"用无人机看整条赛道","Drag to look around · wheel to zoom":"拖动转视角 · 滚轮拉近","Surprise scene":"彩蛋场景","Start":"起点","All circuits":"全部赛道","GOLDEN PEAKS":"日照金山","By chance: one race in five. Only the scenery changes, not the driving. Full view on the home page shows each one at once.":"随机：约五场里出现一场。只改变画面，不影响驾驶。首页的「赛道全貌」里可以直接切换查看。",
   "AFTERFALL":"终末纪元","GULF STORM":"海湾风暴","WINTER FESTIVAL":"冬星庆典","Normal":"正常","Always on":"固定开启",
   

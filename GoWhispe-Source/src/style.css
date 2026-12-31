@@ -1812,6 +1812,13 @@ body:has(.welcome-showcase:not(.hidden)) :is(.hud-top-bar, .hud-bottom-bar, #hud
 .hud-gauges {display:flex;align-items:flex-end;gap:16px}
 #nitro {--turbo-stops:#4458cb,#4675ed 14%,#39a2fc 27%,#1bcfd4 36%,#24eca6 45%,#61fc6c 54%,#a4fc3b 62%,#d1e834 70%,#f3c63a 78%,#fe9b2d 85%,#f36315 92%,#d93806;--turbo:linear-gradient(0deg,var(--turbo-stops));--turbo-flat:linear-gradient(90deg,var(--turbo-stops));display:grid;justify-items:center;gap:3px;width:46px;color:#fff;font:800 11px/1 'Orbitron',sans-serif;text-shadow:0 2px 5px #000}
 #nitro[hidden] {display:none}
+#nitro.battery{--turbo-stops:#38d9ff,#48f5b5;font-family:var(--sans);color:#b9faff}
+#nitro.battery span{white-space:nowrap}
+#nitro.battery b:after{content:'%';font-size:10px;margin-left:1px}
+#nitro.battery.recovering{color:#64ffac}
+#nitro.battery.recovering i{border-color:#64ffac;filter:drop-shadow(0 0 7px #00d98a)}
+#nitro.battery.spraying{color:#ffcc79}
+#nitro.battery.spraying i{border-color:#ffcc79}
 #nitro i {position:relative;display:block;width:30px;height:118px;margin-bottom:3px;padding:3px;border:1.8px solid #ffffff8c;border-radius:4px;background:var(--hud-panel);transform:skewX(-7deg);filter:drop-shadow(0 4px 9px #000b)}
 #nitro i:before,#nitro i:after {content:'';position:absolute;inset:3px;background:var(--turbo);mask:repeating-linear-gradient(0deg,#000 0 7px,#0000 7px 9px)}
 #nitro i:before {opacity:.2}

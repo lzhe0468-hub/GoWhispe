@@ -7,7 +7,7 @@ import {floorFlow} from './physics/Floor.js';
 import {windTunnel} from './scene/WindTunnel.js';
 import {ramps,rampCss,ranges} from './scene/Ramps.js';
 import { rearTyre, brakeTravel } from './physics/Drift.js';
-import { createAeroLab, markup as wideLab } from './AeroLab.js';
+import { drawMotor, createAeroLab, markup as wideLab } from './AeroLab.js';
 import './garage.css';
 
 // One step per wheel detent. Accumulate small trackpad deltas within a gesture.
@@ -51,6 +51,11 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   apply();
   const modelNames={G:'Gasoline',H:'Hybrid',O:'Onyx',S:'Shark',T:'Thread'};
   function caption(){
+    const hybrid=saved.car===3;
+    meter.classList.toggle('battery',hybrid);
+    meter.setAttribute('aria-label',t(hybrid?'Battery':'Nitrous'));
+    document.getElementById('energy-key').textContent=t(hybrid?'Electric boost':'Nitrous');
+    document.getElementById('gauge-place-title').textContent=t(hybrid?'Speed and battery position':'Speed and nitrous position');
     // Keep numeric car IDs stable for existing setups and lap records.
     const badge=home.querySelector('[data-car="'+saved.car+'"]').textContent;
     document.getElementById('car-class').textContent=modelNames[badge];
@@ -63,6 +68,10 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     key=car===1?'deskrace.setup.v1':`gowhispe.gw0${car}.setup.v1`;
     let old;
     try{old=JSON.parse(localStorage.getItem(key))}catch{}
+    if(car===3 || saved.car===3){
+      physics.state.nitro=car===3 ? 0 : bike(car) ? .3 : 1;
+      physics.state.regenerating=physics.state.spraying=false;
+    }
     saved=setups.get(car)??tune(fromSaved({...old,car}));
     apply();
     caption();
@@ -240,9 +249,12 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     showFlow();
   },bindWheel,on=>{flowHeld=on});
   function showFlow(){
-    drawFlow(get('shot'),{value:draft.shot,shown:flowAt,seconds:draft.duration,unit:t('s to empty'),words:['Longer','Stronger'].map(k=>t(k))});
-    drawJet(get('plot-shot'),draft.shot);
-    get('shot-info').textContent=t('One bottle per race · Hold W + Shift');
+    const hybrid=draft.car===3;
+    panel.querySelector('.flow-page .disc-note').dataset.tip=hybrid?'motor':'flow';
+    get('shot').setAttribute('aria-label',t(hybrid?'Motor output':'Nitrous flow rate'));
+    drawFlow(get('shot'),{value:draft.shot,shown:flowAt,seconds:draft.duration,unit:t(hybrid?'s full':'s to empty'),words:['Longer','Stronger'].map(k=>t(k))});
+    (hybrid?drawMotor:drawJet)(get('plot-shot'),draft.shot);
+    get('shot-info').textContent=t(hybrid?'Brake to charge · W + Shift':'One bottle per race · Hold W + Shift');
   }
   function showDisc(){
     const earned=v=>rearTyre({rearFriction:v}).charge/rearTyre({rearFriction:100}).charge;
@@ -511,6 +523,11 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   }
   const update=s=>{
     if(s.drift?.result){if(s.drift.result>0||s.railHitCooldown>0)earned(s.drift);s.drift.result=0}
+    const hybrid=s.setup.car===3;
+    const status=hybrid?t(s.regenerating?'Regen':s.spraying?'Assist':'Battery'):'N₂O';
+    const tag=meter.querySelector('span');
+    if(tag.textContent!==status)tag.textContent=status;
+    meter.classList.toggle('recovering',hybrid && !!s.regenerating);
     const left=Math.ceil(s.nitro*100);
     meter.style.setProperty('--charge',s.nitro);
     meter.classList.toggle('spraying',!!s.spraying);

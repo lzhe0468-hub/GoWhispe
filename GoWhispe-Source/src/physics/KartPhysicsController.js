@@ -548,7 +548,10 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     state.angledIntoRail = false;
     state.steeringAway = false;
     resetBike(state);
-    if(!bike(state.setup.car))state.nitro=1;
+    // H shares the energy meter and Shift input. Its battery is race-local.
+    if(!bike(state.setup.car))state.nitro=state.setup.car===3 ? 0 : 1;
+    state.regenerating=false;
+    if(state.setup.car===3)state.pedal=0;
     state.slide=0;state.tailOut=0;state.spin=0;
     state.runWide=0;
     state.recover=0;
@@ -678,6 +681,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
 
     // Pro: the car sets the speeds and the circuit only supplies its shape. Basic keeps the v2.0 numbers.
     const setup=state.setup;
+    const hybrid=setup.car===3;
     const initialSpeed=state.speed;
     const pace=state.topSpeedMultiplier;
     const car=carPerformance(setup,pace);
@@ -771,7 +775,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       if (keys.forward) throttle += 1.0;
       if (keys.backward) throttle -= 1.0;
       // Braking wins over a held W. In Basic, W + S still coasts as in v2.0.
-      if (keys.forward && keys.backward && (!old || brakeHeld)) throttle = -1.0;
+      if (keys.forward && keys.backward && (!old || brakeHeld || hybrid)) throttle = -1.0;
       turnRight = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     }
 
@@ -788,6 +792,9 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     state.spraying = nitroHeld && !isAiCruise && !state.countdownLocked && !state.raceFinished &&
       throttle>0 && state.nitro>0 && state.speed>=0;
     state.tankPush = two ? tankPush(state.nitro) : 1; // only T's push follows how full the tank is
+    // A nearly empty battery can assist only for the fraction of this step it can pay for.
+    if(hybrid && state.spraying && clampedDt>0)
+      state.tankPush=Math.min(1,state.nitro*setup.duration/clampedDt);
     if(state.spraying){
       state.nitro = Math.max(0,state.nitro-clampedDt/setup.duration);
       state.boostActive=Math.max(state.boostActive,clampedDt);
@@ -817,7 +824,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     } else if (throttle > 0) {
       const extra = two
         ? (state.spraying ? 0.072 * setup.thrust * state.tankPush : state.boostActive > 0 ? 0.058 : 0)
-        : (state.spraying ? 0.04 * setup.thrust : state.boostActive > 0 ? 0.04 : 0);
+        : (state.spraying ? 0.04 * setup.thrust * state.tankPush : state.boostActive > 0 ? 0.04 : 0);
       const drive = state.speed < -0.005
         ? brakeForce(brakingCar, v)
         : (Math.min(car.launch, car.power / Math.max(v, 1e-3)) + extra * pace * pace) * (state.recover > 0 ? 0.2 : 1);
@@ -832,6 +839,21 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       // Lift: engine braking and air. Never more than the speed left, so the car settles at rest.
       const rolled = Math.sign(state.speed) * Math.max(0, v - (car.engineBrake * (1 + 3 * v / car.base) + air) * clampedDt);
       state.speed = v < 0.002 ? 0 : rolled + (v > 0.02 ? slopePull * clampedDt : 0);
+    }
+
+    // Capture only a forward brake event, before corner scrub or collision resolution.
+    // The normalized kinetic energy drop is capped by the service brake contribution.
+    state.regenerating=false;
+    if (hybrid && throttle<0 && !isAiCruise && !state.countdownLocked && !state.raceFinished &&
+        initialSpeed>(old ? .01 : .004) && state.nitro<1) {
+      const after=Math.max(0,state.speed);
+      const brakeDelta=(old ? 1.35 : brakeForce(brakingCar,v)*state.pedal)*clampedDt;
+      const dv=Math.max(0,Math.min(initialSpeed-after,brakeDelta));
+      const reference=old ? old.top : car.base;
+      // Arcade calibration: a full stop from reference speed recovers up to half a pack.
+      const gain=.5*dv*(initialSpeed+after)/(reference*reference);
+      state.nitro=Math.min(1,state.nitro+gain);
+      state.regenerating=gain>0;
     }
 
     // W + brake stops the car but never reverses it.

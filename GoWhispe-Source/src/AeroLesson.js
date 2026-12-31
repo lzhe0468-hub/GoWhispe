@@ -1,5 +1,8 @@
 const say=(zh,en)=>document.documentElement.lang==='zh-CN'?zh:en;
 const tips={
+  motor:['混动 · 制动回收','Hybrid · Regenerative braking',
+    '每场从 0% 起步。前进时踩刹车回收电量，松油不充电。按住 W + Shift 用电助推。电机输出越高，加速越强，满电能用的时间越短。',
+    'Start each race at 0%. Brake while moving forward to charge. Coasting earns nothing. Hold W + Shift for electric assist. Higher output delivers more acceleration for less time.'],
   flow:['喷射率 · 同一罐，猛一点还是久一点','Flow rate · The same bottle, stronger or longer',
     '往右转，每一下推得更猛，但很快喷完。往左转，推得轻一些，能喷更久。一罐的总量不变：下面那束光，越粗就越短。先用 60 和 150 各跑一场，感受两头的区别。',
     'Turn right and it pushes harder but is soon empty. Turn left and it pushes less for longer. The bottle holds the same either way: the thicker the jet below, the shorter it is. Drive a race at 60 and one at 150 to feel both ends.'],

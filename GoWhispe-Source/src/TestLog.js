@@ -12,6 +12,7 @@ const KEY = 'gowhispe.testlog.v1', KEEP = 60, SHOWN = 12;
 export const REV = 2;
 // A kit whose downforce or drag has changed since is caught by its own numbers.
 const dated = l => {
+  if (l.car===3 && !l.hybrid) return true; // pre-hybrid H
   if (bike(l.car) && (!(l.kit.rearFriction > 0) || l.scale !== 8)) return true; // T laps from before a loose rear earned twice as fast and a tight one half
   if (l.mode !== 'pro') return false;
   // G and H laps with other wings, from before the weaker axle set the corner limit.
@@ -86,6 +87,7 @@ export function createRecorder(track, save) {
           top: Math.round(lap.top * scale), low: lap.standing ? null : Math.round(lap.low * scale),
           lift: round(lap.lift, 2), nitro: round(lap.nitro, 2), hits: lap.hits,
           ...(openWheel(s.setup.car) && { axle: 1 }),
+          ...(s.setup.car===3 && {hybrid:true}),
           ...(two && { scale: 8, race, rescue: round(lap.rescue, 2), level: lap.sprays ? round(lap.levels / lap.sprays, 2) : null, slides: lap.slides, slide: lap.slides ? round(lap.slideTime / lap.slides, 2) : null, trail: round(lap.trail, 2),
             gap: lap.gaps ? round(lap.gapTime / lap.gaps, 2) : null, drop: lap.slides ? round(lap.drop / lap.slides * scale, 1) : null, full: round(lap.full, 2), lost: lap.lost }),
         });
@@ -101,7 +103,7 @@ const average = (laps, k) => { const v = laps.map(l => l[k]).filter(Number.isFin
 export function compareKits(laps) {
   const groups = new Map();
   for (const l of laps) {
-    if (l.standing || (l.nitro && !bike(l.car)) || l.old || dated(l)) continue;
+    if (l.standing || (l.nitro && !bike(l.car) && !l.hybrid) || l.old || dated(l)) continue;
     const id = JSON.stringify(keysOf(l.car).map(k => l.kit[k]));
     if (!groups.has(id)) groups.set(id, { kit: l.kit, car: l.car, laps: [] });
     groups.get(id).laps.push(l);
@@ -118,14 +120,14 @@ export function compareKits(laps) {
 }
 
 // Changed parts only: with one change at a time this is the whole story of a lap.
-export function kitText(kit) {
+export function kitText(kit, hybrid=false) {
   const list = [];
   if (kit.rearFriction) {
     bikeKeys.forEach((k, i) => { if (kit[k] !== 100) list.push(t(bikeNames[i]) + ' ' + kit[k] + '%'); });
     return list.join(say('、', ', ')) || say('原厂', 'Stock');
   }
   for (const [k, name, choices] of parts) if (kit[k] !== stock[k]) list.push(t(name) + ' ' + t(choices[kit[k]]));
-  for (const [k, name, , , , unit] of fields) if (kit[k] !== stock[k]) list.push(t(name) + ' ' + (k === 'damping' ? (kit[k] / 100).toFixed(2) : kit[k] + unit));
+  for (const [k, name, , , , unit] of fields) if (kit[k] !== stock[k]) list.push(t(hybrid && k==='shot'?'Motor output':name) + ' ' + (k === 'damping' ? (kit[k] / 100).toFixed(2) : kit[k] + unit));
   return list.join(say('、', ', ')) || say('原厂', 'Stock');
 }
 
@@ -194,7 +196,7 @@ export function installTestLog({ tracks, state, trackId, after, circuit, bestLap
       const base = done.rows[0].time;
       table = `<div class="scroll"><table><thead><tr>${say(['配件', '圈速', '和原厂比', '最高车速', '刹车', '撞栏'], ['Kit', 'Lap', 'vs stock', 'Top speed', 'Braking', 'Rail hits']).map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${[...done.rows].sort((a, b) => a.time - b.time).map(r => {
         const gap = r.time - base, isStock = r === done.rows[0];
-        return `<tr><td>${kitText(r.kit)}${r === done.now && !isStock ? `<small>${say('现在这套', 'current kit')}</small>` : ''}</td><td><b>${r.time.toFixed(2)}</b></td><td class="${gap < -.05 ? 'faster' : gap > .05 ? 'slower' : ''}">${isStock ? '—' : (gap > 0 ? '+' : '−') + Math.abs(gap).toFixed(2)}</td><td>${Math.round(r.top)}</td><td>${r.brake.toFixed(1)} s</td><td>${r.hits}</td></tr>`;
+        return `<tr><td>${kitText(r.kit,car===3)}${r === done.now && !isStock ? `<small>${say('现在这套', 'current kit')}</small>` : ''}</td><td><b>${r.time.toFixed(2)}</b></td><td class="${gap < -.05 ? 'faster' : gap > .05 ? 'slower' : ''}">${isStock ? '—' : (gap > 0 ? '+' : '−') + Math.abs(gap).toFixed(2)}</td><td>${Math.round(r.top)}</td><td>${r.brake.toFixed(1)} s</td><td>${r.hits}</td></tr>`;
       }).join('')}</tbody></table></div>
       <p>${done.line ? '' : say('这次沿赛道中线跑。', 'This run followed the centre line. ')}${say('每套跑 3 个飞行圈取平均。机器一直按 W，只用刹车减速，刹得比人早，所以圈速不用和自己的比，只看和原厂的差。差 0.05 秒以内当作一样。手感还是要自己开。', 'Average of 3 flying laps per kit. The machine holds W and only brakes, earlier than a person, so read the gap to stock, not the lap time. Within 0.05 s counts as equal. Feel still needs a driver.')}</p>`;
     }
@@ -233,7 +235,7 @@ export function installTestLog({ tracks, state, trackId, after, circuit, bestLap
         await new Promise(r => setTimeout(r));
         return dialog.open; // closing the window stops it
       } });
-      if (done) machine.set(track + car, { ...done, now: done.rows.find(r => kitKeys.every(k => r.kit[k] === state.setup[k])) });
+      if (done) machine.set(track + car, { ...done, car, now: done.rows.find(r => kitKeys.every(k => r.kit[k] === state.setup[k])) });
     } catch (err) { console.error(err); failed = true; }
     running = false;
     render();
@@ -249,20 +251,20 @@ export function installTestLog({ tracks, state, trackId, after, circuit, bestLap
       ${two ? feelSection(here) : ''}
       <h3>${two ? say('调校对比', 'Setups compared') : say('配件对比', 'Kits compared')}　<small>${code(track)} · ${carName(car)} · ${modeName(mode)}</small></h3>
       ${rows.length && two ? bikeTable(rows) : rows.length ? `<div class="scroll"><table><thead><tr>${say(['配件', '最快', '和原厂比', '平均', '圈数', '平均松油'], ['Kit', 'Best', 'vs stock', 'Average', 'Laps', 'Avg. off throttle']).map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r =>
-        `<tr><td>${kitText(r.kit)}</td><td><b>${r.best.toFixed(3)}</b></td><td class="${r.gap < 0 ? 'faster' : r.gap > 0 ? 'slower' : ''}">${r.gap === null ? '—' : (r.gap > 0 ? '+' : r.gap < 0 ? '−' : '') + Math.abs(r.gap).toFixed(3)}</td><td>${r.mean.toFixed(3)}</td><td>${r.n}</td><td>${r.lift.toFixed(1)} s</td></tr>`).join('')}</tbody></table></div>`
+        `<tr><td>${kitText(r.kit,car===3)}</td><td><b>${r.best.toFixed(3)}</b></td><td class="${r.gap < 0 ? 'faster' : r.gap > 0 ? 'slower' : ''}">${r.gap === null ? '—' : (r.gap > 0 ? '+' : r.gap < 0 ? '−' : '') + Math.abs(r.gap).toFixed(3)}</td><td>${r.mean.toFixed(3)}</td><td>${r.n}</td><td>${r.lift.toFixed(1)} s</td></tr>`).join('')}</tbody></table></div>`
         : `<p>${say('这里还没有可以对比的圈。跑完第 2 圈就会出现。', 'Nothing to compare here yet. Lap 2 is the first to count.')}</p>`}
-      <p>${two ? say('起步圈和旧数值的圈不参与对比。用过氮气的圈照常算。', 'Standing starts and laps on old numbers are left out. Laps with nitrous count.') : say('起步圈、用过氮气的圈和旧数值跑的圈不参与对比。', 'Standing starts, laps with nitrous and laps on old numbers are left out.')}</p>
+      <p>${car===3 ? say('起步圈和旧版圈不参与对比。使用电池助推的圈照常算。自动试车不使用电池助推。','Flying laps with electric assist count. Older laps are excluded. Auto test runs without electric assist.') : two ? say('起步圈和旧数值的圈不参与对比。用过氮气的圈照常算。', 'Standing starts and laps on old numbers are left out. Laps with nitrous count.') : say('起步圈、用过氮气的圈和旧数值跑的圈不参与对比。', 'Standing starts, laps with nitrous and laps on old numbers are left out.')}</p>
       <h3>${say('自动试车', 'Auto test')}　<small>${code(track)} · ${carName(car)}</small></h3>
       ${autoSection(track, car)}
       <h3>${say('最近几圈', 'Recent laps')}　<small>${say('全部赛道和车型', 'All tracks and cars')}</small></h3>
-      ${laps.length ? `<div class="scroll"><table><thead><tr>${say(['赛道', '车型', '圈速', '改了什么', '松油', '最高 / 最低', '撞栏', '氮气', '时间'], ['Track', 'Car', 'Lap', 'Changed', 'Off throttle', 'Top / low', 'Rail hits', 'Nitrous', 'When']).map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${laps.slice(0, SHOWN).map(l =>
-        `<tr>${cell(code(l.track))}${cell(carName(l.car) + ' ' + modeName(l.mode))}<td><b>${l.time.toFixed(3)}</b>${l.standing ? `<small>${say('起步圈', 'standing')}</small>` : ''}${!l.old && dated(l) ? `<small>${say('旧数值', 'old numbers')}</small>` : ''}</td>${cell(kitText(l.kit))}${cell(l.old ? null : l.lift.toFixed(1) + ' s')}${cell(l.old ? null : l.top + ' / ' + (l.low ?? '—'))}${cell(l.hits)}${cell(l.old ? null : l.nitro ? l.nitro.toFixed(1) + ' s' : '0')}${cell(when(l))}</tr>`).join('')}</tbody></table></div>`
+      ${laps.length ? `<div class="scroll"><table><thead><tr>${say(['赛道', '车型', '圈速', '改了什么', '松油', '最高 / 最低', '撞栏', '助推', '时间'], ['Track', 'Car', 'Lap', 'Changed', 'Off throttle', 'Top / low', 'Rail hits', 'Boost', 'When']).map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${laps.slice(0, SHOWN).map(l =>
+        `<tr>${cell(code(l.track))}${cell(carName(l.car) + ' ' + modeName(l.mode))}<td><b>${l.time.toFixed(3)}</b>${l.standing ? `<small>${say('起步圈', 'standing')}</small>` : ''}${!l.old && dated(l) ? `<small>${say('旧数值', 'old numbers')}</small>` : ''}</td>${cell(kitText(l.kit,l.hybrid))}${cell(l.old ? null : l.lift.toFixed(1) + ' s')}${cell(l.old ? null : l.top + ' / ' + (l.low ?? '—'))}${cell(l.hits)}${cell(l.old ? null : l.nitro ? l.nitro.toFixed(1) + ' s' : '0')}${cell(when(l))}</tr>`).join('')}</tbody></table></div>`
         : `<p>${say('还没有记录。跑完一圈就会自动记下。', 'No laps yet. Each finished lap is added by itself.')}</p>`}
       <p>${session ? say('浏览器没有允许保存，关闭页面后记录会消失。', 'The browser refused to save. These laps are gone when the page closes.') : say(`只存在这个浏览器里，最多保留 ${KEEP} 圈。自动驾驶不记录。`, `Kept in this browser only, ${KEEP} laps at most. Auto drive is not recorded.`)}</p>`;
   }
-  const autoText = () => [...machine].flatMap(([id, d]) => ['', ['auto test', id, d.line ? 'best lap line' : 'centre line'].join('\t'), ...d.rows.map(r => r.bend ? [kitText(r.kit), 'bend', r.bend.time.toFixed(3), r.bend.hits.toFixed(1), 'exit', r.exit.time.toFixed(3), r.exit.hits.toFixed(1)].join('\t') : [kitText(r.kit), r.time.toFixed(3), (r.time - d.rows[0].time).toFixed(3), Math.round(r.top), r.brake.toFixed(2), r.hits].join('\t'))]);
-  const asText = () => [['time', 'rev', 'track', 'car', 'mode', 'lap', 'lapTime', 'standing', 'changed', 'Cd', '-Cl', 'top', 'low', 'offThrottle', 'railHits', 'nitrous', 'feel', 'drifts', 'driftAvg', 'brakeToDrift', 'brakeInDrift', 'speedLost', 'fullTank', 'driftsLost', 'tankAtSpray', 'brakeAfterSpray'].join('\t'),
-    ...laps.map(l => [l.old ? 'earlier best' : new Date(l.at).toISOString(), l.rev ?? 1, code(l.track), carName(l.car), l.mode, l.lap ?? '', l.time, l.standing ? 1 : 0, kitText(l.kit), l.cd ?? '', l.load ?? '', l.top ?? '', l.low ?? '', l.lift ?? '', l.hits ?? '', l.nitro ?? '', ...['feel', 'slides', 'slide', 'gap', 'trail', 'drop', 'full', 'lost', 'level', 'rescue'].map(k => l[k] ?? '')].join('\t')), ...autoText()].join('\n');
+  const autoText = () => [...machine].flatMap(([id, d]) => ['', ['auto test', id, d.line ? 'best lap line' : 'centre line'].join('\t'), ...d.rows.map(r => r.bend ? [kitText(r.kit), 'bend', r.bend.time.toFixed(3), r.bend.hits.toFixed(1), 'exit', r.exit.time.toFixed(3), r.exit.hits.toFixed(1)].join('\t') : [kitText(r.kit,d.car===3), r.time.toFixed(3), (r.time - d.rows[0].time).toFixed(3), Math.round(r.top), r.brake.toFixed(2), r.hits].join('\t'))]);
+  const asText = () => [['time', 'rev', 'track', 'car', 'mode', 'lap', 'lapTime', 'standing', 'changed', 'Cd', '-Cl', 'top', 'low', 'offThrottle', 'railHits', 'nitrous', 'feel', 'drifts', 'driftAvg', 'brakeToDrift', 'brakeInDrift', 'speedLost', 'fullTank', 'driftsLost', 'tankAtSpray', 'brakeAfterSpray', 'electricAssistSeconds'].join('\t'),
+    ...laps.map(l => [l.old ? 'earlier best' : new Date(l.at).toISOString(), l.rev ?? 1, code(l.track), carName(l.car), l.mode, l.lap ?? '', l.time, l.standing ? 1 : 0, kitText(l.kit,l.hybrid), l.cd ?? '', l.load ?? '', l.top ?? '', l.low ?? '', l.lift ?? '', l.hits ?? '', l.hybrid?'':l.nitro ?? '', ...['feel', 'slides', 'slide', 'gap', 'trail', 'drop', 'full', 'lost', 'level', 'rescue'].map(k => l[k] ?? ''),l.hybrid?l.nitro:''].join('\t')), ...autoText()].join('\n');
   async function copy(button) {
     let ok = true;
     try { await navigator.clipboard.writeText(asText()); }

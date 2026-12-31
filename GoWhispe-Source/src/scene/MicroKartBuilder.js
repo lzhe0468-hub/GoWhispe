@@ -997,7 +997,7 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
     // 4. Volumetric Mach-Diamond Exhaust Flames: active during turbo boost with
     // independent left/right combustion crackle and high-frequency afterburner
     // pulsing
-    const isBoosting = state.boostActive > 0 && !two; // T shows its nitrous as light
+    const isBoosting = state.boostActive > 0 && !two && state.setup?.car!==3; // T shows its nitrous as light
     chassisGroup.rotation.order='XYZ';
     kartShadowQuad.scale.setScalar(two?.0001:1); // T has a shadow of its own
     const tSec = performance.now() * 0.001;

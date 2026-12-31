@@ -19,7 +19,11 @@ function race(kit,{nitro=false,lift=true}={}){
   let held=0;
   for(let i=0;i<20000&&!s.raceFinished;i++){
     drive(game,.95,{lift});game.setNitroHeld(nitro&&s.lapTimes.length===1);
+    const openingLap=s.lapTimes.length===0, beforeCharge=s.nitro;
     game.stepPhysics(1/60);log.update(s);
+    if(kit.car===3 && openingLap && s.lapTimes.length===1){
+      assert(beforeCharge>0 && s.nitro>=beforeCharge,'H carries recovered charge across the line');
+    }
     if(s.throttle<=0)held++;
   }
   game.setNitroHeld(false);
@@ -35,6 +39,12 @@ assert.deepEqual([stock[1].cd,stock[1].load,long[1].cd,long[1].load],[.571,.48,.
 assert(long[1].low>30&&long[1].top>280&&long[1].lift>0);
 assert(stock.every(l=>l.hits===0&&l.nitro===0)&&boosted[1].nitro>3&&boosted[2].nitro===0);
 assert(wild.some(l=>l.hits>0)&&wild.every(l=>l.hits<25)&&wild.every(l=>l.lift<.05),'holding W hits the rails');
+
+const hybrid=race({car:3,shot:120},{nitro:true});
+assert(hybrid.every(l=>l.hybrid)&&hybrid[1].nitro>0);
+assert.equal(compareKits(hybrid)[0].n,2);
+assert.equal(compareKits(hybrid.map(l=>({...l,hybrid:false}))).length,0);
+assert.equal(kitText(hybrid[0].kit,true),'Motor output 120%');
 
 // Grouping: flying laps only, stock is the reference, one changed part reads as one item.
 const rows=compareKits([...stock,...long]);
