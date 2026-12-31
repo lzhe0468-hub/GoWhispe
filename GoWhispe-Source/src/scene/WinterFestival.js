@@ -1,26 +1,15 @@
 import * as T from 'three';
 import { flutter } from './Effects.js';
+import { SITES } from './WinterLandmarks.js';
+import { letter } from './Lettering.js';
 
-// The festival night of track 05: aurora over the whole sky, a light show on the main building and the skyline, big
-// fireworks, beams from the roof and a swarm of drones that draws in the air. Millimetres.
-export const hue = 'vec3 hue(float h){return .5+.5*cos(6.28319*(h+vec3(0.,.33,.67)));}';
-export const aurora = `
-  // Curtains of light: a wandering fold, rays that run up from its lower edge, green below and violet above.
-  vec3 auroraAt(vec3 r){
-    float y=max(0.,r.y);vec3 sum=vec3(0.);
-    for(int i=0;i<3;i++){
-      float k=float(i);vec2 q=r.xz/(y+.20+.05*k);float bend=n(q*.9+vec2(time*.035+k*7.,k*3.))*3.2+n(q*2.3-vec2(0.,time*.05))*.9;
-      float along=dot(q,vec2(cos(k*1.1+.4),sin(k*1.1+.4))),across=dot(q,vec2(-sin(k*1.1+.4),cos(k*1.1+.4)))+bend-1.7-k*.55;
-      float fold=exp(-across*across*9.)+.42*exp(-max(0.,across)*1.5)*smoothstep(-.12,.22,across);
-      float ray=.16+1.05*pow(n(vec2(along*7.+bend*2.,time*.35+k)),1.5)*(.35+1.1*n(vec2(along*27.+bend*4.,time*.8)));
-      vec3 col=mix(vec3(.08,1.,.48),vec3(.52,.20,1.),smoothstep(.0,1.5,across+.25));
-      sum+=col*fold*ray*(.75-.15*k);
-    }
-    return sum*.82*smoothstep(.05,.24,y)*(1.-smoothstep(.62,.98,y)*.8);
-  }`;
-
-export function buildFestival({ root: city, clock, palette, free, campus }) {
-  const root = new T.Group(); root.name = 'Festival'; root.visible = false; city.add(root);
+// The night of the National Day on track 05: big fireworks, searchlights from the roof of the school, a swarm of drones
+// that writes in the air, trees of lamps and gold leaf. Millimetres.
+// Red into gold and back, once for every whole number.
+export const feast = 'vec3 feast(float h){float k=.5+.5*cos(6.28319*h);return mix(vec3(1.,.045,.02),vec3(1.,.55,.10),k*k);}';
+const hue = 'vec3 hue(float h){return .5+.5*cos(6.28319*(h+vec3(0.,.33,.67)));}';
+export function buildFestival({ root: city, clock, free }) {
+  const palette = [0xffbf58, 0xff5a3c, 0xffe2a0, 0xff3a26], root = new T.Group(); root.name = 'Festival'; root.visible = false; city.add(root);
   let seed = 505; const rand = () => ((seed = Math.imul(1664525, seed)+1013904223 >>> 0)/4294967296);
   const tau = Math.PI*2, glowing = { transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false };
 
@@ -55,10 +44,10 @@ export function buildFestival({ root: city, clock, palette, free, campus }) {
 
   // ---- Beams from the roof of the main building and from the four corners of the town.
   const cone = new T.CylinderGeometry(1, .07, 1, 20, 1, true).translate(0, .5, 0), beams = [];
-  const beamAt = [...[-3, -2, -1, 0, 1, 2, 3].map(k => [campus[0]+k*13*Math.cos(campus[2]), 66, campus[1]-k*13*Math.sin(campus[2]), k*.17, 520, 26]), [-430, 30, -230, .3, 760, 34], [430, 30, -250, -.3, 760, 34], [-420, 30, 300, .2, 760, 34], [420, 30, 300, -.2, 760, 34]];
+  const beamAt = [...[-4, -3, -2, -1, 1, 2, 3, 4].map(k => [SITES.school[0]+k*52, 134, SITES.school[1]-32, k*.13, 760, 34]), [-430, 30, -230, .3, 760, 34], [430, 30, -250, -.3, 760, 34], [-420, 30, 300, .2, 760, 34], [420, 30, 300, -.2, 760, 34]];
   beamAt.forEach(([x, y, z, lean, long, wide], i) => {
     const m = new T.Mesh(cone, new T.ShaderMaterial({ ...glowing, side: T.DoubleSide, uniforms: { time: clock, id: { value: i } }, vertexShader: 'varying float v;varying vec3 n,e;void main(){v=position.y;n=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);e=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
-      fragmentShader: `varying float v;varying vec3 n,e;uniform float time,id;${hue}void main(){float a=pow(abs(dot(normalize(n),normalize(e))),2.2)*pow(1.-v,1.5)*smoothstep(0.,.02,v)*.34;gl_FragColor=vec4(hue(id*.13+time*.05)*a,1.);\n#include <colorspace_fragment>\n}` }));
+      fragmentShader: `varying float v;varying vec3 n,e;uniform float time,id;${feast}void main(){float a=pow(abs(dot(normalize(n),normalize(e))),2.2)*pow(1.-v,1.5)*smoothstep(0.,.02,v)*.34;gl_FragColor=vec4(mix(feast(id*.21+time*.04),vec3(.85,.90,1.),step(.5,fract(id*.5)))*a,1.);\n#include <colorspace_fragment>\n}` }));
     m.position.set(x, y, z); m.scale.set(wide, long, wide); m.renderOrder = 7; m.frustumCulled = false; root.add(m); beams.push([m, lean, i]);
   });
 
@@ -68,16 +57,16 @@ export function buildFestival({ root: city, clock, palette, free, campus }) {
     const d = x.getImageData(0, 0, 300, 150).data, at = []; for (let v = 0; v < 150; v += 2) for (let u = 0; u < 300; u += 2) if (d[(v*300+u)*4+3] > 120) at.push([u-150, 75-v]);
     const out = []; for (let i = 0; i < COUNT; i++) { const [a, b] = at[Math.floor(i*at.length/COUNT)] ?? [0, 0]; out.push(a, b, 0); } return new Float32Array(out); };
   pictures.push(sample(x => { x.lineWidth = 4; for (let k = 0; k < 6; k++) { x.save(); x.rotate(k*Math.PI/3); x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -66); for (const s of [-1, 1]) { x.moveTo(0, -30); x.lineTo(s*15, -45); x.moveTo(0, -46); x.lineTo(s*12, -58); } x.stroke(); x.restore(); } }));
-  pictures.push(sample(x => { x.font = '900 104px "Microsoft YaHei","PingFang SC",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('冬星', 0, 6); }));
+  pictures.push(sample(x => letter(x, 'МИР', -110, -58, 220, 116, [['#fff', .8]])));
   pictures.push(sample(x => { x.lineWidth = 6; x.beginPath(); for (let i = 0; i <= 10; i++) { const a = -Math.PI/2+i*Math.PI/5, r = i%2 ? 28 : 68; x[i ? 'lineTo' : 'moveTo'](r*Math.cos(a), r*Math.sin(a)); } x.closePath(); x.stroke(); x.lineWidth = 3; x.beginPath(); x.arc(0, 0, 72, 0, 7); x.stroke(); }));
   pictures.push(sample(x => { x.font = 'italic 900 58px Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('GoWhispe', 0, 4); }));
   const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(pictures[0].slice(), 3)); pictures.forEach((a, i) => sg.setAttribute('p'+i, new T.BufferAttribute(a, 3)));
   const swarm = new T.Points(sg, new T.ShaderMaterial({ ...glowing, uniforms: { time: clock, px: { value: 800 }, side: { value: new T.Vector3(1, 0, 0) } },
-    vertexShader: `attribute vec3 p0,p1,p2,p3;uniform float time,px;uniform vec3 side;varying vec3 col;${hue}float h(float x){return fract(sin(x*12.9)*4375.5);}
+    vertexShader: `attribute vec3 p0,p1,p2,p3;uniform float time,px;uniform vec3 side;varying vec3 col;${feast}float h(float x){return fract(sin(x*12.9)*4375.5);}
       void main(){float id=float(gl_VertexID),run=time/9.,k=mod(floor(run),4.),f=smoothstep(.0,.30,fract(run)-.06*h(id));vec3 a=k<.5?p3:k<1.5?p0:k<2.5?p1:p2,b=k<.5?p0:k<1.5?p1:k<2.5?p2:p3;
         vec3 q=mix(a,b,f);float fly=sin(f*3.14159);q.z+=fly*(h(id+3.)-.5)*120.;q.xy+=fly*vec2(h(id+5.)-.5,h(id+7.)-.5)*50.+vec2(sin(time*.8+id),cos(time*.7+id*1.7))*.25;
-        vec3 w=vec3(0.,335.,-330.)+side*q.x*1.55+vec3(0.,q.y*1.55,0.)+cross(side,vec3(0.,1.,0.))*q.z;
-        col=mix(hue(k*.27+q.x*.0022+.55),vec3(1.),.35)*(.8+.35*sin(time*3.+id));vec4 m=modelViewMatrix*vec4(w,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(.0034*px/-m.z,2.2,9.);}`,
+        vec3 w=vec3(108.,470.,-420.)+side*q.x*1.55+vec3(0.,q.y*1.55,0.)+cross(side,vec3(0.,1.,0.))*q.z;
+        col=mix(feast(k*.5+q.x*.004+time*.05),vec3(1.,.93,.80),.30)*(.8+.35*sin(time*3.+id));vec4 m=modelViewMatrix*vec4(w,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(.0034*px/-m.z,2.2,9.);}`,
     fragmentShader: 'varying vec3 col;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(col*(exp(-d*d*5.)*1.7),1.);\n#include <colorspace_fragment>\n}' }));
   swarm.frustumCulled = false; swarm.name = 'Drones'; root.add(swarm);
 
@@ -93,11 +82,11 @@ export function buildFestival({ root: city, clock, palette, free, campus }) {
   const trees = new T.Points(tg, new T.ShaderMaterial({ ...glowing, vertexColors: true, uniforms: { time: clock, px: { value: 800 } }, vertexShader: 'uniform float time,px;varying vec3 col;void main(){float id=float(gl_VertexID);col=color*(.45+.9*step(.35,fract(sin(id*7.7)*91.+time*.6)));vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(.0021*px/-m.z,1.4,11.);}', fragmentShader: 'varying vec3 col;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(col*(exp(-d*d*4.)*1.5),1.);\n#include <colorspace_fragment>\n}' }));
   trees.frustumCulled = false; root.add(trees);
 
-  const foil = flutter(root, clock, { count: 620, box: 330, size: [.6, 1.25], colours: [0xffd25e, 0xff5a7a, 0x59e0ff, 0xffffff, 0x9a7bff, 0x5dffa8], speed: 14, wind: [10, 6], glow: .7, seed: 12, near: 11 }); foil.mesh.visible = true;
+  const foil = flutter(root, clock, { count: 620, box: 330, size: [.6, 1.25], colours: [0xffd25e, 0xff3a26, 0xffb040, 0xfff0c8], speed: 14, wind: [10, 6], glow: .7, seed: 12, near: 11 }); foil.mesh.visible = true;
   return { root, update(t, camera, px) {
     foil.follow(camera); swarm.material.uniforms.px.value = trees.material.uniforms.px.value = px;
     // The pictures always face whoever looks at them.
-    swarm.material.uniforms.side.value.set(-(camera.position.z+.33), 0, camera.position.x).normalize().multiplyScalar(-1);
+    swarm.material.uniforms.side.value.set(-(camera.position.z+.42), 0, camera.position.x-.108).normalize().multiplyScalar(-1);
     for (const [m, lean, i] of beams) m.rotation.set(.34*Math.sin(t*.37+i*.6), 0, lean+.30*Math.sin(t*.29+i*1.1), 'YXZ');
   } };
 }

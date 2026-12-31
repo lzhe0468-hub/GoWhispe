@@ -1,8 +1,8 @@
 // The laboratory of G and H: the car on its endless plane in the middle, front wing on the left, rear wing on the right.
 // Every drawing reads the same setup the race uses. Garage.js owns the setup, the view of the car and the pages of O, S and T.
 import { t } from './i18n.js';
-import { tune, stock, parts, suspension } from './physics/Setup.js';
-import { floorFlow } from './physics/Floor.js';
+import { stock, parts, suspension } from './physics/Setup.js';
+import { drawBarrel, drawZoom, drawStep, ZOOM, zoomAt, drawSector, sectorAngle, podArt, floorArt } from './LabGauges.js';
 import { noses, tails } from './physics/Wing.js';
 
 // A skin is a background and one strong colour. The rest follows from the background.
@@ -36,26 +36,7 @@ function fit(canvas, w, h) {
 const spot = (canvas, e) => { const r = canvas.getBoundingClientRect(), f = canvas.fitted; return [(e.clientX - r.left - f.x) / f.k, (e.clientY - r.top - f.y) / f.k]; };
 
 // ---- Front wing: a fixed black dial, a thin band up to the needle, danger marks where this wing stalls.
-function drawOutwash(canvas,K,value){
-  const c=fit(canvas,320,262),R=114,a=-value*Math.PI/180;
-  c.translate(160,131);
-  const color=K.acc;
-  c.beginPath();c.arc(0,0,R,0,Math.PI*2);
-  c.strokeStyle=K.dim;c.lineWidth=3;c.stroke();
-  c.beginPath();c.moveTo(-127,0);c.lineTo(127,0);c.moveTo(0,-127);c.lineTo(0,127);
-  c.lineWidth=2.5;c.strokeStyle=K.ink+'80';c.stroke();
-  c.beginPath();c.moveTo(0,0);c.arc(0,0,R,a,0);c.closePath();
-  c.fillStyle=color;c.globalAlpha=.55;c.fill();c.globalAlpha=1;
-  c.save();c.rotate(a);
-  for(let x=-108;x<-10;x+=15){
-    c.beginPath();c.arc(x,0,2.8,0,7);c.fillStyle=color;c.fill();
-  }
-  c.beginPath();c.moveTo(0,0);c.lineTo(139,0);c.strokeStyle=color;c.lineWidth=4;c.stroke();
-  c.beginPath();c.moveTo(143,0);c.lineTo(126,-8);c.lineTo(126,8);c.fill();
-  c.beginPath();c.arc(0,0,7,0,7);c.fill();c.restore();
-  c.textAlign='center';c.font='600 43px '+DIGITS;c.fillStyle=K.ink;c.fillText(Math.round(value)+'°',48,55);
-}
-function drawDial(canvas, K, v0, max, from, nose, plate=false) {
+function drawDial(canvas, K, v0, max, from) {
   const c = fit(canvas, 320, 262), R = 136, ang = v => START + v / max * SWEEP; c.translate(160, 150); c.textAlign = 'center';
   const arc = (r, a, b, w, color) => { c.beginPath(); c.arc(0, 0, r, a, b); c.lineWidth = w; c.strokeStyle = color; c.stroke(); };
   arc(R,START-.09,START+SWEEP+.09,2.5,K.ink+'80');
@@ -71,39 +52,14 @@ function drawDial(canvas, K, v0, max, from, nose, plate=false) {
   c.save(); c.rotate(ang(v0));
   const light = c.createLinearGradient(R - 31, 0, R, 0); light.addColorStop(0,K.acc); light.addColorStop(.7,K.ink); c.fillStyle = light;
   c.beginPath(); c.moveTo(R - 31, -1); c.lineTo(R - 1, -2.4); c.lineTo(R - 1, 2.4); c.lineTo(R - 31, 1); c.fill(); c.restore();
-  c.font='600 73px '+DIGITS;c.fillStyle=K.ink;c.fillText(Math.round(v0)+'°',5,51);
-  c.save();c.translate(0,-48);c.scale(.77,.77);wingIcon(c,K,v0,nose,plate,true);c.restore();
+  c.font='600 80px '+DIGITS;c.fillStyle=K.ink;c.fillText(Math.round(v0)+'°',8,27);
 }
-function wingIcon(c,K,v,nose,plate,mini){
-  const metal=K.ink;
-  if(!plate){
-    c.rotate(-v*Math.PI/180);
-    foils[nose].forEach((f,i)=>{c.fillStyle=i===nose && nose>0?K.acc:metal;c.fill(section(...f))});
-    return;
-  }
-  for(const side of [-1,1]){
-    c.save();c.scale(side,1);
-    const a=v*Math.PI/180;
-    for(let i=0;i<=nose;i++){
-      const y=-25+50*i/(nose+1);
-      c.fillStyle=metal;c.beginPath();c.roundRect(2,y,54+(y+30)*Math.tan(a),50/(nose+1)-2,2);c.fill();
-    }
-    c.translate(56,-30);c.rotate(-a);c.fillStyle=K.acc;c.beginPath();c.roundRect(-3,-3,7,66,3);c.fill();c.restore();
-  }
-}
-function wingView(canvas,K,v,nose,plate){
-  const c=fit(canvas,160,124);
-  c.save();c.translate(80,52);
-  if(!plate){
-    for(let i=-2;i<=2;i++){
-      c.beginPath();c.moveTo(-78,16*i);c.bezierCurveTo(-28,16*i+7,13,16*i+5,78,16*i-10-v);c.strokeStyle=K.ink+'35';c.lineWidth=1;c.stroke();
-    }
-  }
-  wingIcon(c,K,v,nose,plate,false);c.restore();
-  for(let i=0;i<=12;i++){
-    c.fillStyle=i===Math.round(v)?K.acc:K.ink+'66';
-    const h=i===Math.round(v)?16:i%3?5:9;c.fillRect(14+11*i-1,108-h/2,h===16?4:1.5,h);
-  }
+// The front wing from the side in the air it meets.
+function wingView(canvas, K, v, nose) {
+  const c = fit(canvas, 160, 112); c.translate(80, 58);
+  for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(-78, 19 * i); c.bezierCurveTo(-28, 19 * i + 7, 13, 19 * i + 5, 78, 19 * i - 10 - v); c.strokeStyle = K.ink + '35'; c.lineWidth = 1; c.stroke(); }
+  c.scale(1.08, 1.08); c.rotate(-v * Math.PI / 180);
+  foils[nose].forEach((f, i) => { c.fillStyle = i === nose && nose > 0 ? K.acc : K.ink; c.fill(section(...f)); });
 }
 
 // ---- Rear wing from the side with smoke round it. The air leaves upward, so the wing is pressed down. Past the stall it
@@ -138,56 +94,22 @@ function drawSmoke(canvas, K, v0, setup, basic) {
 
 // ---- Balance: a fine scale under the car. Left is the front letting go first, right the rear.
 function drawLevel(canvas, K, lean, words) {
-  const c=fit(canvas,360,46), mid=180, w=145, x=mid+lean*w, flat=Math.abs(lean)<.15;
-  const accent=flat?K.acc:K.warn;
-  c.fillStyle=K.ink+'38';c.fillRect(mid-w,12,w*2,1);
-  c.fillStyle=K.ink+'74';
-  for(let i=-4;i<=4;i++){
-    const h=i%2?4:8;
-    c.fillRect(mid+i*w/4-.5,12.5-h/2,1,h);
+  // A heavy scale that fills its room, like the exposure scale in a viewfinder: a sunk track, bold marks, one solid pointer.
+  const high=76, long=high*canvas.clientWidth/(canvas.clientHeight||1), c=fit(canvas,long,high), mid=long/2, w=mid-16, x=mid+lean*w, flat=Math.abs(lean)<.15;
+  c.beginPath();c.roundRect(mid-w-8,17,w*2+16,16,8);c.fillStyle=K.ink+'1f';c.fill();
+  c.fillStyle=K.acc;c.beginPath();c.roundRect(Math.min(mid,x),17,Math.abs(x-mid),16,2);c.fill();
+  for(let i=-8;i<=8;i++){
+    const big=i%4===0;c.fillStyle=K.ink+(big?'':'70');c.fillRect(mid+i*w/8-(big?1.5:.75),big?9:13,big?3:1.5,big?32:24);
   }
-  c.fillStyle=accent;c.fillRect(Math.min(mid,x),11.5,Math.abs(x-mid),2);
-  c.beginPath();c.roundRect(x-2,4,4,17,2);c.fill();
-  c.textAlign='center';c.font='500 14px "Segoe UI","Microsoft YaHei",sans-serif';
+  c.shadowColor='#0006';c.shadowBlur=6;c.shadowOffsetY=2;c.fillStyle=K.acc;c.beginPath();c.roundRect(x-5,3,10,44,3);c.fill();
+  c.shadowColor='#0000';c.shadowBlur=c.shadowOffsetY=0;c.fillStyle=K.bg;c.fillRect(x-1,9,2,32);
+  c.font='600 17px "Segoe UI","Microsoft YaHei",sans-serif';
   Array.from(words).forEach((word,i)=>{
-    c.fillStyle=i===(flat?1:lean<0?0:2)?K.ink:K===skins.copper?K.dim:'#bbc2ca';
-    c.fillText(word,mid+(i-1)*131,39);
+    c.textAlign=['left','center','right'][i];c.fillStyle=i===(flat?1:lean<0?0:2)?K.ink:K.dim;
+    c.fillText(word,mid+(i-1)*(w+6),68);
   });
 }
 
-// Brushed face and fine fluting on the short cylinder.
-function drawWheel(canvas,K,v,[min,max,step],home){
-  const c=fit(canvas,240,128),pi=Math.PI;
-  c.translate(120,64);
-  const oval=(x,y,rx,ry,fill)=>{
-    c.beginPath();c.ellipse(x,y,rx,ry,0,0,2*pi);c.fillStyle=fill;c.fill()
-  };
-  const metal=(a,b,colors)=>{
-    const g=c.createLinearGradient(a,0,b,0);
-    colors.forEach((col,i)=>g.addColorStop(i/(colors.length-1),col));return g
-  };
-  const steel=metal(-48,48,[K.dim,K.bg,K.dim,K.bg,K.dim]);
-  oval(0,9,49,45,steel);c.fillStyle=steel;c.fillRect(-49,-7,98,16);
-  for(let i=0;i<49;i++){
-    const u=i*pi/49,xx=49*Math.cos(u),yy=44*Math.sin(u);
-    c.fillStyle=K.ink+'55';c.fillRect(xx-1,yy-8,1.2,16);
-  }
-  oval(0,-7,49,44,K.dim);oval(0,-7,47,42,K.bg);
-  const face=c.createRadialGradient(-18,-43,3,3,-3,55);
-  face.addColorStop(0,K.ink+'2b');face.addColorStop(1,K.ink+'05');
-  oval(0,-7,46,41,face);
-  const angle=x=>pi*(.78+1.44*(x-min)/(max-min));
-  for(let n=min;n<=max;n+=step){
-    const a=angle(n),l=n===home?10:((n-min)%(step*2)===0?7:4);
-    c.strokeStyle=n<=v?K.acc:K.dim;c.lineWidth=n===home?2.7:1.5;
-    c.beginPath();c.moveTo(59*Math.cos(a),53*Math.sin(a)-4);c.lineTo((59+l)*Math.cos(a),(53+l)*Math.sin(a)-4);c.stroke()
-  }
-  c.save();c.translate(0,-7);c.scale(1,.89);c.rotate(angle(v));c.fillStyle=K.acc;
-  c.beginPath();c.roundRect(25,-2,18,4,2);c.fill();c.restore();
-  c.textAlign='center';c.fillStyle=K.ink;c.font='500 14px '+DIGITS;
-  const fmt=x=>home===70?(x/100).toFixed(2):x;
-  c.fillText(fmt(min),-78,41);c.fillText(fmt(max),78,41);
-}
 // The blocks indicate the selected motor output, not the initial battery level.
 export function drawMotor(canvas, output, K={acc:'#55e7ce',dim:'#99b2be',ink:'#eefbff'}) {
   const c=fit(canvas,220,76);
@@ -208,40 +130,12 @@ export function drawMotor(canvas, output, K={acc:'#55e7ce',dim:'#99b2be',ink:'#e
   c.lineTo(181,41); c.lineTo(177,56); c.lineTo(194,35); c.lineTo(183,35); c.fill();
   c.restore();
 }
-function drawNozzle(canvas,K,flow){
-  const c=fit(canvas,230,122),p=clamp((flow-60)/90,0,1);
-  const hue=K.acc;
-  function port(w,h,fill){
-    c.beginPath();c.roundRect(115-w/2,61-h/2,w,h,h/2);c.fillStyle=fill;c.fill();
-  }
-  port(186,74,K.dim);port(182,70,K.bg);port(166,54,hue);
-  c.globalAlpha=1-p;c.fillStyle=K.bg;port(166,54,K.bg);c.globalAlpha=1;
-  c.fillStyle=p>.52?K.bg:K.ink;c.font='italic 700 28px '+DIGITS;c.textAlign='center';c.fillText('N₂O',115,71);
-}
-function drawResponse(canvas, K, setup) {
-  const c = fit(canvas, 220, 76);
-  c.setLineDash([]);
-  c.strokeStyle=K.ink+'23';c.lineWidth=.8;c.beginPath();
-  for(let x=4;x<=216;x+=26.5){c.moveTo(x,6);c.lineTo(x,70)}
-  for(let y=6;y<=70;y+=16){c.moveTo(4,y);c.lineTo(216,y)}
-  c.stroke();
-  for (const params of [stock, setup]) {
-    const s = { angle: 0, rate: 0 }; c.beginPath(); c.moveTo(4, 70); c.strokeStyle = params === stock ? K.ink + '32' : K.acc; c.setLineDash(params === stock ? [3, 6] : []); c.lineWidth = params === stock ? 1 : 2.4;
-    for (let i = 1; i <= 240; i++) { suspension(s, 1 / 240, 1, params); c.lineTo(4 + i * 212 / 240, 70 - 40 * s.angle); } c.stroke();
-  }
-}
+// One second of the spring after a sudden load, as the race calculates it.
+const step = params => { const s = { angle: 0, rate: 0 }, pts = [0]; for (let i = 0; i < 240; i++) { suspension(s, 1 / 240, 1, params); pts.push(s.angle); } return pts; };
 
-// ---- Pictures on the choices. Wings from the side, sidepods from above with the nose to the left, the floor from the side.
+// ---- Pictures on the choices. Wings from the side, sidepods from above, the diffuser from behind (LabGauges.js).
 const blade = (x, y, l, a) => `<path transform="translate(${x} ${y}) rotate(${a})" d="M0 0C${l * .12} ${l * .15} ${l * .55} ${l * .17} ${l} 0C${l * .6} ${l * .02} ${l * .25} ${-l * .06} 0 0Z"/>`;
 const wingArt = [blade(26, 24, 50, -8), blade(17, 28, 40, -5) + blade(54, 23, 32, -22), blade(12, 32, 34, -3) + blade(43, 29, 28, -19) + blade(67, 18, 23, -38)].map(p => `<svg viewBox="0 0 100 40" aria-hidden="true">${p}</svg>`);
-const podArt = [8, 14, 14].map((w, i) => {
-  const wide = i === 2, side = q => `<path d="M30 ${34 + q * 5}C34 ${34 + q * (w + 5)} 40 ${34 + q * (w + 6)} 52 ${34 + q * (w + 5)}C64 ${34 + q * (w + 3)} 72 ${34 + q * 6} 82 ${34 + q * 4}L30 ${34 + q * 4}Z"/><path class="air" d="M12 ${34 + q * (wide ? 19 : w + 8)}C26 ${34 + q * (wide ? 19 : w + 9)} 34 ${34 + q * (w + 10)} 50 ${34 + q * (w + 10)}S74 ${34 + q * (wide ? w + 17 : w + 4)} 92 ${34 + q * (wide ? w + 18 : 9)}"/>`;
-  return `<svg viewBox="0 0 104 68" aria-hidden="true"><path d="M6 34C16 30 24 29 34 29L84 30L92 32L92 36L84 38L34 39C24 39 16 38 6 34Z"/>${side(-1)}${side(1)}</svg>`;
-});
-const floorArt = [0, 1, 2].map(floor => {
-  const f = floorFlow({ ...tune({ floor }), air: .95 }), n = f.z.length, p = f.height.map((h, j) => (8 + j / (n - 1) * 88).toFixed(1) + ' ' + (43 - (h - 1) * 36).toFixed(1)).join('L');
-  return `<svg viewBox="0 0 104 68" aria-hidden="true"><path class="pull" d="M${p}L96 58L8 58Z"/><path d="M${p}L96 14L8 14Z"/><path class="ground" d="M4 59H100"/></svg>`;
-});
 const art = { nose: wingArt, tail: wingArt, pod: podArt, floor: floorArt };
 
 const choices = key => { const [, title, names] = parts.find(p => p[0] === key); return `<div class="kinds" role="group" aria-label="${title}">${names.map((name, i) => `<button data-wide="${key}" data-choice="${i}">${art[key][i]}<span>${name}</span></button>`).join('')}</div>`; };
@@ -250,33 +144,31 @@ export const markup = `
   <div class="wide">
     <i class="glass" aria-hidden="true"></i>
     <section class="front"><h2>Front wing</h2>${choices('nose')}
+      <div class="numbers"><div><output data-out="nose"></output><span>Front downforce</span></div><div><output data-out="top"></output><span data-tip="top">Top speed</span></div><div><output data-out="nosedrag"></output><span data-tip="wingdrag">Air drag</span></div><div><output data-out="grip"></output><span data-tip="grip">Fast corner grip</span></div></div>
       <div class="twins">
         <div class="dial">${control('pitch','Front wing angle')}<span data-tip="pitch">Pitch</span></div>
         <div class="dial">${control('plate','Endplate outwash')}<span data-tip="plate">Endplate outwash</span></div>
-        ${['pitch','plate'].map(key=>`<div class="trimWing"><canvas data-sketch="${key}"></canvas><div><button type="button" data-nudge="${key}" aria-label="−1°">−</button><output data-out="${key}"></output><button type="button" data-nudge="${key}" aria-label="+1°">+</button></div></div>`).join('')}
+        ${['pitch','plate'].map(key=>`<div class="trimWing"><canvas data-sketch="${key}"></canvas><div><button type="button" data-nudge="${key}" aria-label="−1°">−</button><button type="button" data-nudge="${key}" aria-label="+1°">+</button></div></div>`).join('')}
       </div>
       <p class="only-pro">The two front wing angles work in Pro</p></section>
     <section class="rear"><h2>Rear wing</h2>${choices('tail')}
       <div class="figure"><output data-out="wing"></output><span data-tip="wing">Wing angle</span></div>
       <div class="smoke">${control('wing', 'Rear wing angle')}</div>
-      <div class="fact"><span>Rear downforce</span><output data-out="press"></output></div><i class="bar"><i></i></i></section>
+      <div class="tuner"><p class="fact"><span class="key">Rear downforce</span><output data-out="press"></output></p><canvas data-draw="tail" aria-hidden="true"></canvas><p class="fact"><span class="key dark" data-tip="wingdrag">Air drag</span><output data-out="taildrag"></output></p></div></section>
     <section class="pods"><h2>Sidepods</h2>${choices('pod')}</section>
     <section class="floor"><h2>Diffuser</h2>${choices('floor')}</section>
-    <div class="foot"><div><output data-out="top"></output><span data-tip="top">Top speed</span><small data-tip="cd" data-live data-out="cd"></small></div>
-      <canvas data-draw="level" role="img"></canvas><div><output data-out="grip"></output><span data-tip="grip">Fast corner grip</span><small data-tip="cl" data-live data-out="cl"></small></div></div>
-    <section class="below"><nav><button data-drawer="0">Power</button><button data-drawer="1">Chassis</button></nav>
-      <div class="drawer" data-page="0"><div>${control('shot', 'Nitrous flow rate')}<p class="fact"><span data-live data-tip="flow"></span><output data-out="shot"></output></p></div>
-        <div><canvas data-draw="nozzle" aria-hidden="true"></canvas><p data-live class="energy-help"></p></div></div>
-      <div class="drawer" data-page="1"><div>${control('spring', 'Spring stiffness')}<p class="fact"><span>Spring stiffness</span><output data-out="spring"></output></p></div>
-        <div>${control('damping', 'Damping ratio ζ')}<p class="fact"><span>Damping ratio ζ</span><output data-out="damping"></output></p></div>
-        <div><canvas data-draw="response" aria-hidden="true"></canvas></div></div></section>
+    <div class="foot"><div><output data-out="cd"></output><span data-tip="cd">Cd</span></div><div><output data-out="cl"></output><span data-tip="cl">−Cl</span></div><canvas data-draw="level" role="img"></canvas></div>
+    <section class="below">
+      <div class="trims">${[['spring', 'Spring stiffness'], ['damping', 'Damping ratio ζ']].map(([k, name]) => `<div>${control(k, name)}<p><output data-out="${k}"></output><span>${name}</span></p></div>`).join('')}</div>
+      <figure><canvas data-draw="response" aria-hidden="true"></canvas><figcaption>Step response · dashed is stock</figcaption></figure>
+      <div class="boost">${control('shot', 'Nitrous flow rate')}<p><output data-out="shot"></output><span data-live data-tip="flow"></span></p></div></section>
   </div>`;
 
 const SKIN='gowhispe.lab.skin.v1';
 skins.copper=Object.assign({},skins.carmine,{acc:'#ea8050',deep:'#643527',glow:'#ba613c',fast:[253,152,104],dot:['#1d2125','#ea8050'],name:'Titanium / Copper'});
 skins.ice=Object.assign({},skins.blue,{acc:'#65c9c3',deep:'#234b5a',glow:'#2e8987',fast:[123,221,210],dot:['#182633','#65c9c3'],name:'Graphite / Ice'});
 delete skins.red;delete skins.silver;
-Object.assign(skins.copper,{bg:'#d2ccbf',ink:'#24221f',dim:'#514e48',off:'#918b81',rule:'#aaa398',shape:'#383631',air:[62,58,54],trace:'#363330',go:silver.go,goink:'#fff',acc:'#ac400d',warn:'#943604',red:'#b02d16',glow:'#ff8844',dot:['#d2ccbf','#d96022'],plane:{background:0xd2ccbf,lines:[0xb7b1a5,0xc5beb1]}});
+Object.assign(skins.copper,{bg:'#d2ccbf',ink:'#24221f',dim:'#514e48',off:'#918b81',rule:'#aaa398',shape:'#383631',air:[62,58,54],trace:'#363330',go:silver.go,goink:'#fff',acc:'#ac400d',lit:'#ff8a42',warn:'#943604',red:'#b02d16',glow:'#ff8844',dot:['#d2ccbf','#d96022'],plane:{background:0xd2ccbf,lines:[0xb7b1a5,0xc5beb1]}});
 for(const K of Object.values(skins)){
   if(K===skins.carmine) K.acc='#ec516b';
   K.red=K.warn=K.glow=K.acc;
@@ -288,7 +180,7 @@ export function createAeroLab(panel, { change, bindWheel }) {
   const root = panel.querySelector('.wide'), at = q => root.querySelector(q), out = k => at(`[data-out="${k}"]`);
   const controls = Object.fromEntries([...root.querySelectorAll('[data-control]')].map(c => [c.dataset.control, c]));
   const dots = document.createElement('div'); dots.className = 'skins'; dots.setAttribute('role', 'group');
-  let name = 'carmine', setup = null, basic = false, drawer = 0, held = '', time = 0;
+  let name = 'carmine', setup = null, basic = false, held = '', time = 0;
   const preferred={};
   function skinFor(car) {
     if(preferred[car]) return preferred[car];
@@ -312,20 +204,23 @@ export function createAeroLab(panel, { change, bindWheel }) {
     for (const b of dots.children) { b.setAttribute('aria-pressed', String(b.dataset.skin === name)); b.title = t(skins[b.dataset.skin].name); b.setAttribute('aria-label', b.title); }
   }
 
+  const NEEDLES = { press: () => (basic ? setup.basic.rear : setup.rear).load, taildrag: () => setup.rear.drag ?? 0 }, lying = {}; // needles take a moment to get there
+  const needle = k => lying[k] ??= NEEDLES[k]();
   function draw() {
     if (!setup || !root.clientWidth || panel.hidden) return;
     const K = skins[name], v = k => shown[k] ?? setup[k];
-    drawDial(controls.pitch, K, v('pitch'), 12, noses[setup.nose].stall, setup.nose);
-    drawDial(controls.plate,K,v('plate'),12,12,setup.nose,true);
-    wingView(at('[data-sketch="pitch"]'),K,v('pitch'),setup.nose,false);
-    drawOutwash(at('[data-sketch="plate"]'),K,v('plate'));
+    drawDial(controls.pitch, K, v('pitch'), 12, noses[setup.nose].stall);
+    drawDial(controls.plate, K, v('plate'), 12, 12);
+    wingView(at('[data-sketch="pitch"]'), K, v('pitch'), setup.nose);
+    drawSector(fit(at('[data-sketch="plate"]'),290,262),K,v('plate'));
+    drawBarrel(fit(at('[data-draw="tail"]'),320,114),K,needle('press'),basic?undefined:needle('taildrag'));
     drawSmoke(controls.wing, K, v('wing'), setup, basic);
     const loose = basic ? clamp(setup.basic.balance / .035 * .15, -1, 1) : setup.oversteer;
     drawLevel(at('[data-draw="level"]'), K, loose, [t('Pushes'), t('Even'), t('Slides')]);
-    if (drawer === 0) { drawWheel(controls.shot, K, v('shot'), ANGLE.shot, 100); const canvas=at('[data-draw="nozzle"]');
-      if(setup.car===3)drawMotor(canvas,v('shot'),K);
-      else drawNozzle(canvas,K,v('shot')); }
-    else { drawWheel(controls.spring, K, v('spring'), ANGLE.spring, 100); drawWheel(controls.damping, K, v('damping'), ANGLE.damping, 70); drawResponse(at('[data-draw="response"]'), K, setup); }
+    drawZoom(fit(controls.shot, ZOOM.w, ZOOM.h), K, v('shot'), ANGLE.shot, 100);
+    drawZoom(fit(controls.spring, ZOOM.w, ZOOM.h), K, v('spring'), ANGLE.spring, 100, true); drawZoom(fit(controls.damping, ZOOM.w, ZOOM.h), K, v('damping'), ANGLE.damping, 70, true);
+    const graph = at('[data-draw="response"]'), high = 170, long = high * graph.clientWidth / (graph.clientHeight || 1);
+    drawStep(fit(graph, long, high), K, step(setup), step(stock), long, high);
   }
   function show(next, isBasic) {
     if(setup?.car!==next.car){name=skinFor(next.car);dress();}
@@ -333,22 +228,20 @@ export function createAeroLab(panel, { change, bindWheel }) {
     root.classList.toggle('basic', basic);
     for (const k in ANGLE) { if (shown[k] === undefined || k === held) shown[k] = shown[k] ?? setup[k]; controls[k].setAttribute('aria-valuenow', setup[k]); }
     for (const b of root.querySelectorAll('[data-wide]')) b.setAttribute('aria-pressed', String(setup[b.dataset.wide] === +b.dataset.choice));
-    for (const b of root.querySelectorAll('[data-drawer]')) b.setAttribute('aria-pressed', String(+b.dataset.drawer === drawer));
-    for (const p of root.querySelectorAll('[data-page]')) p.hidden = +p.dataset.page !== drawer;
     const stalled = aero.rear.stall > .05, dial = at('.dial span'), nose = !basic && setup.front.stall > .05;
     dial.textContent = t(nose ? 'Stalled' : 'Pitch'); dial.classList.toggle('danger', nose);
     const wing = at('.figure span'); wing.textContent = t(stalled ? 'Stalled' : 'Wing angle'); wing.classList.toggle('danger', stalled);
-    out('pitch').textContent=setup.pitch+'°';out('plate').textContent = setup.plate + '°'; out('wing').textContent = setup.wing + '°'; out('press').textContent = aero.rear.load.toFixed(2);
-    const bar = at('.bar i'); bar.style.width = clamp(aero.rear.load / .8, 0, 1) * 100 + '%'; bar.classList.toggle('danger', stalled);
+    out('wing').textContent = setup.wing + '°'; out('press').textContent = aero.rear.load.toFixed(2);
+    const signed = x => (x < -.004 ? '−' : '') + Math.abs(x).toFixed(2);
+    out('nose').textContent = aero.front.load.toFixed(2); out('nosedrag').textContent = basic ? '—' : signed(setup.front.drag ?? 0); out('taildrag').textContent = signed(setup.rear.drag ?? 0);
     const top = Math.round(320 * aero.top); out('top').innerHTML = basic ? +(100*aero.top).toFixed(1)+'%' : `${top}<small>km/h</small>`;
     out('grip').textContent = +(100*aero.grip).toFixed(1)+'%'; out('grip').classList.toggle('worse', aero.grip < .995);
-    out('cd').textContent = 'Cd ' + aero.cd.toFixed(3); out('cl').textContent = '−Cl ' + aero.load.toFixed(3);
-    const hybrid=setup.car===3, label=at('[data-page="0"] [data-tip]');
+    out('cd').textContent = aero.cd.toFixed(3); out('cl').textContent = aero.load.toFixed(3);
+    const hybrid=setup.car===3, label=at('.boost [data-tip]');
     label.dataset.tip=hybrid?'motor':'flow';
     label.textContent=t(hybrid?'Motor output':'Nitrous flow rate');
     controls.shot.setAttribute('aria-label',label.textContent);
-    at('[data-draw="nozzle"]').title=t(hybrid?'Brake to charge · W + Shift':'One bottle per race · Hold W + Shift');
-    at('.energy-help').textContent=setup.shot+'%';
+    controls.shot.title=t(hybrid?'Brake to charge · W + Shift':'One bottle per race · Hold W + Shift');
     out('shot').innerHTML = `${setup.duration.toFixed(1)}<small>${t(hybrid?'s full':'s to empty')}</small>`; out('spring').innerHTML = `${setup.spring}<small>%</small>`; out('damping').textContent = (setup.damping / 100).toFixed(2);
     draw();
   }
@@ -367,32 +260,29 @@ export function createAeroLab(panel, { change, bindWheel }) {
     const k=c.dataset.sketch;
     const shift=e=>{
       const [x,y]=spot(c,e);
-      if(k==='pitch')return set(k,(x-14)/11);
-      if(Math.abs(x-160)>24)set(k,Math.atan2(x<160?y-131:131-y,Math.abs(x-160))*180/Math.PI);
+      if(k==='pitch')return set(k,grab[1]+(grab[0]-y)/6); // pull the wing up or down
+      set(k,sectorAngle(x,y));
     };
-    c.onpointerdown=e=>{if(!e.button){c.setPointerCapture(e.pointerId);shift(e)}};
+    let grab=[0,0];
+    c.onpointerdown=e=>{if(!e.button){c.setPointerCapture(e.pointerId);grab=[spot(c,e)[1],setup[k]];shift(e)}};
     c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId))shift(e)};
     bindWheel(c,d=>set(k,setup[k]+d));
   }
   for (const key in controls) {
     const c = controls[key], [min, max, step] = ANGLE[key]; let from = 0, start = 0, rotary = false;
     const turn = e => {
-      const [x,y]=spot(c,e);
-      let a=Math.atan2((y-60)/53,(x-120)/59)/Math.PI;
-      if(a<.5)a+=2;
-      return min+(max-min)*(a-.78)/1.44;
+      return min+(max-min)*zoomAt(...spot(c,e));
     };
     const move = e => { const v = clamp(read[key] ? read[key](c, e) : rotary ? turn(e) : start + (spot(c,e)[0]-from)/170*(max-min), min, max); shown[key] = v; set(key, v); draw(); };
     c.onpointerdown = e => { if (e.button) return; c.setPointerCapture(e.pointerId); held = key; from = spot(c, e)[0]; start = setup[key];
-      const [x,y]=spot(c,e), radius=Math.hypot((x-120)/59,(y-60)/53);
-      rotary=!read[key] && radius>.62 && radius<1.26;
+      const [x,y]=spot(c,e), radius=Math.hypot(x-ZOOM.x,y-ZOOM.y)/ZOOM.r;
+      rotary=!read[key] && radius>.3 && radius<1.26;
       if (read[key] || rotary) move(e); };
     c.onpointermove = e => { if (held === key) move(e); };
     c.onlostpointercapture = () => { if (held === key) held = ''; };
     bindWheel(c, direction => set(key, setup[key] + direction * step));
   }
   for (const b of root.querySelectorAll('[data-wide]')) b.onclick = () => change(b.dataset.wide, +b.dataset.choice);
-  for (const b of root.querySelectorAll('[data-drawer]')) b.onclick = () => { drawer = +b.dataset.drawer; show(setup, basic); };
   addEventListener('resize', draw);
   dress();
   return {
@@ -400,16 +290,17 @@ export function createAeroLab(panel, { change, bindWheel }) {
     language() { dress(); if (setup) show(setup, basic); },
     // The plane behind the car: colours from the skin and the room the car may fill, in page pixels.
     look() {
-      const stage = at('.glass').getBoundingClientRect(), foot = at('.foot').getBoundingClientRect(), K = skins[name];
-      return { ...K.plane, glass: !!K.glass, stage, room: { left: stage.left, right: stage.right, top: stage.top + 46, bottom: foot.top } };
+      const stage = at('.glass').getBoundingClientRect(), foot = at('.foot').getBoundingClientRect(), K = skins[name], aside = panel.classList.contains('clouds') ? 84 : 0; // the colour scale and the wind stand on the right
+      return { ...K.plane, glass: !!K.glass, stage, room: { left: stage.left + aside, right: stage.right - aside, top: stage.top + 46, bottom: foot.top } };
     },
-    reset() { for (const k in ANGLE) delete shown[k]; },
+    reset() { for (const k in ANGLE) delete shown[k]; for (const k in lying) delete lying[k]; },
     tick(now) {
       const passed = now - time; time = now; if (!setup) return; let moved = false;
       for (const k in ANGLE) {
         if (k === held || shown[k] === undefined || shown[k] === setup[k]) continue;
         const left = (setup[k] - shown[k]) * -Math.exp(-passed / 55); shown[k] = Math.abs(left) < (ANGLE[k][1] - ANGLE[k][0]) * .002 ? setup[k] : setup[k] + left; moved = true;
       }
+      for (const k in lying) { const goal = NEEDLES[k](), left = goal - lying[k]; if (!left) continue; lying[k] = Math.abs(left) < .0008 ? goal : goal - left * Math.exp(-passed / 90); moved = true; }
       if (moved) draw();
     },
     key(e) {

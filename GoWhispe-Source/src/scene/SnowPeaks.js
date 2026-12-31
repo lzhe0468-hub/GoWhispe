@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { flutter, billow } from './Effects.js';
+import { assemble } from './Parts.js';
 
 // Track 02: a plateau above the clouds, after the snow mountains of Yunnan and Sichuan and the great stupas
 // of Nepal. A fictional place: the summits are drawn after real ones, but they do not stand together like this.
@@ -16,7 +17,19 @@ function noise(x, y) {
 }
 const ridged = (x, y, n = 4) => { let sum = 0, w = .55; for (let k = 0; k < n; k++) { sum += w*(1-Math.abs(2*noise(x, y)-1)); x = x*2.03+7.1; y = y*2.03+3.7; w *= .5; } return sum; };
 
-const STUPA = { x: -285, z: 52 }, LAKE = { x: -90, z: 452, rx: 250, rz: 92 };
+const STUPA = { x: -285, z: 52 }, LAKE = { x: -200, z: 600, rx: 330, rz: 128 };
+// Around the circuit, clockwise from the north west: a pasture with black tents, a mountain side that climbs from forest
+// through shrubs and tundra into the snow, the monastery up its own hill, the lake, and the pass with its prayer flags.
+const PASTURE = { x: -480, z: -520 }, SLOPE = { x: 610, z: -690 }, ABBEY = { x: 1060, z: 440 }, PASS = { x: -950, z: -90 };
+const bell = (x, z, u, v, a, b) => Math.exp(-(((x-u)/a)**2)-((z-v)/b)**2);
+// 1 on the shore. Bays and headlands, so that no part of the bank looks like another.
+function shore(x, z) {
+  const u = (x-LAKE.x)/LAKE.rx, v = (z-LAKE.z)/LAKE.rz, a = Math.atan2(v, u);
+  return Math.hypot(u, v)/(1+.20*Math.sin(2*a+.4)+.23*Math.sin(3*a-1.3)+.17*Math.sin(5*a+2.1)+.11*Math.sin(9*a+.7)+.07*Math.sin(14*a+2.6)+.16*(noise(x/34, z/34)-.5));
+}
+const flank = (x, z) => bell(x, z, SLOPE.x, SLOPE.z, 440, 205);
+// Height on the mountain side with the ragged borders of the belts: below 94 forest, below 142 shrubs, below 196 tundra, then snow.
+const belt = (x, y, z) => y+34*(noise(x/60+3, z/60)-.5)+16*(noise(x/17, z/17+5)-.5);
 // Mountains are built from their skylines. Each has a crest seen from the track, left to right: [across, height, further
 // away], and spurs that come down towards the viewer. at: the middle of the crest. size: scale, chosen so that
 // every summit clears the road and still fits under the top of the screen. Shapes after photographs.
@@ -60,17 +73,20 @@ function crests() {
 
 export function terrain(track) {
   const road = track.samples.filter((_, i) => i%6 === 0).map(s => s.position.map(v => v*1000));
+  const [west, east, north, south] = [Math.min(...road.map(p => p[0]))-420, Math.max(...road.map(p => p[0]))+420, Math.min(...road.map(p => p[2]))-420, Math.max(...road.map(p => p[2]))+420];
   return (x, z) => {
     let hill = 0, ceiling = 1e9;
-    for (const [u, y, v] of road) {
-      const d = Math.hypot(x-u, z-v);
-      if (d < 420) hill = Math.max(hill, (y-34)*Math.exp(-((d/118)**2)));
+    // Beyond 420 mm a road neither lifts the ground nor holds it down.
+    if (x > west && x < east && z > north && z < south) for (const [u, y, v] of road) {
+      const far = (x-u)*(x-u)+(z-v)*(z-v); if (far > 176400) continue;
+      const d = Math.sqrt(far); hill = Math.max(hill, (y-34)*Math.exp(-far/13924));
       ceiling = Math.min(ceiling, y-24+Math.max(0, d-46)*1.05);             // never above a road, whatever passes below it
     }
     const rough = ridged(x/210+3, z/210)*26+noise(x/46, z/46)*7-12;
-    const site = 1-smooth(118, 185, Math.hypot(x-STUPA.x, z-STUPA.z)), lake = 1-smooth(.82, 1.35, Math.hypot((x-LAKE.x)/LAKE.rx, (z-LAKE.z)/LAKE.rz));
-    let h = mix(mix(Math.max(rough, hill+rough*.35), 26, site), -9, lake);
-    const edge = Math.hypot(x/980, (z-30)/660)+noise(x/130, z/130)*.12-.06;
+    const site = 1-smooth(118, 185, Math.hypot(x-STUPA.x, z-STUPA.z)), lake = 1-smooth(.90, 1.22, shore(x, z)), island = bell(x, z, LAKE.x+96, LAKE.z+6, 34, 19)+.9*bell(x, z, LAKE.x-120, LAKE.z-34, 20, 13);
+    const high = 262*flank(x, z)*(.80+.42*ridged(x/150, z/150+4, 3))+158*bell(x, z, ABBEY.x, ABBEY.z, 270, 235)+130*bell(x, z, PASS.x, PASS.z-190, 120, 118)+112*bell(x, z, PASS.x-10, PASS.z+190, 125, 112);
+    let h = mix(mix(Math.max(rough, hill+rough*.35), 26, site)+high, -9+17*island, lake);
+    const edge = Math.hypot((x-40)/1440, (z-30)/985)+noise(x/170, z/170)*.17-.085;
     h -= smooth(.84, 1.24, edge)*430;
     return Math.min(h, ceiling);
   };
@@ -165,11 +181,16 @@ export function buildSnowPeaks(track, letters, galaxy) {
   // The far range is one polar height field.
   const rings = 124, spokes = 580, spots = [], index = [], lines = crests();
   const fall = d => d < 260 ? 1.55*d : 403+1.22*(d-260);      // steep below the crest, easier further down
+  // For each line its middle, half its length and its highest end. Most lines are too far away to matter and are passed over.
+  const near = lines.map(([x1, z1, h1, x2, z2, h2]) => [(x1+x2)/2, (z1+z2)/2, Math.hypot(x2-x1, z2-z1)/2+.01, Math.max(h1, h2)]);
   for (let j = 0; j <= rings; j++) for (let i = 0; i <= spokes; i++) {
     const a = tau*(i%spokes)/spokes, r = 1450*3.2**(j/rings), bump = ridged(r*Math.cos(a)/250+4, r*Math.sin(a)/250, 2);
     const x = r*Math.cos(a)+(hash(i%spokes, j)-.5)*11, z = r*Math.sin(a)+(hash(j, i%spokes)-.5)*11;
     let h = -260;
-    for (const [x1, z1, h1, x2, z2, h2] of lines) {
+    for (let l = 0; l < lines.length; l++) {
+      const w = near[l], drop = w[3]-h; if (drop < 0) continue;
+      const reach = (drop < 403 ? drop/1.55 : 260+(drop-403)/1.22)/.86+w[2]+.01, u = x-w[0], v = z-w[1]; if (u*u+v*v > reach*reach) continue;
+      const [x1, z1, h1, x2, z2, h2] = lines[l];
       const dx = x2-x1, dz = z2-z1, t = Math.min(1, Math.max(0, ((x-x1)*dx+(z-z1)*dz)/(dx*dx+dz*dz)));
       const top = h1+(h2-h1)*t; if (top < h) continue;
       const d = Math.hypot(x-x1-dx*t, z-z1-dz*t); if (d > 1900) continue;
@@ -218,13 +239,13 @@ export function buildSnowPeaks(track, letters, galaxy) {
     col+=galaxyAt(back)*.6*(1.-dawn);
     float g=length(back-mix(moonAt,sunAt,dawn));col+=mix(vec3(.7,.9,1.1),vec3(1.6,.8,.3),dawn)*(.012/(.02+g*g));
   `);
-  lake.geometry.rotateX(-Math.PI/2); lake.scale.set(LAKE.rx*1.12, 1, LAKE.rz*1.12); lake.position.set(LAKE.x, -3, LAKE.z);
+  lake.geometry.rotateX(-Math.PI/2); lake.scale.set(LAKE.rx*1.62, 1, LAKE.rz*1.62); lake.position.set(LAKE.x, -3, LAKE.z);
 
   // ---- Lights ------------------------------------------------------------------------------------------------------
   const ambient = new T.HemisphereLight(0x86adff, 0x3e5fa6, 1); root.add(ambient);
   function lamp(colour, x, y, z) {
-    const l = new T.DirectionalLight(colour, 1); l.position.set(x, y, z); l.castShadow = true; l.shadow.mapSize.set(2048, 2048);
-    Object.assign(l.shadow.camera, { left: -.95, right: .95, bottom: -.95, top: .95, near: .025, far: 3.4 }); l.shadow.camera.updateProjectionMatrix();
+    const l = new T.DirectionalLight(colour, 1); l.position.set(x, y, z); l.castShadow = true; l.shadow.mapSize.set(3072, 3072);
+    Object.assign(l.shadow.camera, { left: -1.3, right: 1.3, bottom: -1.2, top: 1.2, near: .025, far: 3.8 }); l.shadow.camera.updateProjectionMatrix();
     l.shadow.bias = -.00035; l.shadow.normalBias = .0007; l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; root.add(l); return l;
   }
   const moon = lamp(0xc4dcff, -760, 1060, 560), sun = lamp(0xffb067, 900, 330, 1120);
@@ -241,17 +262,23 @@ export function buildSnowPeaks(track, letters, galaxy) {
   }
 
   // ---- Plateau -----------------------------------------------------------------------------------------------------
-  const nx = 216, nz = 168, x0 = -1260, z0 = -900, sx = 2520/nx, sz = 1900/nz, land = [], shade = [], faces = [];
-  const heights = [];
+  const nx = 236, nz = 190, land = [], shade = [], faces = [], heights = [], spread = u => .6*u+.4*u*u*u; // fine cells by the road, wide ones at the rim
+  const X = i => 40+1810*spread(2*i/nx-1), Z = j => 30+1330*spread(2*j/nz-1);
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const x = x0+i*sx+(hash(i, j)-.5)*sx*.55, z = z0+j*sz+(hash(j, i+9)-.5)*sz*.55, y = ground(x, z);
+    const x = X(i)+(hash(i, j)-.5)*(X(i+1)-X(i))*.55, z = Z(j)+(hash(j, i+9)-.5)*(Z(j+1)-Z(j))*.55, y = ground(x, z);
     land.push(x, y, z); heights.push(y);
   }
-  const white = new T.Color(0xdfe9f7), hollow = new T.Color(0x9fb6da), stone = new T.Color(0x4d5a70), tint = new T.Color();
+  const white = new T.Color(0xdfe9f7), hollow = new T.Color(0x9fb6da), stone = new T.Color(0x4d5a70), tint = new T.Color(), soil = new T.Color();
+  const [needles, heath, wine, gold, rust, straw] = [0x2a352a, 0x4a5538, 0x584038, 0x8f7546, 0x74553c, 0xa39258].map(c => new T.Color(c));
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const at = (a, b) => heights[Math.min(nz, Math.max(0, b))*(nx+1)+Math.min(nx, Math.max(0, a))];
-    const steep = Math.hypot((at(i+1, j)-at(i-1, j))/(2*sx), (at(i, j+1)-at(i, j-1))/(2*sz)), dip = (at(i-1, j)+at(i+1, j)+at(i, j-1)+at(i, j+1))/4-at(i, j);
-    tint.lerpColors(white, hollow, Math.min(1, Math.max(0, dip*.18))).lerp(stone, smooth(.85, 1.5, steep+noise(i*.7, j*.7)*.35));
+    const at = (a, b) => heights[Math.min(nz, Math.max(0, b))*(nx+1)+Math.min(nx, Math.max(0, a))], k3 = 3*(j*(nx+1)+i), x = land[k3], y = land[k3+1], z = land[k3+2];
+    const steep = Math.hypot((at(i+1, j)-at(i-1, j))/(X(i+1)-X(i-1)), (at(i, j+1)-at(i, j-1))/(Z(j+1)-Z(j-1))), dip = (at(i-1, j)+at(i+1, j)+at(i, j-1)+at(i, j+1))/4-at(i, j);
+    tint.lerpColors(white, hollow, Math.min(1, Math.max(0, dip*.18)));
+    // The mountain side has its belts, the pasture dry grass that looks through the snow.
+    const side = smooth(.10, .26, flank(x, z)), b = belt(x, y, z), spot = noise(x/21+7, z/21);
+    if (side > 0) { soil.copy(needles).lerp(spot > .5 ? heath : wine, smooth(82, 104, b)).lerp(spot > .46 ? gold : rust, smooth(130, 156, b)); tint.lerp(soil, side*(1-smooth(180, 214, b))*(1-.5*smooth(.62, .80, noise(x/19, z/19)))); }
+    tint.lerp(straw, .8*smooth(.30, .62, bell(x, z, PASTURE.x, PASTURE.z, 190, 120)*(.55+.9*spot)));
+    tint.lerp(stone, smooth(.95, 1.6, steep+noise(i*.7, j*.7)*.35));
     shade.push(tint.r, tint.g, tint.b);
     if (i && j) { const k = j*(nx+1)+i; faces.push(k-nx-2, k-1, k-nx-1, k-nx-1, k-1, k); }
   }
@@ -332,10 +359,10 @@ export function buildSnowPeaks(track, letters, galaxy) {
     add(round, gilt, x, y+2, z, 4, 4, 4, 0, metal); y += 4;
     add(cap, gilt, x, y, z, 14, 13, 14, 0, metal); add(round, maroon, x, y-2.5, z, 13, 5, 13); y += 9;
     add(ball, gilt, x, y+3, z, 4, 5, 4, 0, metal); add(round, gilt, x, y+13, z, .9, 14, .9, 0, metal); add(ball, gilt, x, y+21, z, 1.9, 2.6, 1.9, 0, metal);
-    for (let i = 0; i < 20; i++) { const a = tau*(i+.5)/20, r = 122+random()*14, X = x+r*Math.cos(a), Z = z+r*Math.sin(a), g = ground(X, Z); add(round, 0x6a5646, X, g+11, Z, 1, 24, 1); string(V(x, y-6, z), V(X, g+22, Z), 17, 3.6, 4.4); }
+    for (let i = 0; i < 20; i++) { const a = tau*(i+.5)/20, r = 114+random()*9, X = x+r*Math.cos(a), Z = z+r*Math.sin(a), g = ground(X, Z); add(round, 0x6a5646, X, g+11, Z, 1, 24, 1); string(V(x, y-6, z), V(X, g+22, Z), 17, 3.6, 4.4); }
   }
 
-  // ---- White chortens, thirteen in a row for the thirteen peaks, right of the grid ---------------------------------
+  // ---- White chortens, thirteen for the thirteen peaks: a way that leads through the open snow to the great stupa ----
   const tops = [];
   function chorten(x, z, s, ry = 0) {
     let y = Math.min(ground(x, z), ground(x+s*.5, z), ground(x-s*.5, z))-3; const b = (w, h, c, mat) => { box(x, y, z, w*s, h*s, w*s, c, mat, ry); y += h*s; };
@@ -345,9 +372,9 @@ export function buildSnowPeaks(track, letters, galaxy) {
     add(cap, gilt, x, y, z, .10*s, .09*s, .10*s, 0, metal); y += .06*s; add(ball, gilt, x, y+.035*s, z, .018*s, .035*s, .018*s, 0, metal);
     return V(x, y, z);
   }
-  for (let i = 0; i < 13; i++) tops.push(chorten(-6-i*25, 182, i === 6 ? 26 : 20));
+  for (let i = 0; i < 13; i++) tops.push(chorten(146-i*24, 62, i === 6 ? 26 : 20));
   for (let i = 1; i < 13; i++) string(tops[i-1], tops[i], 5, 2.2, 2.7);
-  for (let i = 0; i < 13; i++) { const x = -6-i*25; box(x, ground(x, 195)-1, 195, 1.1, 1.9, 1.1, flame, glow); }
+  for (let i = 0; i < 13; i++) { const x = 146-i*24; box(x, ground(x, 78)-1, 78, 1.1, 1.9, 1.1, flame, glow); }
 
   // ---- Carved stones. Rows of the sheet: 0 tashi delek, 1 Kawagarbo, 2 Menri, 3 Minyak Gangkar, 4 the mani mantra -----
   const script = letters && new T.TextureLoader().load(letters);
@@ -390,16 +417,16 @@ export function buildSnowPeaks(track, letters, galaxy) {
   }
   // Half way along each stretch, on the right of the direction of travel.
   const cairns = [];
-  for (const [t, off, s] of [[.187, 92, 15], [.232, 90, 13], [.318, 94, 15], [.40, 88, 12], [.565, 84, 13], [.665, 84, 12], [.80, 80, 12], [.955, 86, 14]]) {
+  for (const [t, off, s] of [[.187, 92, 15], [.318, 94, 15], [.565, 84, 13], [.80, 80, 12]]) {
     const [x, z, ry] = beside(t, off);
     if (free(x, z, s*1.6) && steles.every(([u, v]) => Math.hypot(x-u, z-v) > 60) && Math.hypot(x-STUPA.x, z-STUPA.z) > 150) { cairn(x, z, s, ry); cairns.push([x, z]); }
   }
 
-  // ---- A monastery on the shoulder behind the grid, with lit windows ----------------------------------------------
+  // ---- The monastery, house above house up its own hill, with lit windows ----------------------------------------
   function hall(x, z, w, h, d, ry, roof) {
-    const y = ground(x, z)-14, c = Math.cos(ry), s = Math.sin(ry), at = (u, v) => [x+u*c+v*s, z-u*s+v*c];
+    const c = Math.cos(ry), s = Math.sin(ry), at = (u, v) => [x+u*c+v*s, z-u*s+v*c], y = ground(x, z)-14, foot = Math.min(...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([u, v]) => ground(...at(u*w/2, v*d/2))))-8;
     const put = (u, yy, v, W, H, D, col, mat) => { const [X, Z] = at(u, v); box(X, yy, Z, W, H, D, col, mat, ry); };
-    put(0, y, 0, w+5, 16, d+5, 0xcfc8ba); put(0, y+14, 0, w, h, d, chalk); put(0, y+12+h, 0, w+1.2, 7, d+1.2, maroon); put(0, y+19+h, 0, w+3, 1.8, d+3, chalk);
+    put(0, foot, 0, w+5, Math.max(16, y+16-foot), d+5, 0xcfc8ba); put(0, y+14, 0, w, h, d, chalk); put(0, y+12+h, 0, w+1.2, 7, d+1.2, maroon); put(0, y+19+h, 0, w+3, 1.8, d+3, chalk);
     const rows = Math.floor((h-6)/13), cols = Math.floor(w/12);
     for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) for (const side of [-1, 1]) {
       const u = (k-(cols-1)/2)*12, on = random() < .62; put(u, y+19+r*13, side*(d/2+.3), 6.6, 8.6, 1, 0x2a2324); put(u, y+20+r*13, side*(d/2+.9), 4.2, 6.2, .8, on ? flame : 0x3b4660, on ? glow : solid); put(u, y+28+r*13, side*(d/2+1.4), 8, 1.2, 2.6, maroon);
@@ -407,24 +434,51 @@ export function buildSnowPeaks(track, letters, galaxy) {
     if (roof) { let yy = y+20.8+h; for (const k of [1, .62]) { put(0, yy, 0, w*.62*k, 8*k, d*.62*k, maroon); const [X, Z] = at(0, 0); add(tier4, gilt, X, yy+8*k+5.5*k, Z, w*.58*k, 11*k, d*.62*k, ry+Math.PI/4, metal); yy += 14*k; } const [X, Z] = at(0, 0); add(ball, gilt, X, yy+7, Z, 1.8, 4, 1.8, 0, metal); }
   }
   const tier4 = new T.CylinderGeometry(.16, 1, 1, 4);
-  for (const [x, z, w, h, d, ry, roof] of [[690, 262, 92, 58, 56, -1.45, 1], [650, 176, 60, 34, 44, -1.5], [668, 356, 66, 38, 46, -1.35], [756, 214, 58, 72, 46, -1.45, 1], [770, 322, 70, 48, 48, -1.4], [612, 304, 38, 22, 32, -1.4], [604, 232, 36, 20, 30, -1.5]])
+  for (const [x, z, w, h, d, ry, roof] of [[1040, 440, 112, 72, 62, -1.42, 1], [1170, 425, 84, 84, 56, -1.42, 1], [1105, 335, 72, 60, 50, -1.5, 1], [1120, 535, 68, 54, 48, -1.36], [955, 345, 78, 48, 48, -1.5, 1], [950, 528, 72, 42, 46, -1.34], [890, 440, 60, 34, 40, -1.42], [868, 335, 46, 28, 34, -1.52], [866, 545, 48, 28, 36, -1.32], [1000, 250, 50, 34, 38, -1.55], [800, 405, 38, 22, 30, -1.42], [805, 492, 34, 20, 28, -1.38]])
     if (free(x, z, 40)) hall(x, z, w, h, d, ry, roof);
-  chorten(566, 330, 34, -Math.PI/2); chorten(560, 196, 30, -Math.PI/2);
+  chorten(742, 380, 34, -Math.PI/2); chorten(738, 500, 30, -Math.PI/2);
+
+  // ---- The pass: a cairn with a mast, and flags from one shoulder to the other ------------------------------------
+  { const { x, z } = PASS, y = ground(x, z), top = y+104; add(round, 0x7a5a44, x, y+50, z, 1.5, 108, 1.5); add(ball, gilt, x, top+2, z, 2.6, 3.6, 2.6, 0, metal);
+    for (let k = 0; k < 90; k++) { const a = random()*tau, f = random(), r = 34*f, w = 4+6*random(); add(rough, [0x7c8594, 0x959dab, 0x666f80, 0xa9adb5][k%4], x+r*Math.cos(a), ground(x+r*Math.cos(a), z+r*Math.sin(a))+24*(1-f), z+r*Math.sin(a), w, w*.6, w, random()*6); }
+    for (let i = 0; i < 9; i++) { const a = tau*i/9; add(round, 0x6a5646, x+7*Math.cos(a), y+40, z+7*Math.sin(a), .6, 52, .6, 0, solid, .10*Math.sin(a), -.10*Math.cos(a)); }
+    for (let i = 0; i < 14; i++) { const a = tau*(i+.5)/14, r = 105+24*random(), u = x+r*Math.cos(a), v = z+r*Math.sin(a); string(V(x, top-4-3*(i%3), z), V(u, ground(u, v)+2, v), 16, 5.4, 6.6); }
+    for (let i = 0; i < 13; i++) { const u = x-78+13*i+8*random(), a = z-186-22*random(), b = z+184+22*random(); for (const v of [a, b]) add(round, 0x6a5646, u, ground(u, v)+12, v, .9, 30, .9); string(V(u, ground(u, a)+26, a), V(u+30*(random()-.5), ground(u, b)+26, b), 34+16*random(), 6.6, 8); } }
+
+  // ---- The winter pasture: black tents of yak hair, a stone pen, and the herd -------------------------------------
+  const chimneys = [];
+  { const felt = new T.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: T.DoubleSide }), { x: px, z: pz } = PASTURE;
+    // Two poles hold the roof up, ropes pull its sides out, so it hangs in low curves.
+    const roofAt = (u, v) => { const ridge = Math.max(0, 1-Math.abs(v))**.75, end = 1-.42*smooth(.45, 1, Math.abs(u)); return 1.5+15*ridge*end-1.6*Math.sin(Math.PI*Math.min(1, Math.abs(v)*1.15))*(1-Math.abs(u)*.5); };
+    const hide = []; for (let i = 0; i < 12; i++) for (let j = 0; j < 8; j++) { const p = [[i, j], [i, j+1], [i+1, j], [i+1, j], [i, j+1], [i+1, j+1]].map(([a, b]) => { const u = a/6-1, v = b/4-1; return [u*21, roofAt(u, v), v*15]; }); hide.push(...p.flat()); }
+    const cloak = new T.BufferGeometry(); cloak.setAttribute('position', new T.Float32BufferAttribute(hide, 3));
+    const tent = assemble([[cloak, 0x1b1714], [new T.BoxGeometry(.9, 1, 30).translate(-7, 1.2, 0), 0x3a322b], [new T.BoxGeometry(.9, 1, 30).translate(7, 1.2, 0), 0x3a322b], ...[-1, 1].map(s => [new T.CylinderGeometry(.45, .45, 19, 6).translate(s*8, 9.5, 0), 0x6a5646])]);
+    for (const [u, v, ry] of [[-70, -30, .3], [6, -62, -.15], [74, -18, -.5], [-14, 26, .1]]) { const x = px+u, z = pz+v, y = ground(x, z)-.5; add(tent, 0xffffff, x, y, z, 1.25, 1.25, 1.25, ry, felt); add(cube, flame, x+18.9*Math.sin(ry), y+5, z+18.9*Math.cos(ry), 5, 7, .6, ry, glow); chimneys.push([x, y+20, z, 9, 120, .7]);
+      for (let k = 0; k < 6; k++) { const a = ry+tau*(k+.5)/6, X = x+37*Math.cos(a), W = z+34*Math.sin(a); add(round, 0x6a5646, X, ground(X, W)+4, W, .45, 11, .45); (k%3 ? (p, q) => cords.push(...p.toArray(), ...q.toArray()) : (p, q) => string(p, q, 2, 2.6, 3.2))(V(X, ground(X, W)+9, W), V(x+10*Math.cos(a), y+15, z+9*Math.sin(a))); } }
+    for (let i = 0; i < 74; i++) { const a = tau*i/74; if (a > 4.4 && a < 4.75) continue; const x = px+118+46*Math.cos(a), z = pz+44+34*Math.sin(a), w = 3.2+1.8*random(); add(rough, [0x6b7280, 0x8a8f98, 0x59606d][i%3], x, ground(x, z)+w*.5, z, w, w*.9, w, random()*6); }
+    const ell = (w, h, d, x, y, z) => new T.SphereGeometry(1, 10, 7).scale(w, h, d).translate(x, y, z), BLACK = 0x17130f, HAIR = 0x0e0b09;
+    const yak = assemble([[ell(2.7, 3, 5.4, 0, 6.3, 0), BLACK], [ell(2.2, 2.2, 2.4, 0, 8.4, 2.4), BLACK], [new T.CylinderGeometry(2.9, 3.3, 4.2, 10).scale(.95, 1, 1.75).translate(0, 4.1, 0), HAIR], [ell(1.35, 1.7, 2.2, 0, 6.3, 6.8), BLACK], [ell(.9, .8, .9, 0, 5.3, 8.6), 0x4a4039], [ell(.8, 2.4, .9, 0, 5.2, -5.6), HAIR],
+      ...[-1, 1].flatMap(s => [[new T.TorusGeometry(1.7, .26, 5, 8, 2.3).rotateZ(s > 0 ? -.4 : 1.25).translate(s*1.9, 8.1, 7), 0xcfc4ac], [new T.CylinderGeometry(.55, .45, 3, 6).translate(s*1.6, 1.5, 3), BLACK], [new T.CylinderGeometry(.55, .45, 3, 6).translate(s*1.6, 1.5, -3.2), BLACK]])]);
+    for (let i = 0, made = 0; i < 400 && made < 34; i++) { const inside = made < 11, a = random()*tau, r = Math.sqrt(random()), x = inside ? px+118+34*r*Math.cos(a) : px-20+230*(random()-.5)*2, z = inside ? pz+44+22*r*Math.sin(a) : pz+70+75*(random()-.5)*2;
+      if (!free(x, z, 40) || ground(x, z) < 2) continue; made++; const k = .95+.4*random(); add(yak, made%7 ? made%3 ? 0xffffff : 0xd8b48c : 0xfff6e8, x, ground(x, z)-.4, z, k, k, k, random()*tau, felt); } }
 
   // ---- Firs, dark under their snow ---------------------------------------------------------------------------------
-  const clear = (x, z) => Math.hypot(x-STUPA.x, z-STUPA.z) > 158 && !(x > -330 && x < 30 && z > 150 && z < 214) && Math.hypot((x-LAKE.x)/LAKE.rx, (z-LAKE.z)/LAKE.rz) > 1.22 && !(x > 535 && z > 130 && z < 400) && [...cairns, ...steles].every(([u, v]) => Math.hypot(x-u, z-v) > 48);
-  for (let i = 0, made = 0; i < 2600 && made < 330; i++) {
-    const x = -930+random()*1860, z = -600+random()*1240; if (noise(x/120+5, z/120) < .50 || !free(x, z, 22) || !clear(x, z)) continue;
-    const y = ground(x, z); if (y < -40 || y > 150) continue; made++;
-    if(made%4===0){
-      for(const dx of [-8,5]){
-        const base=ground(x+dx,z+5);
-        add(rough,0x54647c,x+dx,base-1,z+5,5,4,5,dx);
-        add(rough,0xd6e4fa,x+dx,base+1.4,z+5,4,2,4,dx);
-      }
-    }
-    const h = 17+random()*24, w = h*(.18+.024*(made%4)); add(round, 0x3b2d28, x, y+h*.08, z, h*.03, h*.24, h*.03);
-    for (let k = 0; k < 4; k++) { const f = 1-k*.21, yy = y+h*(.28+k*.205); add(tier, k%2 ? 0x24443f : 0x1d3a37, x, yy, z, w*f, h*.33, w*f, random()*3); add(tier, 0xc9d8ec, x+w*.05, yy+h*.092, z+w*.04, w*f*.44, h*.155, w*f*.44, random()*3); }
+  function fir(x, z, h, white = .9) {
+    const y = ground(x, z)-1, w = h*(.18+.07*random()); add(round, 0x3b2d28, x, y+h*.08, z, h*.03, h*.24, h*.03);
+    for (let k = 0; k < 4; k++) { const f = 1-k*.21, yy = y+h*(.28+k*.205); add(tier, k%2 ? 0x2b4f43 : 0x223f39, x, yy, z, w*f, h*.33, w*f, random()*3); if (random() < white) add(tier, 0xc9d8ec, x+w*.05, yy+h*.092, z+w*.04, w*f*.44, h*.155, w*f*.44, random()*3); }
+  }
+  // The mountain side, belt by belt: forest at the foot, rhododendron and willow above, cushions and stones of the tundra, then snow.
+  const want = { fir: 620, bush: 640, moss: 520 };
+  for (let i = 0; i < 22000 && (want.fir || want.bush || want.moss); i++) {
+    const x = SLOPE.x+1500*(random()-.5), z = SLOPE.z+560*(random()-.42); if (flank(x, z) < .16 || !free(x, z, 60)) continue; const y = ground(x, z), b = belt(x, y, z); if (y < 2) continue;
+    if (b < 94+10*random()) { if (want.fir) { want.fir--; fir(x, z, 21+24*random()*(1.2-b/110), .30); } }
+    else if (b < 146) { if (want.bush && random() < .8) { want.bush--; const w = 2+2.2*random(); for (const [u, k] of [[0, 1], [w*1.2, .7]]) add(rough, [0x3a4a30, 0x4a5733, 0x3f4f2e, 0x5a3238, 0x434d38, 0x55502f][(i+(u ? 1 : 0))%6], x+u, y+w*.45*k, z+u*.4, w*k, w*.72*k, w*k, random()*6); if (random() < .12) fir(x+9, z, 11+7*random(), .3); } }
+    else if (b < 200) { if (want.moss) { want.moss--; const w = 1.4+2.2*random(); add(rough, [0x97793f, 0x7d5636, 0xa58a4c, 0x7d8088, 0x74503c, 0x9ba1a8][i%6], x, y+w*.18, z, w, w*(i%6 === 3 || i%6 === 5 ? .7 : .34), w*.9, random()*6); } }
+  }
+  // Elsewhere only a few groups: at the foot of the monastery and on the far bank of the lake. The rest stays open snow.
+  for (let i = 0, made = 0; i < 3000 && made < 78; i++) {
+    const far = made%2, x = far ? LAKE.x+820*(random()-.5) : 780+190*(random()-.5), z = far ? LAKE.z+300*random() : 210+150*(random()-.5), q = shore(x, z), y = ground(x, z);
+    if (y < 0 || !free(x, z, 60) || far && (q < 1.28 || q > 2.1) || noise(x/70+5, z/70) < .46) continue; made++; fir(x, z, 17+22*random());
   }
 
   // ---- Assemble ----------------------------------------------------------------------------------------------------
@@ -470,6 +524,8 @@ export function buildSnowPeaks(track, letters, galaxy) {
         shade=.35+tip*.35;gl_Position=projectionMatrix*modelViewMatrix*vec4(at,1.);}`,
     fragmentShader: 'varying float shade;void main(){gl_FragColor=vec4(mix(vec3(.10,.055,.05),vec3(.55,.30,.16),shade),1.);\n#include <colorspace_fragment>\n}' }), 11);
   flock.frustumCulled = false; flock.name = 'Griffons'; root.add(flock);
+
+  const hearths = billow(root, clock, chimneys, { dark: '#5f6f8a', lit: '#b9c8de', wind: [.55, .2], speed: .06, puffs: 12 }); hearths.visible = true;
 
   onDawn = v => { const high = smooth(.35, .9, v); paper.amount.value = level.value = high; paper.mesh.visible = incense.visible = flock.visible = high > .01; };
   setDawn(0);

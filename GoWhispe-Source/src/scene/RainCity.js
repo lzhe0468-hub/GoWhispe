@@ -126,7 +126,18 @@ export function buildRainCity(track,fog) {
   }
 
   // Vertical shop signs, drawn locally so the standalone game needs no fonts or image downloads.
-  const words=['夜間営業','青葉通り','中央電器','東都通信','星野写真','深夜食堂','雨音珈琲','光学研究所','湾岸線','映画館','地下鉄','北辰銀行'];
+  // Kana on every board: signs in kanji alone read as Chinese. No real shops or titles.
+  const words=['ラーメン','カラオケ','やきとり','でんき屋','くすり','カメラ','おでん','ゲーム','コーヒー','レコード','さくら湯','たこ焼き'];
+  const notices=['にげて','キケン','入るな','ひなん所','たすけて','もどるな'];
+  // Written downwards as in Japan: the long mark stands upright, small kana sit high and to the right.
+  const down=(c,word,y,size,pitch)=>{
+    c.font=`bold ${size}px "Yu Gothic","Meiryo","MS Gothic","Microsoft YaHei",sans-serif`;c.textAlign='center';c.textBaseline='middle';
+    [...word].forEach((ch,j)=>{
+      c.save();c.translate(64,y+(j-(word.length-1)/2)*pitch);
+      if(ch==='ー'){c.rotate(Math.PI/2);c.scale(1,-1)}else if('ッャュョァィゥェォっゃゅょ'.includes(ch))c.translate(size*.12,-size*.12);
+      c.fillText(ch,0,0);c.restore();
+    });
+  };
   const signs=words.map((word,i)=>{
     const canvas=document.createElement('canvas');canvas.width=128;canvas.height=512;
     const ctx=canvas.getContext('2d');
@@ -136,18 +147,15 @@ export function buildRainCity(track,fog) {
     ctx.strokeStyle=color;ctx.lineWidth=4;ctx.strokeRect(6,6,116,500);
     if(i%3===0)ctx.strokeRect(12,12,104,488);
     ctx.fillStyle=i%3===1?'#081326':color;ctx.shadowColor=color;ctx.shadowBlur=i%3===1?0:10;
-    ctx.font='bold 79px "Yu Gothic","Microsoft YaHei",sans-serif';
-    ctx.textAlign='center';ctx.textBaseline='middle';
-    [...word].forEach((ch,j)=>ctx.fillText(ch,64,242+(j-(word.length-1)/2)*86));
-    ctx.font='bold 24px Arial';ctx.fillText('N / '+(i+11),64,476);
+    down(ctx,word,234,82,94);
+    ctx.font='bold 30px Arial';ctx.fillText((i*5%7+1)+'F',64,470);
     const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
     // The same board weeks later: weathered print, or the last public notice on a dying panel.
     const old=document.createElement('canvas');old.width=128;old.height=512;
-    const pen=old.getContext('2d'),notice=['避難指示','立入禁止','感染拡大','封鎖区域','救助求ム','外出禁止'][i%6];
+    const pen=old.getContext('2d');
     pen.fillStyle='#120606';pen.fillRect(0,0,128,512);pen.fillStyle='#ff3a24';
     for(let k=-2;k<12;k++){pen.fillRect(0,0,128,34);pen.fillRect(0,478,128,34)}
-    pen.font='bold 88px "Yu Gothic","Microsoft YaHei",sans-serif';pen.textAlign='center';pen.textBaseline='middle';
-    [...notice].forEach((ch,j)=>pen.fillText(ch,64,256+(j-(notice.length-1)/2)*98));
+    down(pen,notices[i%6],256,90,100);
     const warn=new T.CanvasTexture(old);warn.colorSpace=T.SRGBColorSpace;
     const mat=new T.MeshBasicMaterial({map,color:new T.Color(1.6,1.6,1.6)});
     mat.onBeforeCompile=s=>{

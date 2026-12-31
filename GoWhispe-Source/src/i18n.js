@@ -4,7 +4,7 @@ const zh = {
   "s full":"秒满电续航","Brake to charge · W + Shift":"刹车充电 · W + Shift 助推","Brake to charge":"刹车充电",
   "Regen":"回收","Assist":"助推","Battery assist":"电池助推",
   "Full view":"赛道全貌","T10-16 Old Quarter":"T10-16 老城区","T9 Sunset Hairpin":"T9 日落发卡","Switchback and T6-8":"T6-8 回头弯","T5 Spiral Descent":"T5 螺旋下降","T1-4 Gate Square":"T1-4 城门广场","Stand climb":"支架爬坡","Cat helix":"橘猫螺旋","Mic underpass":"麦克风地道","Lamp corkscrew":"台灯螺旋","Mouse mat curve":"鼠标垫弯","T1 hairpin climb":"T1 发卡爬坡","S-chicane":"S 形连续弯","Stupa carousel":"佛塔环弯","Parabolica overpass":"大抛物线立交","Spoon hairpin":"勺子发卡","T1-7 Esses":"T1-7 S 弯群","T8-11 Degner":"T8-11 德格纳","T12-14 Spoon":"T12-14 勺子弯","130R crossover":"130R 立交","T16-18 Chicane":"T16-18 减速弯","Never":"关闭","See the whole circuit from a drone":"用无人机看整条赛道","Drag to look around · wheel to zoom":"拖动转视角 · 滚轮拉近","Surprise scene":"彩蛋场景","Start":"起点","All circuits":"全部赛道","GOLDEN PEAKS":"日照金山","By chance: one race in five. Only the scenery changes, not the driving. Full view on the home page shows each one at once.":"随机：约五场里出现一场。只改变画面，不影响驾驶。首页的「赛道全貌」里可以直接切换查看。",
-  "AFTERFALL":"终末纪元","GULF STORM":"海湾风暴","WINTER FESTIVAL":"冬星庆典","Normal":"正常","Always on":"固定开启",
+  "AFTERFALL":"终末纪元","GULF STORM":"海湾风暴","NATIONAL DAY":"国庆之夜","Normal":"正常","Always on":"固定开启",
   
   "Slip":"打滑","Longer":"更久","Stronger":"更猛","s to empty":"秒喷完","One bottle per race · Hold W + Shift":"每场一罐 · 按住 W + Shift","Drag":"减速","Try":"试","Grip in bends":"弯里抓地","Speed lost":"漂移掉速","Earned":"蓄氮","Leans up to":"最多压到",
   "Tank full":"已满","Bend · spray from":"弯道 · 开喷点","Straight · 0–100":"直道 · 0–100","Gentle":"柔和","Sharp":"灵敏","Fierce":"猛烈","Full tank":"满罐时长",
@@ -134,7 +134,7 @@ const zh = {
   "Reset to stock": "恢复原厂",
   "Front wing":"前翼","Sidepods":"侧箱","Rear wing":"尾翼","Diffuser":"底部扩散器",
   "Single":"单层","Twin":"双层","Cascade":"三层",
-  "Pitch":"俯仰角","Wing angle":"攻角","Stalled":"失速","Rear downforce":"尾翼下压力","Wake gets in":"挡不住乱流","Vortex costs more":"涡太费力","Pushes":"推头","Even":"配平","Slides":"甩尾","Apply":"应用改装",
+  "Pitch":"俯仰角","Wing angle":"攻角","Stalled":"失速","Rear downforce":"尾翼下压力","Front downforce":"前翼下压力","Cd":"风阻系数 Cd","−Cl":"下压力系数 −Cl","Air drag":"风阻","Wake gets in":"挡不住乱流","Vortex costs more":"涡太费力","Pushes":"推头","Even":"配平","Slides":"甩尾","Apply":"应用改装",
   "The two front wing angles work in Pro":"前翼的两个角度在进阶模式里才起作用","Step response · dashed is stock":"阶跃响应 · 虚线是原厂",
   "Black and carmine":"黑 · 胭脂红","Black and red":"黑 · 正红","Black and blue":"黑 · 蓝","Silver and blue":"银灰 · 蓝",
   "Slim":"收窄","Standard":"标准","Outwash":"外洗",

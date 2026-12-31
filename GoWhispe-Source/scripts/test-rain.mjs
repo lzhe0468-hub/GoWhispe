@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {Box3,Matrix4,Vector3} from 'three';
 import {buildSuzukaGpSplineData} from '../src/scene/TrackPresets.js';
 import {buildRainCity} from '../src/scene/RainCity.js';
-globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},strokeRect(){},fillText(){}})})};
+globalThis.document={createElement:()=>({getContext:()=>new Proxy({},{get:(o,k)=>o[k]??(()=>{})})})};
 const track=buildSuzukaGpSplineData();
 const city=buildRainCity(track);
 const {root}=city;
@@ -33,14 +33,16 @@ assert(closest>track.track_width_m/2+track.curb_width_m+.005);
 // The fallen city keeps the road clear as well. It is built when it is first shown.
 const camera={position:new Vector3()};
 assert.equal(city.after,null);city.event(true);city.update(5,camera);root.updateMatrixWorld(true);
-assert(city.after.root.visible&&city.after.count>900,'the dead');
+assert(city.after.root.visible&&city.after.tankers.length>=4,'tankers');assert(!city.after.root.getObjectByName('The dead'),'nobody is left');
 let gap=Infinity;
 city.after.root.traverse(mesh=>{
   if(!mesh.isInstancedMesh)return;mesh.geometry.computeBoundingBox();
   for(let i=0;i<mesh.count;i++){mesh.getMatrixAt(i,m);const b=new Box3().copy(mesh.geometry.boundingBox).applyMatrix4(m.premultiply(mesh.matrixWorld));for(let k=0;k<points.length;k+=2)gap=Math.min(gap,b.distanceToPoint(points[k]))}
 });
-const where=city.after.root.getObjectByName('The dead').geometry.attributes.where;
-for(let i=0;i<where.count;i++)for(let k=0;k<points.length;k+=4){const dy=points[k].y*1000-where.getY(i);if(dy<12&&dy>-8)gap=Math.min(gap,Math.hypot(points[k].x-where.getX(i)/1000,points[k].z-where.getZ(i)/1000)-.004)}
-console.log({ruins:+gap.toFixed(4),dead:city.after.count,towers:city.after.fallen.length});
+console.log({ruins:+gap.toFixed(4),tankers:city.after.tankers.length,towers:city.after.fallen.length});
 assert(gap>track.track_width_m/2+track.curb_width_m+.003,'ruins on the road: '+gap);
 city.event(false);assert(!city.after.root.visible);city.update(6,camera);
+// Suzuka is in Japan: every board, by day and in the ruins, carries kana.
+{const {readFileSync:read}=await import('node:fs'),city=read(new URL('../src/scene/RainCity.js',import.meta.url),'utf8');
+for(const name of ['words','notices']){const list=JSON.parse(city.match(new RegExp('const '+name+'=(\\[[^\\]]*\\])'))[1].replaceAll("'",'"'));if(list.length<6||list.some(w=>!/[\u3040-\u30ff]/.test(w)))throw Error(name+' needs kana')}
+console.log('PASS signs in Japanese')}

@@ -5,6 +5,7 @@ import { buildRainCity } from './scene/RainCity.js';
 import { buildGulfCity } from './scene/GulfCity.js';
 import { buildSnowPeaks } from './scene/SnowPeaks.js';
 import { buildWinterCity } from './scene/WinterCity.js';
+import { carve } from './scene/carve.js';
 import tibetanURL from './textures/tibetan.webp?url&inline';
 import milkywayURL from './textures/milkyway.webp?url&inline';
 import prototypeURL from '../models/GW-02.glb?url&inline';
@@ -26,6 +27,7 @@ import { createHomePlace, missingShadows } from './scene/HomePlace.js';
 import { createBestLapGhost } from './BestLapGhost.js';
 import { KMH, WARNING } from './physics/Cars.js';
 import { punch } from './physics/Drift.js';
+import { createRushView } from './RushView.js';
 
 import { BASIC_KMH } from './physics/Basic.js';
 import * as THREE from 'three';
@@ -362,6 +364,7 @@ async function initApp() {
     coaster1.activateGlowField();
   }
   let activeCoaster = coaster1;
+  let holding = null; // set while the shaders of the chosen place are not ready
   // The light under the track. In the storm of 04 the sea would only show its colours.
   const ledGlow=()=>(settings.trackGlowIntensity??1)*(activeTrackId==='shadow'&&gulfCity?.alert.value ? .22 : 1);
   let deskGlbScene = null;
@@ -910,7 +913,7 @@ async function initApp() {
   const recordId=()=> (physics.state.basic?'':'v21.') + (physics.state.setup.car===1?'':`gw0${physics.state.setup.car}.`) +
     (activeTrackId==='shadow'?'shadow.v5':activeTrackId);
   // Each world has a second face: always, never, or now and then during a race.
-  const events=window.gwScene=sceneEvents();
+  const events=window.gwScene=sceneEvents(id=>{if(id===activeTrackId)hold(id)}); // a surprise that was just built
   options.bindEvents(events);
   const ghost = createBestLapGhost(microKart, document.querySelectorAll('.ghost-switch'), recordId(), physics.state);
   scene.add(ghost.mesh);
@@ -1071,6 +1074,7 @@ async function initApp() {
     camera.lookAt(_camDesiredLook);
   }
 
+  const rush = createRushView(); // G, H, O and S: the view follows speed, nitrous and brakes
   let tailView = 0; // G and H: the view follows a tail that steps out a little
   function updateCamera(dt, elapsedTime, st) {
     // Compute kart-anchored forward unit vector directly from C2-smoothed st.tangent + 40% of st.headingYaw
@@ -1093,20 +1097,18 @@ async function initApp() {
     }
 
     if (bike.on) return updateBikeCamera(dt, elapsedTime, st, activeCameraMode === 2, shakeRight, shakeUp);
-    if (bikeView.fov !== 0 || camera.fov !== baseFov) {
-      bikeView.fov = 0;
-      bikeView.pull = 0;
-      bikeView.kick = 0;
-      camera.fov = baseFov;
+    bikeView.fov = bikeView.pull = bikeView.kick = 0;
+    rush.step(dt, st, { inside: activeCameraMode === 2, calm: calmMotion.matches, still: isScreenshotMode });
+    if (Math.abs(camera.fov - (baseFov + rush.fov)) > 0.01) {
+      camera.fov = baseFov + rush.fov;
       camera.updateProjectionMatrix();
     }
     if (activeCameraMode === 1) {
-      // 1:150 N-Scale Low Chase Cam (0.38x kart scale, slightly less zoomed in at 15.4mm behind, 7.4mm above,
-      // looking 24mm ahead and 3.0mm up with 41.5° FOV)
+      // Chase view: 19.8 mm behind and 7.4 mm above at rest. With speed it comes lower and wider, see RushView.js.
       _camDesiredPos
         .copy(st.position)
-        .addScaledVector(camForward, -0.0198)
-        .addScaledVector(st.normal, 0.0074 + st.hopHeight * 0.38);
+        .addScaledVector(camForward, -0.0198 - rush.back)
+        .addScaledVector(st.normal, 0.0074 - rush.low + st.hopHeight * 0.38);
       if (shakeRight !== 0.0 || shakeUp !== 0.0) {
         _camDesiredPos
           .addScaledVector(st.right, shakeRight)
@@ -1115,14 +1117,15 @@ async function initApp() {
 
       _camDesiredLook
         .copy(st.position)
-        .addScaledVector(camForward, 0.018)
-        .addScaledVector(st.normal, 0.0016 + st.hopHeight * 0.22);
+        .addScaledVector(camForward, 0.018 + 0.004 * rush.rush)
+        .addScaledVector(st.normal, 0.0016 + 0.0003 * rush.rush + st.hopHeight * 0.22);
 
       const smoothUp = isScreenshotMode ? 1.0 : 1.0 - Math.exp(-dt * 16.0);
       _camBlendedUp
         .set(0, 0.58, 0)
         .addScaledVector(st.normal, 0.42)
-        .normalize();
+        .normalize()
+        .applyAxisAngle(camForward, rush.roll); // leans a little into the bend
       camCurrentUp.lerp(_camBlendedUp, smoothUp).normalize();
 
       camera.up.copy(camCurrentUp);
@@ -1143,10 +1146,10 @@ async function initApp() {
       _camDesiredLook
         .copy(st.position)
         .addScaledVector(camForward, 0.032)
-        .addScaledVector(st.normal, 0.0026);
+        .addScaledVector(st.normal, 0.0026 + 0.0006 * rush.pull);
 
       const smoothVisor = isScreenshotMode ? 1.0 : 1.0 - Math.exp(-dt * 24.0);
-      camCurrentUp.lerp(st.normal, smoothVisor).normalize();
+      camCurrentUp.lerp(_camBlendedUp.copy(st.normal).applyAxisAngle(camForward, rush.roll), smoothVisor).normalize();
 
       camera.up.copy(camCurrentUp);
       camera.position.copy(_camDesiredPos);
@@ -1972,7 +1975,7 @@ async function initApp() {
 
   function updateWelcomeWarmupUI() {
     if (isScreenshotMode || !btnWelcomeStart) return;
-    if (isCircuitReady) {
+    if (isCircuitReady && !holding) {
       btnWelcomeStart.classList.remove('is-warming-up', 'is-queued');
       if (elWelcomeProgressFill) elWelcomeProgressFill.style.width = '100%';
       if (elWelcomeStartText) elWelcomeStartText.textContent = 'Start race';
@@ -2214,6 +2217,7 @@ async function initApp() {
   }
 
   function dismissWelcomeAndStartRace() {
+    if (holding) { pendingRaceStartAfterWarmup = true; updateWelcomeWarmupUI(); return; }
     if (!audioSynth.isMuted() && !audioSynth.isEnabled()) {
       const on = audioSynth.setEnabled(true);
       updateAudioButtonUI(on);
@@ -2323,53 +2327,28 @@ async function initApp() {
 
   const clock = new THREE.Clock();
 
-  function switchTrack(requestedId) {
-    let normalizedId = 'coaster';
-    if (
-      requestedId === '3' ||
-      requestedId === 'suzuka' ||
-      requestedId === 'suzuka_gp' ||
-      requestedId === 'nordschleife' ||
-      requestedId === 'nordschleife_gp'
-    ) {
-      normalizedId = 'suzuka_gp';
-    } else if (
-      requestedId === '2' ||
-      requestedId === 'apex' ||
-      requestedId === 'apex_gp'
-    ) {
-      normalizedId = 'apex_gp';
-    }
-
-    const isShadow = requestedId === '4' || requestedId === 'shadow';
-    if (isShadow) normalizedId = 'shadow';
-    const isWinter = requestedId === '5' || requestedId === 'winter';
-    if (isWinter) normalizedId = 'winter';
-    if (isWinter && !winterCourse) {
+  // ---- The five places. Each world is made once, ahead of time if the home page is quiet, else when it is chosen. ----
+  function buildPlace(id) {
+    if (id==='winter' && !winterCourse) {
       winterCourse = buildCoasterTrack(winterData);
-      for (const g of [winterCourse.trackGroup, winterCourse.underTrackLedGroup, winterCourse.debugGroup]) if (g) scene.add(g);
-      winterCity = buildWinterCity(winterData);
+      for (const g of [winterCourse.trackGroup, winterCourse.underTrackLedGroup, winterCourse.debugGroup]) if (g) { g.visible = false; scene.add(g); }
+      return true;
+    }
+    if (id==='winter' && !winterCity) {
+      winterCity = buildWinterCity(winterData, { carve });
+      winterCity.root.visible = false;
       scene.add(winterCity.root);
+      return true;
     }
-    const isCoaster = normalizedId === 'coaster';
-    const isApex = normalizedId === 'apex_gp';
-    const isSuzuka = normalizedId === 'suzuka_gp';
-
-    activeTrackId = normalizedId;
-    activeSplineData = isWinter ? winterData : isShadow ? shadowData : isSuzuka ? splineData3 : isApex ? splineData2 : splineData1;
-    deskCat.position.fromArray(activeSplineData.catPosition ?? originalCatPosition);
-    catFocus.set(.008,.068,-.01).add(deskCat.position);
-    activeCoaster = isWinter ? winterCourse : isShadow ? shadowCourse : isSuzuka ? coaster3 : isApex ? coaster2 : coaster1;
-
-    coaster1.trackGroup.visible = deskLife.root.visible = isCoaster;
-    const urban=isCityTrack();
-    if (deskGlbScene) deskGlbScene.visible = !isCoaster && !urban;
-    if (isSuzuka && !rainCity) {
+    if (id==='suzuka_gp' && !rainCity) {
       rainCity=buildRainCity(splineData3,rainFog);
+      rainCity.root.visible=false;
       scene.add(rainCity.root);
+      return true;
     }
-    if (isShadow && !gulfCity) {
+    if (id==='shadow' && !gulfCity) {
       gulfCity=buildGulfCity(shadowData,gulfFog);
+      gulfCity.root.visible=false;
       scene.add(gulfCity.root);
       const road=shadowCourse.trackGroup.getObjectByName('CoasterAsphaltRoadbed').material;
       const stripes=road.onBeforeCompile;
@@ -2394,21 +2373,29 @@ async function initApp() {
                 vec3(.21,.145,.065)*exp(-abs(wet-.32)*22.)*lamps;
             }`);
       };
+      return true;
     }
-    if (isApex && !snowPeaks) {
+    if (id==='apex_gp' && !snowPeaks) {
       snowPeaks=buildSnowPeaks(splineData2, tibetanURL, milkywayURL);
+      snowPeaks.root.visible=false;
       scene.add(snowPeaks.root);
+      return true;
     }
-    events.enter(normalizedId,isWinter?winterCity:isSuzuka?rainCity:isShadow?gulfCity:isApex?snowPeaks:null);
+    return false;
+  }
+  const placeOf = id => ({ winter: winterCity, suzuka_gp: rainCity, shadow: gulfCity, apex_gp: snowPeaks })[id] ?? null;
+  const courseOf = id => ({ winter: winterCourse, suzuka_gp: coaster3, shadow: shadowCourse, apex_gp: coaster2 })[id] ?? coaster1;
+  // Which place can be seen, with its haze. Lamps and haze are part of every shader, so this also decides what is compiled.
+  function dress(id) {
+    const isWinter=id==='winter',isShadow=id==='shadow',isSuzuka=id==='suzuka_gp',isApex=id==='apex_gp',isCoaster=id==='coaster',urban=!isCoaster;
+    coaster1.trackGroup.visible = deskLife.root.visible = isCoaster;
+    if (deskGlbScene) deskGlbScene.visible = !isCoaster && !urban;
     if(snowPeaks) snowPeaks.root.visible=isApex;
     if(gulfCity) gulfCity.root.visible=isShadow;
     if(rainCity) rainCity.root.visible=isSuzuka;
-    if(winterCity) winterCity.root.visible=winterCourse.trackGroup.visible=isWinter;
+    if(winterCity) winterCity.root.visible=isWinter;
+    if(winterCourse) winterCourse.trackGroup.visible=isWinter;
     if(winterCourse?.underTrackLedGroup) winterCourse.underTrackLedGroup.visible=isWinter;
-    microKart.kartRoot.getObjectByName('Headlight').intensity=isApex ? 2.6 : isWinter ? 4.5 : 9.5; // snow throws the beam back
-    baseFov = urban ? 54 : 41.5;
-    camera.fov = baseFov + (bike.on ? bikeView.fov : 0);
-    camera.updateProjectionMatrix();
     scene.fog=isWinter ? winterCity.fog : isSuzuka ? rainFog : isShadow ? gulfFog : isApex ? snowPeaks.fog : deskFog;
     scene.environmentIntensity=isWinter ? .22 : isSuzuka ? .18 : isShadow ? .48 : isApex ? .15 : .08+.55*settings.sunIntensity;
     glbContainerGroup.visible=!urban;
@@ -2436,6 +2423,83 @@ async function initApp() {
     shadowCourse.debugGroup.visible = isShadow && showDebug;
     if (winterCourse) winterCourse.debugGroup.visible = isWinter && showDebug;
 
+  }
+
+  // ---- Shaders. The graphics card needs seconds for the shaders of a new place. Asked for in time it works on them by the
+  // side. Asked at the moment of drawing, the whole page stands still. Until they are ready the last picture stays up.
+  const compiled = new Set();
+  function compilePlace(id) { // the scene has to be dressed as this place
+    const course = courseOf(id), roots = [course.trackGroup, course.underTrackLedGroup, placeOf(id)?.root, microKart.kartRoot].filter(Boolean), before = renderer.getRenderTarget();
+    renderer.setRenderTarget(composer.renderTarget1); // colours are written differently to a buffer than to the screen
+    let done = Promise.resolve();
+    try { done = renderer.compileAsync({ traverse: f => roots.forEach(r => r.traverse(f)), traverseVisible() {} }, camera, scene); }
+    catch (err) { console.warn('Shaders are compiled while drawing:', err); }
+    renderer.setRenderTarget(before);
+    // three only waits for the last shader of each material. One material can need several, for single and for repeated parts.
+    const rest = () => renderer.info.programs.every(p => p.isReady()) ? undefined : new Promise(r => setTimeout(r, 15)).then(rest);
+    return Promise.race([done.then(rest), new Promise(r => setTimeout(r, 20000))]).then(() => compiled.add(id));
+  }
+  function hold(id) {
+    if (isScreenshotMode || id === 'coaster') return;
+    const ticket = holding = {};
+    compilePlace(id).then(() => { if (holding === ticket) { holding = null; placeReady(); } });
+  }
+  function placeReady() {
+    updateWelcomeWarmupUI();
+    if (pendingRaceStartAfterWarmup && isCircuitReady) { pendingRaceStartAfterWarmup = false; dismissWelcomeAndStartRace(); }
+  }
+  // While the home page is left alone: one small step at a time, the next place first built, then sent to the graphics card.
+  let touched = performance.now();
+  for (const kind of ['pointermove', 'pointerdown', 'keydown', 'wheel']) window.addEventListener(kind, () => { touched = performance.now(); }, { passive: true, capture: true });
+  function ahead() {
+    const id = ['winter', 'apex_gp', 'suzuka_gp', 'shadow'].find(k => !compiled.has(k)); if (!id) return;
+    const home = document.querySelector('.showcase-layout');
+    if (holding || drone.on || document.hidden || performance.now()-touched < 500 || !home || home.hidden || elWelcomeOverlay?.classList.contains('hidden')) return setTimeout(ahead, 500);
+    if (buildPlace(id)) return setTimeout(ahead, 260);
+    dress(id); const done = compilePlace(id); dress(activeTrackId);
+    done.then(() => setTimeout(ahead, 200));
+  }
+
+  function switchTrack(requestedId) {
+    let normalizedId = 'coaster';
+    if (
+      requestedId === '3' ||
+      requestedId === 'suzuka' ||
+      requestedId === 'suzuka_gp' ||
+      requestedId === 'nordschleife' ||
+      requestedId === 'nordschleife_gp'
+    ) {
+      normalizedId = 'suzuka_gp';
+    } else if (
+      requestedId === '2' ||
+      requestedId === 'apex' ||
+      requestedId === 'apex_gp'
+    ) {
+      normalizedId = 'apex_gp';
+    }
+
+    const isShadow = requestedId === '4' || requestedId === 'shadow';
+    if (isShadow) normalizedId = 'shadow';
+    const isWinter = requestedId === '5' || requestedId === 'winter';
+    if (isWinter) normalizedId = 'winter';
+    const isCoaster = normalizedId === 'coaster';
+    const isApex = normalizedId === 'apex_gp';
+    const isSuzuka = normalizedId === 'suzuka_gp';
+
+    while (buildPlace(normalizedId)); // 05 is made in two steps
+    activeTrackId = normalizedId;
+    activeSplineData = isWinter ? winterData : isShadow ? shadowData : isSuzuka ? splineData3 : isApex ? splineData2 : splineData1;
+    deskCat.position.fromArray(activeSplineData.catPosition ?? originalCatPosition);
+    catFocus.set(.008,.068,-.01).add(deskCat.position);
+    activeCoaster = isWinter ? winterCourse : isShadow ? shadowCourse : isSuzuka ? coaster3 : isApex ? coaster2 : coaster1;
+
+    const urban=isCityTrack();
+    events.enter(normalizedId,isWinter?winterCity:isSuzuka?rainCity:isShadow?gulfCity:isApex?snowPeaks:null);
+    dress(normalizedId);
+    microKart.kartRoot.getObjectByName('Headlight').intensity=isApex ? 2.6 : isWinter ? 4.5 : 9.5; // snow throws the beam back
+    baseFov = urban ? 54 : 41.5;
+    camera.fov = baseFov + (bike.on ? bikeView.fov : rush.fov);
+    camera.updateProjectionMatrix();
     if (activeCoaster.activateGlowField) {
       activeCoaster.activateGlowField();
     }
@@ -2460,6 +2524,7 @@ async function initApp() {
       music.stop();
     }
     music.preload(activeTrackId);
+    hold(activeTrackId);
     ghost.select(recordId(),physics.state);
     showCarFacts();
     updateSectorNames(activeSplineData);
@@ -2822,15 +2887,23 @@ async function initApp() {
     if(activeTrackId==='apex_gp')snowPeaks.update(elapsedTime,camera);
     if(activeTrackId==='winter')winterCity.update(elapsedTime,camera,renderer);
   };
+  // 05 has a noon and a night. The headlight and the reflections go with them. Returns 0 at noon, 1 at night.
+  function winterLight(){
+    const k=winterCity.night;
+    microKart.kartRoot.getObjectByName('Headlight').intensity=4.5*k;
+    scene.environmentIntensity=.34-.12*k;
+    return k;
+  }
   // Light and glow of the race. The drone flies in the same light.
   function raceLight(elapsedTime){
     if(isCityTrack()){
       const night=activeTrackId==='suzuka_gp';
       const peaks=activeTrackId==='apex_gp';
       const winter=activeTrackId==='winter';
-      renderer.toneMappingExposure=night ? .82 : peaks || winter ? .92 : .84;
-      bloomPass.strength=night ? .145 : winter ? .13 : peaks ? .10 : settings.bloomStrength;
-      bloomPass.threshold=night ? .79 : winter ? .86 : peaks ? .98 : 1.12;
+      const dark=winter ? winterLight() : 0;
+      renderer.toneMappingExposure=night ? .82 : winter ? .80+.12*dark : peaks ? .92 : .84;
+      bloomPass.strength=night ? .145 : winter ? .04+.09*dark : peaks ? .10 : settings.bloomStrength;
+      bloomPass.threshold=night ? .79 : winter ? 1.15-.29*dark : peaks ? .98 : 1.12;
     } else {
       atmosphere.updateAtmosphere(elapsedTime, settings, renderer, bloomPass, scene, diorama);
     }
@@ -2860,8 +2933,9 @@ async function initApp() {
       const night=activeTrackId==='suzuka_gp';
       const peaks=activeTrackId==='apex_gp';
       const winter=activeTrackId==='winter';
-      bloomPass.strength=night||winter?.11:peaks?.05:.02;
-      bloomPass.threshold=night||winter?.88:peaks?1:1.12;
+      const dark=winter ? winterLight() : 0;
+      bloomPass.strength=night?.11:winter?.03+.08*dark:peaks?.05:.02;
+      bloomPass.threshold=night?.88:winter?1.15-.27*dark:peaks?1:1.12;
     }else atmosphere.updateAtmosphere(elapsedTime,settings,renderer,bloomPass,scene,diorama);
     activeCoaster.updateUnderTrackLed?.(elapsedTime,ledGlow());
     renderPlace(elapsedTime,grid,activeSplineData,renderWelcome.turn(elapsedTime),physics.state.setup,()=>moveWorld(elapsedTime));
@@ -2874,6 +2948,11 @@ async function initApp() {
       (isScreenshotMode ? screenshotFrameCounter / 60 : clock.getElapsedTime()) +
       requestedTimeOffset;
 
+    if (holding) { // the race waits, the page does not
+      if (elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden')) music.update();
+      requestAnimationFrame(animate);
+      return;
+    }
     if (elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden')) {
       music.update();
       if(drone.on) renderDrone(elapsedTime);
@@ -2914,25 +2993,22 @@ async function initApp() {
     if(activeTrackId==='coaster')deskLife.update(elapsedTime);
     if(activeTrackId==='suzuka_gp'){
       if(isScreenshotMode && urlParams.has('district')){
-        camera.position.set(.014,.291,-.214);
-        camera.up.set(0,1,0);
-        camera.lookAt(.07,.085,.136);
+        const [from,to]={tanker:[[.262,.050,.028],[.308,.010,-.036]],tanker2:[[.10,.055,.16],[.043,.010,.113]],heap:[[-.09,.07,.14],[-.142,.02,.086]]}[urlParams.get('district')]??[[.014,.291,-.214],[.07,.085,.136]];
+        camera.position.set(...from);camera.up.set(0,1,0);camera.lookAt(...to);
       }
       rainCity.update(elapsedTime,camera);
     }
     if(activeTrackId==='winter'){
-      if(isScreenshotMode && ['hit','gate'].includes(urlParams.get('district'))){
-        const close=urlParams.get('district')==='gate';
-        if(close)camera.position.set(.193,.024,.093);
-        else camera.position.set(.243,.045,.102);
-        camera.up.set(0,1,0);
-        camera.lookAt(.108,close?.029:.055,.076);
+      if(isScreenshotMode && urlParams.has('district')){
+        const [from,to]={hit:[[.108,.20,-.02],[.108,.12,-.45]],side:[[.62,.19,-.12],[.30,.08,-.46]],gate:[[.108,.075,-.27],[.108,.115,-.46]],square:[[.12,.22,.33],[.35,.09,.13]],mother:[[.45,.12,-.2],[.83,.20,-.255]],cinema:[[.108,.13,.20],[.108,.09,.44]],circus:[[-.25,.13,.22],[-.33,.06,.45]],
+          airport:[[.40,.15,.26],[.505,.10,.474]],druzhba:[[.52,.14,.06],[.79,.12,.095]],saucer:[[-.42,.14,-.05],[-.79,.15,-.06]],ministry:[[-.42,.14,-.28],[-.69,.13,-.455]],plume:[[.24,.12,.16],[.118,.17,.096]],workers:[[-.24,.13,.21],[-.291,.12,.118]],above:[[-.1,1.35,1.35],[.06,0,-.02]],town:[[.9,.75,1.2],[0,.05,-.05]]}[urlParams.get('district')]??[[0,.3,.9],[0,.1,0]];
+        camera.position.set(...from);camera.up.set(0,1,0);camera.lookAt(...to);
       }
       winterCity.update(elapsedTime,camera,renderer);
     }
     if(activeTrackId==='apex_gp'){
       if(isScreenshotMode && urlParams.has('district')){
-        const [from,to]={stupa:[[-.02,.13,.36],[-.30,.13,.02]],range:[[-.30,.30,.62],[-.42,.24,-1]],above:[[.62,.86,1.02],[-.10,.04,0]]}[urlParams.get('district')]??[[0,.3,.9],[0,.1,0]];
+        const [from,to]={stupa:[[-.02,.13,.36],[-.30,.13,.02]],range:[[-.30,.30,.62],[-.42,.24,-1]],above:[[.62,.86,1.02],[-.10,.04,0]],plan:[[.15,1.75,1.75],[.08,0,.02]],lake:[[.12,.20,.30],[-.25,-.02,.62]],pass:[[-.58,.16,.12],[-.95,.06,-.09]],pasture:[[-.40,.14,-.30],[-.48,.03,-.52]],slope:[[.30,.17,-.16],[.60,.10,-.69]],abbey:[[.60,.15,.30],[1.05,.13,.43]],way:[[.20,.11,.16],[-.285,.08,.052]]}[urlParams.get('district')]??[[0,.3,.9],[0,.1,0]];
         camera.position.set(...from);camera.up.set(0,1,0);camera.lookAt(...to);
       }
       snowPeaks.update(elapsedTime,camera);
@@ -3067,6 +3143,7 @@ async function initApp() {
     updateWelcomeWarmupUI();
   }
   animate();
+  if (!isScreenshotMode) setTimeout(ahead, 1500);
 }
 
 initApp().catch((err) => {

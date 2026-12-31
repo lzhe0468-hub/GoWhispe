@@ -17,4 +17,9 @@ for(let i=0;i<3;i++){
 // The endplate hill has its top inside the range for the cascade, so there is a best angle to find.
 const speed=[...Array(13).keys()].map(plate=>tune({nose:2,tail:2,wing:12,pitch:9,plate}).top),best=speed.indexOf(Math.max(...speed));
 assert(best>=2&&best<=4,'best endplate angle '+best);
+// Turning an instrument by hand gives back the value it draws, and every part has a picture of its own.
+const {podArt,floorArt,SECTOR,sectorAngle,ZOOM,zoomAt}=await import('../src/LabGauges.js');
+for(let v=0;v<=12;v++){const a=v/12*SECTOR.span*Math.PI/180;assert(Math.abs(sectorAngle(SECTOR.x+99*Math.cos(a),SECTOR.y-99*Math.sin(a))-v)<1e-9)}
+for(let k=0;k<=1;k+=.05){const a=ZOOM.from+k*ZOOM.sweep;assert(Math.abs(zoomAt(ZOOM.x+40*Math.cos(a),ZOOM.y+40*Math.sin(a))-k)<1e-9)}
+for(const art of [podArt,floorArt])assert(new Set(art).size===3&&art.every(p=>/class="part"/.test(p)&&!/NaN|undefined/.test(p)));
 console.log('PASS laboratory: words in both languages, four skins, stall marks and the endplate hill follow the model');

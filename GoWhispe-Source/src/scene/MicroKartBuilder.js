@@ -2,6 +2,7 @@ import {fitAero,stock} from '../physics/Setup.js';
 import {paintShark} from './ChameleonPaint.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as THREE from 'three';
+import { createRoadFeel } from '../RoadFeel.js';
 
 /**
  * Builds the 1:87 HO Micro-Coaster Racing Go-Kart (18mm x 12mm x 8mm)
@@ -141,6 +142,7 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
   // -------------------------------------------------------------------------
   let body, seat, torso, driverHead, steeringWheel;
   const frontPivots = [], wheelMeshes = [];
+  const road = createRoadFeel(), axles = new Map();
   // T has two wheels, no wings and its own way of moving. See Cocoon.js.
   if(cocoon){cocoon.name='GW-05';cocoon.scale.setScalar(.001);cocoon.visible=false;chassisGroup.add(cocoon);
     for(const n of ['Cowl','Ledge','NitroInner'])cocoon.getObjectByName(n).visible=false; // only seen from inside
@@ -160,6 +162,8 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
       const wheel=model.getObjectByName(name);
       wheel.userData.enclosed=model===prototype||model===shark;
       wheel.userData.radius=wheel.position.y*.001;
+      wheel.userData.rest=wheel.position.y;
+      wheel.userData.place=['FrontL','FrontR','RearL','RearR'].indexOf(name);
       wheel.rotation.order='YXZ';
       wheelMeshes.push(wheel);
       if(name.startsWith('Front'))frontPivots.push(wheel);
@@ -914,6 +918,7 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
   sparkPoints.name = 'KartDriftSparks';
 
   let nextSparkIdx = 0;
+  let sparksDue = 0;
   let lastWheelUpdateTime = -1;
   let hadActiveSparks = false;
   const _worldPos = new THREE.Vector3();
@@ -990,9 +995,22 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
       (state.steerInput || 0.0) * 0.09,
       Math.min(1, dt * 12)
     );
-    const idleBob =
-      Math.abs(state.speed) > 0.005 ? Math.sin(performance.now() * 0.06) * 0.00018 : 0.0;
-    chassisGroup.position.y = (state.hopHeight || 0.0) + idleBob;
+    const at = state.s || 0;
+    chassisGroup.position.y = state.hopHeight || 0.0;
+    if (formula && !two) {
+      // The wheels follow the road, the body rides on its springs above them, and leaning never lifts a tyre off the ground.
+      const model = [formula, prototype, hybrid, shark].find((m) => m?.visible) ?? formula;
+      if (!axles.has(model)) axles.set(model, wheelMeshes.filter((w) => model.getObjectById(w.id)).sort((a, b) => a.userData.place - b.userData.place));
+      const wheels = axles.get(model);
+      if (wheels.length === 4) {
+        const where = wheels.map((w) => [w.position.x, w.position.z]);
+        road.step(dt, state, where, wheels[0].userData.enclosed ? 0.6 : 1);
+        chassisGroup.position.y += road.heave * 0.001;
+        chassisGroup.rotation.x += road.pitch;
+        chassisGroup.rotation.z += road.roll;
+        wheels.forEach((w, i) => { w.position.y = w.userData.rest + road.travel(i, where[i], chassisGroup.rotation.x, chassisGroup.rotation.z, road.heave); });
+      }
+    }
 
     // 4. Volumetric Mach-Diamond Exhaust Flames: active during turbo boost with
     // independent left/right combustion crackle and high-frequency afterburner
@@ -1023,10 +1041,15 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
     const kScale = kartRoot.scale.x || 0.58;
     sparkMat.uniforms.uSparkScale.value = kScale;
 
-    const isEmitting =
-      (two ? state.curbRumble > 0.2 : state.isDrifting || isBoosting || state.curbRumble > 0.2 || Math.abs(state.steerInput || 0) > 0.32) &&
-      Math.abs(state.speed) > 0.03;
-    const emitCount = isEmitting ? 6 : 0;
+    // Sparks only where metal touches something: a kerb or rail for every car, and for G and H the skid plate under the
+    // floor, which downforce presses on to the road close to top speed. That comes in short bursts from the middle of the tail.
+    const scraping = state.curbRumble > 0.2 && Math.abs(state.speed) > 0.03;
+    const plate = !!formula?.visible || !!hybrid?.visible, bottoming = plate && !scraping && state.speed > 0.205 && Math.sin(at * 41) + 0.7 * Math.sin(at * 97) > 0.95;
+    const isEmitting = scraping || bottoming;
+    // So many a second, whatever the frame rate.
+    sparksDue = isEmitting ? Math.min(12, sparksDue + dt * (scraping ? 300 : 130)) : 0;
+    const emitCount = Math.floor(sparksDue);
+    sparksDue -= emitCount;
 
     // Flicker warm orange firelight onto the roadbed/desk when sparks are flying,
     // scaled by the Settings "Fire Downcast Light" slider (fireLightMultiplier, default 0.12x)
@@ -1049,7 +1072,7 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
         const sideSign = e % 2 === 0 ? -1 : 1;
         _spawnPos
           .copy(_worldPos)
-          .addScaledVector(state.right, sideSign * (0.0044 + Math.random() * 0.0018) * kScale)
+          .addScaledVector(state.right, sideSign * (bottoming ? Math.random() * 0.0016 : 0.0044 + Math.random() * 0.0018) * kScale)
           .addScaledVector(_backDir, (0.0060 + Math.random() * 0.0028) * kScale)
           .addScaledVector(state.normal, (0.0009 + Math.random() * 0.0009) * kScale);
 
@@ -1061,13 +1084,13 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
         sparkVelocities[idx]
           .copy(_backDir)
           .multiplyScalar((0.12 + Math.random() * 0.22) * vScale)
-          .addScaledVector(state.normal, (0.045 + Math.random() * 0.11) * vScale)
-          .addScaledVector(state.right, (Math.random() - 0.5) * 0.12 * vScale);
+          .addScaledVector(state.normal, (0.045 + Math.random() * 0.11) * vScale * (bottoming ? 0.45 : 1))
+          .addScaledVector(state.right, (Math.random() - 0.5) * 0.12 * vScale * (bottoming ? 0.6 : 1));
 
         sparkAges[idx] = 0.0;
         sparkMaxAges[idx] = 0.20 + Math.random() * 0.18;
         sparkLifeAttr[idx] = 1.0;
-        sparkSizes[idx] = 0.65 + Math.random() * 1.15;
+        sparkSizes[idx] = (0.65 + Math.random() * 1.15) * (bottoming ? 0.62 : 1);
 
         // Warm Fire Spark Palette: incandescent gold-orange (#ffaa22) to fiery amber-red (#ff4e08)
         sparkColors[idx * 3 + 0] = 1.0;

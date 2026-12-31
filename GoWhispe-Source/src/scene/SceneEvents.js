@@ -1,16 +1,22 @@
 // One controller per game. No storage, listeners, or clocks owned by individual effects.
-export function sceneEvents(){
+// built(id): called once when the surprise of a circuit has just been made, so that its shaders can be prepared.
+export function sceneEvents(built){
   const modes={apex_gp:'normal',suzuka_gp:'normal',shadow:'normal',winter:'normal'};
   let current, city, running=false, picked=false, remaining=0, active=null;
+  const made=new WeakSet();
   // slow: the scene comes up while driving, over its own time. Otherwise it is there at once.
   function show(on,slow=false){
     active=on?current:null;
     city?.event?.(on,slow);
+    if(on && city && !made.has(city)){made.add(city);built?.(current)}
   }
+  // A surprise that may come during the race is made before it, not in the middle of a bend.
+  function rehearse(){if(modes[current]==='random' && city && !made.has(city)){city.event?.(true);city.event?.(false);made.add(city);built?.(current)}}
   function sync(){
     remaining=0;
     picked=false;
     show(modes[current]==='fixed');
+    rehearse();
   }
   return {
     get active(){return active},

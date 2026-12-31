@@ -1,5 +1,5 @@
 import { drawFriction, bindFriction, drawFlow, bindFlow, drawJet, drawGauge, drawBrake, bindBrake, drawBend, drawBeam } from './BikeInstrument.js';
-import { BEND, widest, sprayPoint, launch } from './physics/Preview.js';
+import { BEND, widest, sprayPoint, launch, topSpeed } from './physics/Preview.js';
 import {explain} from './AeroLesson.js';
 import { t, bindLabels, languagePicker, onLanguageChange } from './i18n.js';
 import {fields, stock, tune, fromSaved, parts, bike, fitAero, suspension, openWheel} from './physics/Setup.js';
@@ -107,7 +107,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
         <section data-field="0" class="aero-kit">
           ${parts.map(([k,title,choices])=>`<div><span>${title}</span><div role="group" aria-label="${title}">${choices.map((name,i)=>`<button data-kit="${k}" data-choice="${i}">${name}</button>`).join('')}</div></div>`).join('')}
         </section>
-        <section data-field="3" class="bike-control">
+        <section data-field="3" class="bike-control"><h2 class="whole">Rear friction</h2>
           <div class="instrument friction-disc">
             <button class="disc-note earned-note" data-tip="earn">Earned</button>
             <button class="disc-note" data-tip="try">Try</button>
@@ -117,14 +117,14 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
             <div class="gauges">${[['hold','Grip in bends'],['lost','Speed lost']].map(([k,name])=>`<div><canvas id="gauge-${k}" width="300" height="186" aria-hidden="true"></canvas><strong id="trade-${k}"></strong><span data-tip="${k}">${name}</span></div>`).join('')}</div>
           </div>
         </section>
-        <section data-field="4" class="bike-control">
+        <section data-field="4" class="bike-control"><h2 class="whole">Brake sensitivity</h2>
           <div class="instrument brake-dial">
             <canvas id="brakeSensitivity" width="600" height="520" tabindex="0" role="slider" aria-label="Brake sensitivity" aria-valuemin="50" aria-valuemax="150" aria-valuenow="100" aria-describedby="hint-brakeSensitivity"></canvas>
             <div class="reading"><span>Full pressure</span><strong id="metric-brakeSensitivity"></strong></div>
           </div>
           <p id="hint-brakeSensitivity"></p>
         </section>
-        <section class="bike-control power-panel" data-field="5">
+        <section class="bike-control power-panel" data-field="5"><h2 class="whole">Nitrous <output id="flow-now"></output></h2>
           <div class="pair">
             <strong id="tank-time" data-tip="tank"></strong>
             <figure>
@@ -140,6 +140,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
             <input id="flow" type="range" min="${flowMin}" max="${flowMax}" step="${flowStep}" aria-label="Nitrous flow rate">
             <div class="marks"><span>Gentle</span><span>Stock</span><span>Fierce</span></div>
           </div>
+          <div class="whole tank-facts">${[['launch','Straight · 0–100','launch'],['top','Top speed','fastest'],['bend','Bend · spray from','spray'],['time','Full tank','tank']].map(([k,name,tip])=>`<div><output id="tank-${k}-now"></output><span data-tip="${tip}">${name}</span></div>`).join('')}</div>
         </section>
         <section data-field="2" class="bike-control flow-page">
           <div class="instrument friction-disc">
@@ -174,7 +175,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   let peek=null;
   // G and H have a page of their own: the car in the middle of the whole window. Small windows keep the old one.
   const wideRoom=window.matchMedia('(min-width:1080px) and (min-height:640px)'),header=panel.querySelector('header');
-  let wide=false;
+  let wide=false,whole=false; // whole: T with all three instruments round the bike
   const lab=createAeroLab(panel,{bindWheel,change(key,value){
     hold(false);
     if(draft[key]===value)return;
@@ -198,13 +199,15 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     const two=bike(draft.car),pages=two?[3,4,5]:[0,1,2];
     panel.classList.toggle('bike-lab',two);
     wide=openWheel(draft.car)&&wideRoom.matches;
-    panel.classList.toggle('wide-lab',wide);
+    whole=two&&wideRoom.matches;
+    panel.classList.toggle('wide-lab',wide||whole);panel.classList.toggle('whole-lab',whole);
     if(wide)index=0;
+    if(whole)index=3;
     if(!pages.includes(index))index=pages[0];
     for(const b of systems)b.hidden=!pages.includes(+b.dataset.part);
     section=index;ghostUntil=0;discAt=draft.rearFriction;flowAt=draft.shot;
     for(const b of systems)b.setAttribute('aria-pressed',String(+b.dataset.part===index));
-    for(const block of panel.querySelectorAll('[data-field]'))block.hidden=+block.dataset.field!==index;
+    for(const block of panel.querySelectorAll('[data-field]'))block.hidden=whole?!pages.includes(+block.dataset.field):+block.dataset.field!==index;
     panel.querySelector('.lab-screen nav').hidden=index!==0;
     mode=0;
     azimuth=two?-.56:1;elevation=two?2.25:2.4;
@@ -306,12 +309,16 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     // The line has the colour of the light on this T's own finish.
     const light=kart.kartRoot.getObjectByName('NitroLine')?.material.uniforms?.colour?.value,colour=light?'#'+light.getHexString():'#ff5a26';
     const push=draft.thrust/1.5,stockPush=plain.thrust/1.5;
-    drawBend(get('plot-flow'),{...BEND,width,path,from,stock:sprayPoint(plain,width),push,colour});
-    drawBeam(get('plot-launch'),{push,stock:stockPush,colour});
+    drawBend(get('plot-flow'),{...BEND,width,path,from,stock:sprayPoint(plain,width),push,colour,flat:whole});
+    drawBeam(get('plot-launch'),{push,stock:stockPush,colour,flat:whole});
     get('fact-bend').textContent=Math.round(from*100)+'%';
     // The seconds go from white at the slowest flow to red at the quickest.
     const time=launch(draft),slow=launch(tune({...draft,shot:+flow.min})),quick=launch(tune({...draft,shot:+flow.max}));
     get('fact-launch').textContent=time.toFixed(2)+' s';
+    if(whole){
+      const say=(id,v,unit)=>{get(id).innerHTML=v+`<small>${unit}</small>`};
+      say('tank-launch-now',time.toFixed(2),'s');say('tank-top-now',Math.round(topSpeed(draft)),'km/h');say('tank-bend-now',Math.round(from*100),'%');say('tank-time-now',draft.duration.toFixed(1),'s');get('flow-now').textContent=draft.shot+'%';
+    }
     get('fact-launch').style.setProperty('--heat',(slow-time)/(slow-quick)*100+'%');
   }
   get('flow').oninput=e=>{
@@ -363,7 +370,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     peekButton.textContent=t(peek?'Showing stock':'Hold for stock · R');
     for(const tab of tabs)tab.setAttribute('aria-pressed',String(+tab.dataset.mode===mode));
     panel.querySelector('.inlet').hidden=mode===0;
-    panel.classList.toggle('mapped',mode===1||mode===4);
+    panel.classList.toggle('mapped',mode===1||mode===4);panel.classList.toggle('clouds',mode!==0);
     get('model-note').hidden=mode===0||mode===4;
     get('floor-read').hidden=mode!==4;
     if(mode===4){
@@ -391,8 +398,8 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   // Legend shares its stops and its end values with the shader. Cp scales also mark ambient pressure at 0.
   function scaleLegend(){
     const [low,high]=ranges[mode],num=v=>(v<0?'−':v>0&&mode!==1?'+':'')+Math.abs(v);
-    const zero=mode===1?'':`<span style="left:${-low/(high-low)*100}%">0</span>`;
-    return `<div>${t({1:'Speed m/s',3:'Surface Cp',4:'Floor Cp'}[mode])}</div><i class="scale" style="background:${rampCss(...scale)}"></i><div class="ticks"><span style="left:0">${num(low)}</span>${zero}<span style="left:100%">${num(high)}</span></div>`;
+    const side=wide?'bottom':'left',zero=mode===1?'':`<span style="${side}:${-low/(high-low)*100}%">0</span>`; // on the wide page the scale stands
+    return `<div>${t({1:'Speed m/s',3:'Surface Cp',4:'Floor Cp'}[mode])}</div><i class="scale" style="background:${rampCss(...scale).replace('90deg',wide?'0deg':'90deg')}"></i><div class="ticks"><span style="${side}:0">${num(low)}</span>${zero}<span style="${side}:100%">${num(high)}</span></div>`;
   }
   // Hover opens the picker. Touch and keyboard open it through focus, so a mouse press must not leave focus behind.
   let pointer='mouse';
@@ -493,6 +500,11 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   peekButton.onpointerdown=e=>{peekButton.setPointerCapture(e.pointerId);hold(true)};
   peekButton.onlostpointercapture=()=>hold(false);
   peekButton.oncontextmenu=e=>e.preventDefault();
+  // The bike between its three instruments, on the same endless plane as G and H.
+  function lookAtBike(){
+    const at=n=>panel.querySelector(`[data-field="${n}"]`).getBoundingClientRect(),head=header.getBoundingClientRect();
+    return {background:0x060708,lines:[0x55585c,0x2a2c2f],glass:false,room:{left:at(3).right+20,right:at(4).left-20,top:head.bottom+10,bottom:at(5).top-14}};
+  }
   showcase.lab=(renderer,time)=>{
     if(panel.hidden)return false;
     const opacity=section===3&&ghostUntil ? (discHeld?1:Math.max(0,Math.min(1,(ghostUntil-performance.now())/420))) : 0;
@@ -510,7 +522,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
       discAt=draft.rearFriction-(Math.abs(left)<.04?0:left);
       showDisc();
     }
-    draw(renderer,viewport.getBoundingClientRect(),time,mode,peek??draft,wind,azimuth,elevation,+get('qcut').value,scale,physics.state.basic?(peek??draft).basic:peek??draft,section===3?-rearTyre(draft).lean:0,opacity,wide?lab.look():null);
+    draw(renderer,viewport.getBoundingClientRect(),time,mode,peek??draft,wind,azimuth,elevation,+get('qcut').value,scale,physics.state.basic?(peek??draft).basic:peek??draft,section===3?-rearTyre(draft).lean:0,opacity,wide?lab.look():whole?lookAtBike():null);
     return true;
   };
   // T: what the last slide earned, shown beside the bottle for a moment.

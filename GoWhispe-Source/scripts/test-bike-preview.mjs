@@ -1,7 +1,7 @@
 // The two facts on T's nitrous page against the real controller, on a flat loop of 90 degree bends.
 import assert from 'node:assert/strict';
 globalThis.document={createElement:()=>({getContext:()=>new Proxy({}, {get:(o,k)=>k in o?o[k]:String(k).endsWith('ImageData')?(...a)=>({data:new Uint8ClampedArray(4*a.at(-2)*a.at(-1))}):String(k).includes('Gradient')?()=>({addColorStop(){}}):()=>{}})})};
-const {sprayPoint,launch,widest,BEND}=await import('../src/physics/Preview.js');
+const {sprayPoint,launch,widest,topSpeed,BEND}=await import('../src/physics/Preview.js');
 const {tune}=await import('../src/physics/Setup.js');
 const {performance:numbers,cornerSpeed,KMH}=await import('../src/physics/Cars.js');
 const {rearTyre}=await import('../src/physics/Drift.js');
@@ -41,6 +41,14 @@ for(const width of [.022,.024,.025]){
       let n=0;while(s.speed*KMH<100&&n<2000){game.stepPhysics(1/HZ);n++}game.setNitroHeld(false);return [n/HZ,launch(setup)]});
     row.forEach(([real,shown],i)=>{assert(Math.abs(real-shown)<.02,'launch '+[real,shown]);if(i)assert(shown<row[i-1][1])});
     console.log('to 100 km/h',row.map(([a,b])=>a.toFixed(2)+'/'+b.toFixed(2)).join('  '),'s game/page');
+  }
+  if(width===.025){ // flat out on the straight, then a full tank until it is empty
+    const row=[60,100,150].map(shot=>{
+      const setup=tune({car:5,shot});game.clearTouchKeys();s.setup=setup;game.resetToStart();game.notifyLightsOut();Object.assign(s,{s:.05,speed:205/KMH,nitro:0,boostActive:0,lateralOffset:0,headingYaw:0});game.setTouchKey('forward',true);
+      const drive=sec=>{let most=0;for(let i=0;i<sec*HZ;i++){game.stepPhysics(1/HZ);if(s.s>track.bend-.12)s.s=.05;s.lateralOffset=0;s.headingYaw=0;most=Math.max(most,s.speed)}return most*KMH};
+      drive(4);s.nitro=1;game.setNitroHeld(true);const most=drive(setup.duration+.3);game.setNitroHeld(false);return [most,topSpeed(setup)]});
+    row.forEach(([real,shown],i)=>{assert(Math.abs(real-shown)<4,'top speed '+[real,shown]);if(i)assert(shown>row[i-1][1])});
+    console.log('top speed',row.map(([a,b])=>a.toFixed(0)+'/'+b.toFixed(0)).join('  '),'km/h game/page');
   }
   game.world.free();
 }

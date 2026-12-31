@@ -62,3 +62,12 @@ export function launch(setup, goal = 100) {
   }
   return t;
 }
+
+// The fastest it gets, in km/h: flat out on a level straight, then a full tank opened until it is empty.
+export function topSpeed(setup) {
+  const car = performance(setup), gain = (v, extra) => (Math.min(car.launch, car.power/v)+extra-car.air*v*v)*DT;
+  let v = .1, most = 0;
+  for (let t = 0; t < 12; t += DT) v += gain(v, 0);
+  for (let tank = 1; tank > 0; tank -= DT/setup.duration) { v += gain(v, PUSH*setup.thrust*tankPush(tank)); most = Math.max(most, v); }
+  return most*KMH;
+}

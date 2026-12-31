@@ -182,17 +182,18 @@ function keyStep(e,v,min,max,update,unit=1){
   if(Object.hasOwn(dest,e.key)){e.preventDefault();update(dest[e.key])}
 }
 
-// Both drawings fill whatever room the page gives them.
-function fill(canvas){
-  const box=canvas.getBoundingClientRect(),W=Math.max(60,box.width),H=Math.max(120,box.height),c=canvas.getContext('2d');
-  canvas.width=W*2;canvas.height=H*2;
-  c.setTransform(2,0,0,2,0,0);
-  return [c,W,H];
+// Both drawings fill whatever room the page gives them. They are drawn from top to bottom. flat: laid down, from left to right.
+function fill(canvas,flat){
+  const box=canvas.getBoundingClientRect(),W=Math.max(60,flat?box.height:box.width),H=Math.max(120,flat?box.width:box.height),c=canvas.getContext('2d');
+  canvas.width=(flat?H:W)*2;canvas.height=(flat?W:H)*2;
+  const k=flat?Math.min(1.25,Math.max(1,W/110)):1; // laid down, the drawing grows with its room
+  if(flat)c.setTransform(0,2*k,2*k,0,0,0);else c.setTransform(2,0,0,2,0,0);
+  return [c,W/k,H/k];
 }
 // A quarter turn seen from above, to scale: in at the top, out at the bottom, the inside to the right. Only the bend, no straights.
 // The line is the one the bike would take: pale until the nitrous opens, then the same light as beside it, thinning out ahead.
-export function drawBend(canvas,{radius,angle,width,path,from,stock,push,colour}){
-  const [c,W,H]=fill(canvas),k=Math.min(H/.158,W/.058),arc=radius*angle;
+export function drawBend(canvas,{radius,angle,width,path,from,stock,push,colour,flat}){
+  const [c,W,H]=fill(canvas,flat),k=flat?Math.min(H/.124,W/.052):Math.min(H/.158,W/.058),arc=radius*angle;
   // The bend itself is about 44 mm across at its ends. Centre it in the column.
   c.translate(W/2+(radius-.010)*k,H/2);
   // Distance along the road and metres to the inside, to a point on the drawing.
@@ -225,8 +226,8 @@ export function drawBend(canvas,{radius,angle,width,path,from,stock,push,colour}
   c.beginPath();c.arc(x,y,6.5,0,2*Math.PI);c.fillStyle='#f6f8fa';c.fill();
 }
 // The light T leaves behind on the track, standing still: longer and thicker the harder it pushes. stock marks the factory length.
-export function drawBeam(canvas,{push,stock,colour}){
-  const [c,W,H]=fill(canvas),x=W/2,top=30,reach=v=>(H-top-6)*(v/1.5)**.8;
+export function drawBeam(canvas,{push,stock,colour,flat}){
+  const [c,W,H]=fill(canvas,flat),x=W/2,top=30,reach=v=>(H-top-6)*(v/1.5)**.8;
   const length=reach(push),half=3+7*push;
   c.globalCompositeOperation='lighter';
   // Many thin rows, so the light can thin out and fade towards its end as it does in the race.

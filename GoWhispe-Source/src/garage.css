@@ -275,7 +275,6 @@
 #garage.wide-lab output{font:600 15px "Segoe UI",Arial,sans-serif;color:inherit}
 #garage.wide-lab .lab-screen p{font-size:12px;color:#8f959c;padding:3px 14px 0;max-width:56%}
 #garage.wide-lab #floor-read{margin-top:auto;padding:0 14px;gap:0 26px;align-self:flex-start;color:#fff}
-#garage.wide-lab .inlet:not([hidden])~#floor-read{margin-top:8px}
 #garage.wide-lab #floor-read span{color:#a7adb3}
 #garage.wide-lab #floor-read output{font-size:20px}
 #garage.wide-lab #floor-read p{display:none}
@@ -328,12 +327,6 @@
 #garage .wide .foot output{font-size:30px;line-height:1.1;color:#fff}#garage .wide .foot output small{font-size:13px;margin-left:4px;color:#a2a8ae;font-weight:500}#garage .wide .foot output.worse{color:#f0a93f}
 .wide .foot small{font-size:12px;color:#8f959c}
 .wide .below{left:calc(var(--edge) + var(--side) + 40px);right:calc(var(--edge) + var(--side) + 40px);bottom:20px;height:var(--low);display:grid;grid-template-columns:92px minmax(0,1fr);gap:26px;align-items:center}
-#garage.wide-lab .below nav{display:grid;align-content:center;gap:4px;padding:0;height:100%}
-#garage.wide-lab .below nav button{font-size:16px;text-align:left;padding:15px 0 15px 16px;border-radius:0}
-#garage.wide-lab .below nav button[aria-pressed=true]{box-shadow:inset 2px 0 var(--acc)}
-.wide .drawer{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,300px);justify-content:center;gap:clamp(18px,2.6vw,44px)}
-.wide .drawer canvas{height:76px}
-#garage .wide .drawer p{margin:8px 4px 0;font-size:14px;line-height:26px;color:var(--dim)}
 #garage.wide-lab [data-tip]:after{border-color:currentColor;color:inherit;opacity:.55}
 #garage.wide-lab span[data-tip]{text-decoration:none}
 
@@ -354,8 +347,6 @@
 #garage .wide .foot div output{grid-column:1/-1;font:600 28px/1.1 "Segoe UI",Arial;letter-spacing:-.025em}
 #garage .wide .foot div span,#garage .wide .foot div small{font-size:11px;color:#bbc3cd}
 #garage .wide .foot canvas{border-inline:1px solid #dbe6f124;height:56px;box-sizing:border-box}
-#garage .wide .drawer .energy-help{font:600 14px "Segoe UI";color:var(--acc);text-align:center}
-#garage .wide .drawer [data-draw=nozzle]{height:67px;cursor:help}
 #garage .wide .kinds button[aria-pressed=true] span{color:var(--acc)}
 #garage .wide .kinds button[aria-pressed=true] svg{color:var(--ink)}
 #garage .wide .fact output,#garage .wide .figure output{font-family:"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
@@ -369,16 +360,12 @@
 #garage.wide-lab .skins button{width:17px;height:17px}
 #garage .wide .front .dial{margin-top:clamp(10px,4vh,54px)}
 #garage .wide .figure{margin-top:clamp(10px,4vh,54px)}
-#garage .wide .drawer [data-draw=nozzle]{height:76px}
-#garage .wide .drawer .energy-help{line-height:26px;margin-top:8px}
 @media(max-height:740px){#garage .wide .front .dial,#garage .wide .figure{margin-top:9px}}
 
 #garage .wide .front .dial{margin:auto 0!important}
 #garage .wide .front .dial span{top:60%}
 #garage .wide .front .plate{margin-top:6px!important}
 #garage .wide .front .hill{aspect-ratio:320/86}
-#garage .wide .drawer canvas[data-control],#garage .wide .drawer [data-draw=nozzle]{height:calc(var(--low) - 30px)}
-#garage .wide .drawer p,#garage .wide .drawer .energy-help{margin-top:0}
 #garage.wide-lab .wide .kinds button{border-radius:7px;padding:2px 0 6px;background:linear-gradient(#ffffff09,#ffffff03);box-shadow:inset 0 0 0 1px #ffffff0d}
 #garage.wide-lab .wide .kinds button[aria-pressed=true]{background:linear-gradient(#ffffff1c,#ffffff09);box-shadow:inset 0 0 0 1px #ffffff29}
 
@@ -413,19 +400,17 @@
 
 #garage .wide .kinds{gap:6px;margin-top:4px}
 #garage .wide :is(.pods,.floor) .kinds{margin-bottom:4px}
-#garage.wide-lab .wide .kinds button,#garage.wide-lab .below nav button,#garage .wide .trimWing button{
+#garage.wide-lab .wide .kinds button,#garage .wide .trimWing button{
  --edge-tone:color-mix(in srgb,var(--ink) 24%,var(--bg));
  color:var(--ink);background:linear-gradient(color-mix(in srgb,var(--ink) 9%,var(--bg)),var(--bg));
  border:1px solid var(--edge-tone);border-radius:5px;box-shadow:0 2px var(--edge-tone),inset 0 1px #ffffff26;
  transition:transform .1s,box-shadow .1s}
-#garage.wide-lab .wide .kinds button[aria-pressed=true],#garage.wide-lab .below nav button[aria-pressed=true],#garage .wide .trimWing button:active{
+#garage.wide-lab .wide .kinds button[aria-pressed=true],#garage .wide .trimWing button:active{
  color:var(--acc);background:color-mix(in srgb,var(--acc) 7%,var(--bg));box-shadow:inset 0 2px 4px #0002;border-color:color-mix(in srgb,var(--acc) 65%,var(--bg));transform:translateY(2px)}
 #garage.wide-lab .wide .kinds button:after{width:6px;height:6px;left:7px;top:7px;border-radius:50%;background:var(--edge-tone);box-shadow:none}
 #garage.wide-lab .wide .kinds button[aria-pressed=true]:after{background:var(--acc)}
 #garage.wide-lab .wide .kinds button svg{width:83%;margin:auto}
-#garage.wide-lab .wide button:is([data-nudge],[data-wide],[data-drawer]):hover{border-color:var(--acc)}
-#garage .wide .below nav{gap:9px}
-#garage.wide-lab .below nav button{padding:12px 0;text-align:center;font-size:14px}
+#garage.wide-lab .wide button:is([data-nudge],[data-wide]):hover{border-color:var(--acc)}
 #garage .wide .trimWing canvas[data-sketch=plate]{cursor:crosshair}
 #garage .wide .foot div output.worse{color:var(--acc)}
 
@@ -439,4 +424,161 @@
 
 #garage.wide-lab #model-note{display:none}
 #garage.wide-lab .inlet:has(#wind){margin-bottom:10px}
-#garage .wide .drawer [data-draw=response]{margin-top:clamp(10px,1.8vh,19px)}
+
+/* After old cameras: the lens barrel of the rear wing, the double ring knobs, pictures of the part alone on the buttons. */
+#garage .wide .tuner .fact{margin:0;font-size:13px;line-height:26px;color:var(--dim);max-width:none;padding:0}
+#garage .wide .tuner .fact span{color:var(--dim)}
+#garage .wide .tuner .fact output{font-size:17px}
+#garage .wide .key:before{content:"";display:inline-block;width:3px;height:12px;margin-right:7px;border-radius:2px;background:var(--acc);vertical-align:-1px}
+#garage .wide .key.dark:before{background:#f1ede4;box-shadow:0 0 0 1px var(--dim)}
+#garage .wide .tuner{flex:none;margin-top:10px}
+.wide .front{bottom:calc(var(--low) + 40px + var(--side-rise))}
+#garage .wide .rear :is(.figure,.smoke,.tuner){margin-top:auto}
+#garage .wide .twins .dial span{white-space:nowrap;max-width:none}
+#garage .wide .rear .smoke{flex:0 1 228px}
+#garage .wide .tuner canvas{height:auto;aspect-ratio:320/114}
+#garage .wide.basic .tuner .fact:last-child{display:none}
+#garage .wide .trimWing canvas[data-sketch=plate]{cursor:grab}
+#garage.wide-lab .wide :is(.pods,.floor) .kinds svg{position:absolute;inset:14px 8% auto;width:84%;height:calc(100% - 44px);margin:0}
+#garage .wide :is(.pods,.floor) .kinds span{grid-row:2}
+#garage .wide svg .part{fill:color-mix(in srgb,var(--ink) 62%,var(--bg))}
+#garage .wide svg .fence{fill:none;vector-effect:non-scaling-stroke;stroke-linecap:round}
+#garage .wide svg .ground{stroke-width:1.2px;vector-effect:non-scaling-stroke}
+#garage .wide svg .fence{stroke:var(--bg);stroke-width:1.3px}
+#garage .wide [aria-pressed=true] svg .part{fill:var(--acc)}
+
+/* Four numbers above the front wing dials: what the wing does on the left, what the car does on the right. */
+#garage .wide .numbers{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:clamp(6px,1.5vh,16px) 10px;margin-top:clamp(10px,2.2vh,26px)}
+#garage .wide .numbers div{display:grid;gap:1px;align-content:start}
+#garage .wide .numbers div:nth-child(even){padding-left:14px;border-left:1px solid color-mix(in srgb,var(--ink) 18%,var(--bg))}
+#garage .wide .numbers output{font:600 clamp(22px,3.1vh,32px)/1.12 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em;color:var(--ink)}
+#garage .wide .numbers output small{margin-left:4px;font-size:13px;font-weight:500;letter-spacing:0;color:var(--dim)}
+#garage .wide .numbers output.worse{color:var(--acc)}
+#garage .wide .numbers span{font-size:13px;color:var(--dim);white-space:nowrap}
+
+/* Every angle once: the number in the dial, the picture below, two keys. */
+#garage .wide .trimWing div{gap:6px;margin:6px 0 0}
+#garage .wide .trimWing button{flex:1;width:auto;height:28px;border-radius:5px}
+#garage .wide .trimWing canvas[data-sketch=pitch]{cursor:ns-resize}
+
+/* The bar: two coefficients, then the balance. */
+#garage .wide .foot{grid-template-columns:minmax(104px,1fr) minmax(104px,1fr) minmax(0,3.2fr);padding:0 clamp(8px,1.6vw,26px)}
+#garage .wide .foot div{grid-template-columns:auto}
+#garage .wide .foot div output{grid-column:auto}
+#garage .wide .foot canvas{height:48px}
+
+/* One console: springs and dampers, what they do, nitrous or the motor. */
+#garage .wide .below{display:grid;grid-template-columns:minmax(170px,1fr) minmax(0,1.5fr) minmax(max-content,1fr);grid-template-rows:var(--low);align-items:center;gap:clamp(18px,3vw,56px)}
+#garage .wide .below p{margin:0;display:grid;gap:1px;color:var(--dim)}
+#garage .wide .below output{white-space:nowrap;font:600 22px/1.1 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink)}
+#garage .wide .below output small{margin-left:4px;font-size:13px;font-weight:500;color:var(--dim)}
+#garage .wide .below span{font-size:13px;white-space:nowrap}
+#garage .wide .trims{height:100%;display:grid;grid-template-rows:1fr 1fr;gap:4px}
+#garage .wide .trims div{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:14px;min-height:0}
+#garage .wide .trims canvas{height:calc((var(--low) - 4px)/2);width:auto;aspect-ratio:1.02}
+#garage .wide .below figure canvas{min-height:0}
+#garage .wide .below figure{margin:0;min-height:0;display:grid;gap:4px;height:100%;grid-template-rows:minmax(0,1fr) auto}
+#garage .wide .below figcaption{font-size:13px;color:var(--dim);text-align:center}
+#garage .wide .boost{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:20px;justify-self:end}
+#garage .wide .boost canvas{height:var(--low);width:auto;aspect-ratio:1.02}
+#garage .wide .boost output{font-size:clamp(38px,5.4vh,54px);letter-spacing:-.02em}
+#garage .wide .boost output small{font-size:15px;letter-spacing:0}
+
+/* Pressure and flow views: colour scale and wind stand side by side at the right edge of the room. */
+#garage.wide-lab{--tall:clamp(150px,27vh,280px);--mid:calc((100dvh + var(--head) - var(--low) - var(--foot) - 30px)/2)}
+#garage.wide-lab #scale-key,#garage.wide-lab .inlet:has(#wind){position:absolute;top:var(--mid);bottom:auto;transform:translateY(-50%);margin:0;padding:10px 6px;width:auto;height:calc(var(--tall) + 76px);box-sizing:border-box;font:13px "Segoe UI","Microsoft YaHei",sans-serif;color:var(--dim)}
+#garage.wide-lab #scale-key{right:calc(var(--edge) + var(--side) + 126px)}
+#garage.wide-lab .inlet:has(#wind){right:4px;top:calc(var(--mid) - var(--head))}
+#garage.wide-lab .inlet[hidden]{display:none}
+#garage.wide-lab .inlet:has(#wind){display:grid;grid-template-rows:20px var(--tall) 20px;row-gap:8px;justify-items:center;width:98px}
+#garage.wide-lab .inlet:has(#wind)[hidden]{display:none}
+#garage.wide-lab .inlet:has(#wind) output{font-size:14px;color:var(--ink);white-space:nowrap}
+#garage.wide-lab .inlet:has(#wind) span{white-space:nowrap}
+#garage.wide-lab #wind{appearance:none;writing-mode:vertical-lr;direction:rtl;width:26px;height:var(--tall);margin:0;background:none;cursor:ns-resize}
+#garage.wide-lab #wind::-webkit-slider-runnable-track{width:3px;height:100%;margin:auto;border-radius:2px;background:color-mix(in srgb,var(--ink) 34%,var(--bg))}
+#garage.wide-lab #wind::-webkit-slider-thumb{appearance:none;width:26px;height:14px;margin-left:-11.5px;border-radius:4px;border:1px solid color-mix(in srgb,var(--ink) 45%,var(--bg));background:linear-gradient(#17181a 42%,var(--acc) 42% 58%,#17181a 58%);box-shadow:0 2px 5px #0006}
+#garage.wide-lab #legend{display:grid;grid-template:20px var(--tall)/14px 34px;gap:8px 7px}
+#garage.wide-lab #legend>div:first-child{grid-column:1/-1;white-space:nowrap;line-height:20px;display:block}
+#garage.wide-lab #legend i.scale{width:14px;height:100%;margin:0;border-radius:3px}
+#garage.wide-lab #legend .ticks{height:100%;margin:0;color:var(--ink)}
+#garage.wide-lab #legend .ticks span{transform:translateY(50%);left:0}
+#garage.wide-lab #scales{position:absolute;right:100%;top:0;width:230px;background:#0d1013f2;border-radius:8px}
+#garage.wide-lab #scales>div{padding:0}
+#garage.wide-lab #scale-key:is(:hover,:focus-within){background:none;box-shadow:none}
+#garage.wide-lab #scale-key:is(:hover,:focus-within) #scales>div{padding:8px}
+#garage.wide-lab.mapped :is(#scale-key,.inlet:has(#wind)){color:#c4cad0;--ink:#fff;background:#07090be0;border-radius:8px}
+#garage.wide-lab.warm.mapped .lab-screen :is(nav,.inlet:has(#wind),#floor-read),#garage.wide-lab.warm.mapped #scale-key{color:var(--dim);--ink:#24221f;background:color-mix(in srgb,var(--bg) 86%,transparent)}
+#garage.wide-lab.warm.mapped #floor-read :is(span,small){color:var(--dim)}
+#garage.wide-lab.warm.mapped #floor-read output{color:var(--ink)}
+
+/* Proportions. Across: the two sides take 38.2 % of the page, the middle 61.8 %. Keys are golden rectangles, lying for the
+   wings and standing for the parts below. In the middle the bar is 0.382 of the console, and the large knob is 1.618 times
+   the small ones, of which two fill the console from top to bottom. All three columns end on one line. */
+#garage.wide-lab{--gold:1.618;--side:calc((100vw - 2*var(--edge))*.191);--key:calc((var(--side) - 12px)/3);--low:clamp(158px,24.5dvh,236px);--foot:calc(var(--low)*.382);--small:calc((var(--low) - 10px)/2);--part:calc(var(--key)*var(--gold))}
+#garage .wide .front,#garage .wide .rear{bottom:calc(20px + 28px + var(--part) + clamp(14px,2.6vh,30px))}
+#garage .wide .pods,#garage .wide .floor{bottom:20px;height:calc(var(--part) + 32px)}
+#garage .wide :is(.front,.rear) .kinds{height:calc(var(--key)/var(--gold))}
+#garage .wide .foot{bottom:calc(var(--low) + 20px + clamp(10px,1.6vh,18px));height:var(--foot);grid-template-columns:minmax(110px,1fr) minmax(110px,1fr) minmax(0,3.236fr);column-gap:clamp(8px,1.4vw,26px)}
+#garage .wide .foot div output{font-size:clamp(22px,3.1vh,32px)}
+#garage .wide .foot div span{font-size:13px}
+#garage .wide .foot canvas{height:calc(var(--foot) - 14px)}
+#garage .wide .trims{gap:10px}
+#garage .wide .trims canvas{height:var(--small)}
+#garage .wide .boost canvas{height:calc(var(--small)*var(--gold))}
+#garage .wide .below output{font-size:clamp(24px,3.3vh,34px)}
+#garage .wide .boost output{font-size:clamp(39px,5.4vh,55px)}
+#garage .wide .below span,#garage .wide .below figcaption{font-size:14px}
+#garage.wide-lab .lab-screen{bottom:calc(var(--low) + var(--foot) + 44px)}
+#garage .wide .twins .dial canvas{height:min(calc((var(--side) - 10px)/2*.82),21vh)}
+#garage .wide .trimWing canvas{height:min(calc((var(--side) - 10px)/2*.82),19vh)}
+#garage .wide .rear .smoke{flex:0 1 calc(var(--side)*.786);max-height:none}
+#garage .wide .rear .figure{padding-top:8px}
+
+/* T on the whole window: rear tyre on the left, brake on the right, nitrous along the bottom, its numbers in the corner.
+   Across, each side is to the middle as 1 to 1.618. Down, the instruments are to the band below as 1.618 to 1. The disc
+   and the brake fill their zone, everything in the band stands on one line and ends on one line. */
+#garage .whole{display:none}
+#garage#garage.whole-lab{--bg:#060708!important;--ink:#fff!important;--dim:#a2a8ae!important;--acc:#ff7443!important;--go:#ff7443!important;--goink:#0a0b0c!important;--rule:#2b3035!important;
+ --between:clamp(20px,2.6vw,52px);--side:min(calc((100vw - 2*var(--edge) - 2*var(--between))*.2764),calc((100dvh - 172px)*.66));--band:calc((100dvh - var(--head) - 24px)*.345);padding:0}
+#garage.whole-lab .lab-screen:before{content:"";position:fixed;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,var(--bg) 8%,#060708e6 24%,transparent 36%,transparent 64%,#060708e6 76%,var(--bg) 92%),linear-gradient(#060708cc,transparent 14%,transparent 54%,#060708e6 68%,var(--bg) 78%)}
+#garage.whole-lab :is(.wide,.skins,.systems,#save-setup,.lab-form>h2,.pair figcaption,#tank-time,#hint-brakeSensitivity){display:none}
+#garage.whole-lab .whole{display:block}
+#garage#garage.whole-lab .lab-form{display:contents}
+#garage.whole-lab header .language-picker{margin-left:auto}
+#garage.whole-lab .lab-screen{min-height:0}
+#garage.whole-lab header{padding:0;min-height:0}
+#garage.whole-lab header button{font-size:14px}
+#garage.whole-lab h2.whole{flex:none;margin:0;font-size:16px;font-weight:600;line-height:28px;letter-spacing:.06em;color:var(--ink)}
+#garage.whole-lab h2.whole output{margin-left:10px;font:italic 900 20px Arial,sans-serif;letter-spacing:0;color:var(--acc)}
+#garage.whole-lab .bike-control{position:absolute;z-index:3;gap:0;min-height:0}
+#garage.whole-lab .bike-control[data-field="3"]{left:var(--edge);top:var(--head);bottom:24px;width:var(--side);display:grid;grid-template:28px minmax(0,1fr)/100%}
+#garage.whole-lab .bike-control[data-field="4"]{right:var(--edge);top:var(--head);bottom:calc(24px + var(--band));width:var(--side)}
+#garage.whole-lab .bike-control[data-field="5"]{left:calc(var(--edge) + var(--side) + var(--between));right:calc(var(--edge) + var(--side) + var(--between));bottom:24px;height:var(--band);box-sizing:border-box;padding-top:18px;display:grid;grid-template:28px minmax(0,1fr) 46px/minmax(0,1fr)}
+#garage#garage.whole-lab .bike-control .instrument,#garage.whole-lab .pair{border:0;background:none;box-shadow:none;min-height:0;padding:0}
+#garage#garage.whole-lab .instrument:has(:focus-visible){outline:none}
+#garage.whole-lab .disc:has(:focus-visible:not(.pointer-focus)){outline:2px solid #ff875a;outline-offset:3px;border-radius:14px}
+#garage#garage.whole-lab .disc-note{top:0;padding:0 10px;border:1px solid #ffffff30;border-radius:16px;font-size:13px}
+#garage#garage.whole-lab .earned-note{left:0}#garage#garage.whole-lab .disc-note:not(.earned-note){right:0}
+#garage#garage.whole-lab .friction-disc{display:grid;grid-template:minmax(0,1fr) var(--band)/100%}
+#garage.whole-lab .disc-room{height:100%;grid-template:100%/100%;place-items:center}
+#garage.whole-lab .disc{width:min(114cqw,calc(100cqh*600/572))}
+/* The band: one hairline over all three, then the gauges, the light and the numbers. */
+#garage.whole-lab .gauges{width:100%;height:100%;box-sizing:border-box;margin:0;padding:18px 0 0;border-top:1px solid #ffffff24;align-items:center}
+#garage.whole-lab .gauges div{gap:clamp(5px,.9vh,10px)}
+#garage.whole-lab .gauges canvas{width:min(100%,calc((var(--band) - 112px)*1.61))}
+#garage#garage.whole-lab .gauges strong{font-size:clamp(28px,4.4vh,46px)}
+#garage.whole-lab .bike-control[data-field="5"]:before,#garage.whole-lab .tank-facts:before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:#ffffff24}
+#garage#garage.whole-lab .brake-dial{flex:1;justify-content:center;gap:0}
+#garage#garage.whole-lab #brakeSensitivity{flex:0 1 auto;height:auto;width:min(118%,calc((100dvh - var(--head) - var(--band) - 100px)*600/520));aspect-ratio:600/520;margin:-8px -9% 0}
+#garage.whole-lab .brake-dial .reading{width:78%;border:0;padding:0}
+#garage.whole-lab .pair{display:grid;grid-template:minmax(0,1fr)/minmax(0,1.2fr) minmax(0,1fr);gap:var(--between)}
+#garage.whole-lab .pair figure:first-of-type{order:2}
+#garage.whole-lab .adjust{padding:0;align-self:end;width:calc((100% - var(--between))*.5455)}
+#garage.whole-lab .marks{padding-bottom:0}
+#garage.whole-lab .tank-facts{position:fixed;right:var(--edge);bottom:24px;width:var(--side);height:var(--band);box-sizing:border-box;padding-top:18px;display:grid;grid-template:auto auto/1fr 1fr;align-content:center;row-gap:clamp(20px,4.4vh,46px)}
+#garage.whole-lab .tank-facts div{display:grid;gap:4px}
+#garage.whole-lab .tank-facts div:nth-child(even){padding-left:18px;border-left:1px solid #ffffff24}
+#garage.whole-lab .tank-facts output{font:italic 900 clamp(30px,5.2vh,56px)/1.05 Arial,sans-serif;color:#f6f8fa;font-variant-numeric:tabular-nums;white-space:nowrap}
+#garage.whole-lab .tank-facts small{margin-left:6px;font:500 15px "Segoe UI",sans-serif;color:var(--dim)}
+#garage.whole-lab .tank-facts span{font-size:14px;color:var(--dim)}
+#garage#garage.whole-lab #lean-tag{display:grid;left:calc(50% + 13vw);top:26%}
