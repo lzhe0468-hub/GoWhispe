@@ -16,6 +16,10 @@ const TRACKS = {
     beat: 'shadow-beat.mp3', melody: 'shadow-melody.mp3',
     heat: 'shadow-heat.mp3', intro: 'shadow-intro.mp3',
   },
+  winter: {
+    beat: 'winter-beat.mp3', melody: 'winter-melody.mp3',
+    heat: 'winter-heat.mp3', intro: 'winter-intro.mp3',
+  },
   home: {
     main: 'home.mp3',
   },

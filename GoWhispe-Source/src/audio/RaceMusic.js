@@ -2,13 +2,13 @@
 // - suzuka_gp: three seamless stems share one clock (beat, melody, heat) aligned to the start gantry.
 // - shadow (04): v8, rhythm, theme and a speed layer that plays through the whole loop.
 // - apex_gp (02): starts at bar 1, loops from bar 3; its intro rings on past lights out, so the ground never stops dead.
+// - winter (05): a ten-beat pickup, then 40 bars from the drum entrance, wrapping through the opening theme.
 // - home: seamless single-track loop played on the welcome/home screen.
 const songs = {
   apex_gp: { loop: 68, start: 4.25, tail: true, floor: 5000, src: './music/apex_gp.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
   suzuka_gp: { loop: 54.4, src: './music/suzuka_gp.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
-  shadow: { loop: 68, floor: 6000, src: './music/shadow.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
-  // 05 has no song of its own yet and borrows the one of Suzuka.
-  winter: { loop: 54.4, pack: 'suzuka_gp', src: './music/suzuka_gp.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
+  shadow: { loop: 68, padded: true, floor: 6000, src: './music/shadow.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
+  winter: { loop: 68, padded: true, floor: 6000, src: './music/winter.js', stems: ['beat', 'melody', 'heat'], hasIntro: true },
   home: { loop: 70, start: 2, src: './music/home.js' },
 };
 const HEAD = .2;            // loop points sit inside the file, away from the MP3 edges
@@ -54,7 +54,7 @@ export function createRaceMusic(isSoundOn) {
   function preload(track) {
     const song = songs[track];
     if (!song) return null;
-    return loaded[track] ??= loadPack(song.pack ?? track, song.src)
+    return loaded[track] ??= loadPack(track, song.src)
       .then(stems => Promise.all(Object.entries(stems).map(async ([name, b64]) => (
         [name, await new OfflineAudioContext(2, 1, 44100).decodeAudioData(decodeBase64(b64))]
       ))))
@@ -91,6 +91,19 @@ export function createRaceMusic(isSoundOn) {
   }
   const level = () => on && isSoundOn() ? (volume/100)**1.5 : 0;
   const glide = (param, value, time) => param.setTargetAtTime(value, ctx.currentTime, time);
+  // Schedule only actual volume changes. End mute at exactly zero.
+  let lastLevel;
+  function mixVolume(time) {
+    const value = mode === 'home' ? level() * .85 : level();
+    if (lastLevel === value) return;
+    lastLevel = value;
+    const gain = master.gain;
+    const now = ctx.currentTime;
+    if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
+    else gain.cancelScheduledValues(now);
+    if (value === 0) gain.linearRampToValueAtTime(0, now + .03);
+    else glide(gain, value, time);
+  }
   function play(buffer, name, when, loop, offset = 0, start = HEAD) {
     const gain = new GainNode(ctx, { gain: name === 'heat' ? 0 : 1 });
     const node = new AudioBufferSourceNode(ctx, { buffer, loop: Boolean(loop), loopStart: start, loopEnd: start+(loop || 0) });
@@ -107,7 +120,7 @@ export function createRaceMusic(isSoundOn) {
   // Home background music (v5 A): seamless loop on the welcome page.
   async function playHome() {
     wantHome = true;
-    if (mode === 'home') { if (ctx) glide(master.gain, level() * .85, .2); return; }
+    if (mode === 'home') { if (ctx) mixVolume(.2); return; }
     if (ctx) clear(.45);
     const song = songs.home;
     if (!song || !volume || !on) return;
@@ -120,7 +133,7 @@ export function createRaceMusic(isSoundOn) {
     if (id !== ticket || mode !== 'home' || !wantHome) return;
     if (!buffers) { mode = 'off'; activeSong = null; return; }
     filter.frequency.cancelScheduledValues(0); filter.frequency.value = 18000;
-    glide(master.gain, level() * .85, .6);
+    mixVolume(.6);
     startedAt = ctx.currentTime + .01;
     play(buffers.main, 'main', startedAt, song.loop, 0, song.start);
   }
@@ -137,7 +150,7 @@ export function createRaceMusic(isSoundOn) {
     const t0 = ctx.currentTime, buffers = await preload(track);
     if (!buffers || id !== ticket || mode !== 'intro') return;
     filter.frequency.cancelScheduledValues(0); filter.frequency.value = 20000;
-    glide(master.gain, level(), .03);
+    mixVolume(.03);
     // If decoding took a moment, skip ahead to stay with the lamps.
     if (song.hasIntro && buffers.intro) play(buffers.intro, 'intro', 0, 0, ctx.currentTime-t0);
   }
@@ -152,8 +165,8 @@ export function createRaceMusic(isSoundOn) {
     mode = 'race';
     activeSong = track;
     startedAt = ctx.currentTime+.01;
-    glide(master.gain, level(), .12);
-    for (const name of song.stems) play(buffers[name], name, startedAt, song.loop, track === 'shadow' ? HEAD : 0, song.start);
+    mixVolume(.12);
+    for (const name of song.stems) play(buffers[name], name, startedAt, song.loop, song.padded ? HEAD : 0, song.start);
     sources.push(...ringing);
   }
   function stop() {
@@ -162,7 +175,7 @@ export function createRaceMusic(isSoundOn) {
   }
   function update(state) {
     if (!ctx || mode === 'off') return;
-    glide(master.gain, mode === 'home' ? level() * .85 : level(), .05);
+    mixVolume(.05);
     if (mode !== 'race' || !state) return;
     const mix = mixFor(state);
     for (const name of songs[activeSong].stems) {
@@ -178,12 +191,12 @@ export function createRaceMusic(isSoundOn) {
     volume = Math.round(clamp(v/100)*100);
     try { localStorage.setItem(key, String(volume)); } catch {}
     if (volume && on && wantHome && mode === 'off') playHome();
-    if (ctx && mode !== 'off') glide(master.gain, mode === 'home' ? level() * .85 : level(), .05);
+    if (ctx && mode !== 'off') mixVolume(.05);
   }
   function setOn(v) {
     on = v;
     try { localStorage.setItem(switchKey, v ? '1' : '0'); } catch {}
-    if (ctx && mode !== 'off') glide(master.gain, mode === 'home' ? level() * .85 : level(), .05);
+    if (ctx && mode !== 'off') mixVolume(.05);
     if (v && wantHome && mode === 'off') playHome();
   }
   return { setOn, get on() { return on; }, preload, playHome, arm, drop, stop, update, setVolume, get volume() { return volume; },

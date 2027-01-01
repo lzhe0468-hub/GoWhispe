@@ -513,7 +513,6 @@ async function initApp() {
     desk: 4185040,
     room: 4537988,
   };
-  let audioPreloadProgress = 0.0;
   let isCircuitReady = isScreenshotMode;
   let pendingRaceStartAfterWarmup = false;
   let onCircuitWarmupProgressCallback = null;
@@ -872,15 +871,11 @@ async function initApp() {
     });
   }
 
-  const audioSynth = createWebAudioSynth({ useRecordedAudio: !isStandalone });
+  const audioSynth = createWebAudioSynth();
   const music = createRaceMusic(() => !audioSynth.isMuted());
   options.bindSound('set-music', music);
   options.bindSound('set-effects', effectsChannel(audioSynth));
   if (!isStandalone) {
-    audioSynth.preload().finally(() => {
-      audioPreloadProgress = 1.0;
-      notifyWarmupProgress();
-    });
     checkAndLoadGlbModels();
     glbPollInterval = setInterval(checkAndLoadGlbModels, 10000);
 
@@ -938,6 +933,7 @@ async function initApp() {
       hideFinishOverlay();
       hideLapSplit();
       physics.setBasic(basic);
+      nitroHUD.refreshMode();
       keepGrid();
       ghost.select(recordId(),physics.state);
       showLevel();
@@ -981,9 +977,7 @@ async function initApp() {
   if (physics.onRailImpact) {
     physics.onRailImpact((severity = 0.7) => {
       testLog.hit(); // test log
-      if (audioSynth.playRailImpact) {
-        audioSynth.playRailImpact(severity);
-      }
+      audioSynth.playRailImpact(severity);
       camShakeTimer = 0.18;
       camShakeIntensity = THREE.MathUtils.clamp(severity, 0.35, 1.0);
     });
@@ -1194,6 +1188,7 @@ async function initApp() {
   const iconSoundOn = document.getElementById('icon-sound-on');
   const iconSoundOff = document.getElementById('icon-sound-off');
   function updateAudioButtonUI(on) {
+    music.update();
     const enabled = Boolean(on);
     if (btnAudio) btnAudio.classList.toggle('autopilot-active', enabled);
     if (txtAudio)
@@ -1886,6 +1881,7 @@ async function initApp() {
     physics.setAutopilot(false);
     const btnAutoText = document.getElementById('autopilot-btn-text');
     if (btnAutoText) btnAutoText.textContent = 'Manual WASD Racing';
+    audioSynth.reset();
     physics.resetToStart();
     physics.state.countdownLocked = true;
     physics.state.raceClockActive = false;
@@ -1985,9 +1981,8 @@ async function initApp() {
     }
 
     const weightedFraction =
-      glbDownloadProgress.desk * 0.46 +
-      glbDownloadProgress.room * 0.46 +
-      audioPreloadProgress * 0.08;
+      glbDownloadProgress.desk * 0.5 +
+      glbDownloadProgress.room * 0.5;
     const pct = Math.max(8, Math.min(99, Math.round(weightedFraction * 100)));
 
     btnWelcomeStart.classList.add('is-warming-up');
@@ -2192,6 +2187,8 @@ async function initApp() {
   function hideWelcomeDialog() {
     if (elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden')) {
       elWelcomeOverlay.classList.add('hidden');
+      // Keyboard, touch and autopilot can all leave the home screen.
+      if (!audioSynth.isMuted()) audioSynth.setEnabled(true);
       audioSynth.setMenu(false);
       music.stop();
     }
@@ -2217,11 +2214,9 @@ async function initApp() {
   }
 
   function dismissWelcomeAndStartRace() {
+    // Warmup may finish outside the user gesture that allows audio playback.
+    if (holding && !audioSynth.isMuted() && !audioSynth.isEnabled()) audioSynth.setEnabled(true);
     if (holding) { pendingRaceStartAfterWarmup = true; updateWelcomeWarmupUI(); return; }
-    if (!audioSynth.isMuted() && !audioSynth.isEnabled()) {
-      const on = audioSynth.setEnabled(true);
-      updateAudioButtonUI(on);
-    }
     if (!isCircuitReady) {
       warmUpSceneOnGpu();
       isCircuitReady = true;
@@ -2441,6 +2436,7 @@ async function initApp() {
   }
   function hold(id) {
     if (isScreenshotMode || id === 'coaster') return;
+    audioSynth.reset();
     const ticket = holding = {};
     compilePlace(id).then(() => { if (holding === ticket) { holding = null; placeReady(); } });
   }
@@ -2516,6 +2512,7 @@ async function initApp() {
     cancelF1StartCountdown();
     hideFinishOverlay();
     hideLapSplit();
+    audioSynth.reset();
     physics.setTrack(activeSplineData, activeCoaster.roadGeo);
     keepGrid();
     if (elWelcomeOverlay && !elWelcomeOverlay.classList.contains('hidden')) {
@@ -2564,7 +2561,7 @@ async function initApp() {
   syncTrackSelectorUI(activeTrackId);
   onLanguageChange(()=>{
     syncTrackSelectorUI(activeTrackId);
-    updateAudioButtonUI(audioSynth.isEnabled());
+    updateAudioButtonUI(!audioSynth.isMuted());
   });
 
   window.addEventListener('keydown', (e) => {

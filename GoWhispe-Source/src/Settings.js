@@ -49,7 +49,9 @@ export function installSettings() {
       const show = () => {
         button.setAttribute('aria-checked', String(channel.on));
         row.classList.toggle('off', !channel.on);
-        slider.value = channel.volume; out.textContent = channel.volume;
+        slider.value = channel.volume;
+        out.textContent = channel.volume + '%';
+        slider.setAttribute('aria-valuetext', out.textContent);
       };
       button.onclick = () => { channel.setOn(!channel.on); show(); };
       // Moving the slider of a silent channel means it should be heard.
@@ -67,5 +69,5 @@ export function effectsChannel(synth) {
   const apply = () => synth.setLevel(on ? (volume / 100) ** 1.5 : 0);
   const change = () => { save(key, JSON.stringify({ on, volume })); apply(); };
   apply();
-  return { get on() { return on; }, get volume() { return volume; }, setOn(v) { on = v; change(); }, setVolume(v) { volume = v; change(); } };
+  return { get on() { return on; }, get volume() { return volume; }, setOn(v) { on = v; change(); }, setVolume(v) { volume = Math.max(0, Math.min(100, Math.round(v))); change(); } };
 }

@@ -7,6 +7,12 @@ import RAPIER from '@dimforge/rapier3d-compat';
 
 const TAIL_LENGTH = 0.0042; // from the middle of G or H to the end of the tail, in desk metres
 
+// H only. A reference-speed stop with no other losses returns half a pack.
+function brakeEnergy(before,after,brakeDelta,reference) {
+  const dv=Math.max(0,Math.min(before-after,brakeDelta));
+  return .5*dv*(before+after)/(reference*reference);
+}
+
 /**
  * Initializes the @dimforge/rapier3d-compat 3D Physics World with colliders for the
  * oak desk, 8 monuments, and 720-sample coaster trimesh, paired with a 60FPS
@@ -660,7 +666,9 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     // Match the warning and the simulated rider to the tyre, even outside a drift.
     if (bike(state.setup.car)) margin *= Math.sqrt(rearTyre(state.setup).grip);
     const lead = reaction * Math.abs(state.speed); // distance covered before the driver reacts
-    const reach = brakingDistance(car, car.top) + 0.02 + lead;
+    // A hybrid can enter the braking zone above the unassisted top speed.
+    const approach = state.setup.car===3 ? Math.max(car.top,state.speed) : car.top;
+    const reach = brakingDistance(car, approach) + 0.02 + lead;
     let best = Infinity;
     for (let d = 0; d <= reach; d += 0.008) {
       const at = sampleTrackAtArcLength(state.s + d, _aheadOut);
@@ -788,6 +796,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     state.throttle = throttle;
     // The brake builds up while the key is held, so a tap only trims the speed. T uses this in both modes.
     const travel = two ? brakeTravel(setup) : PEDAL;
+    const previousPedal = state.pedal;
     state.pedal = throttle < 0 ? Math.min(1, state.pedal + clampedDt / travel) : 0;
     state.spraying = nitroHeld && !isAiCruise && !state.countdownLocked && !state.raceFinished &&
       throttle>0 && state.nitro>0 && state.speed>=0;
@@ -806,6 +815,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     const assist = two && basic && throttle > 0 && !isAiCruise ? safeSpeed(.97 * Math.sqrt(hold / tyreGrip)) : Infinity;
     const air = car.air * v * v;
     const slopePull = -frame.slope * 0.09 * pace * pace;
+    let recovered = 0;
     if (old) {
       state.speed = isAiCruise
         ? basicAutoSpeed(state, frame, old, clampedDt, totalLength, (d) => sampleTrackAtArcLength(state.s + d, _nextSampleOut).signedCurvature)
@@ -830,6 +840,16 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
         : (Math.min(car.launch, car.power / Math.max(v, 1e-3)) + extra * pace * pace) * (state.recover > 0 ? 0.2 : 1);
       const next = state.speed + (drive - Math.sign(state.speed) * air + slopePull) * clampedDt;
       state.speed = state.speed >= 0 ? Math.max(0, next) : next; // no rolling back with W held
+    } else if (hybrid && throttle < 0 && initialSpeed > .004) {
+      // Integrate brake work during the pedal ramp. Keep air, slope and tyre scrub out of the battery.
+      const steps = Math.ceil(240 * clampedDt), h = clampedDt / (steps || 1);
+      for (let i=0; i<steps && state.speed>0; i++) {
+        const speed = state.speed;
+        const pedal = Math.min(1, previousPedal + (i+.5)*h/travel);
+        const brake = brakeForce(brakingCar,speed)*pedal;
+        state.speed = Math.max(0,speed-(brake+car.air*speed*speed-slopePull)*h);
+        recovered += brakeEnergy(speed,state.speed,brake*h,car.base);
+      }
     } else if (throttle < 0) {
       // S brakes first, then reverses gently.
       state.speed = state.speed > 0.004
@@ -841,19 +861,13 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       state.speed = v < 0.002 ? 0 : rolled + (v > 0.02 ? slopePull * clampedDt : 0);
     }
 
-    // Capture only a forward brake event, before corner scrub or collision resolution.
-    // The normalized kinetic energy drop is capped by the service brake contribution.
     state.regenerating=false;
-    if (hybrid && throttle<0 && !isAiCruise && !state.countdownLocked && !state.raceFinished &&
-        initialSpeed>(old ? .01 : .004) && state.nitro<1) {
-      const after=Math.max(0,state.speed);
-      const brakeDelta=(old ? 1.35 : brakeForce(brakingCar,v)*state.pedal)*clampedDt;
-      const dv=Math.max(0,Math.min(initialSpeed-after,brakeDelta));
-      const reference=old ? old.top : car.base;
-      // Arcade calibration: a full stop from reference speed recovers up to half a pack.
-      const gain=.5*dv*(initialSpeed+after)/(reference*reference);
-      state.nitro=Math.min(1,state.nitro+gain);
-      state.regenerating=gain>0;
+    if (hybrid && throttle<0 && !isAiCruise && !state.countdownLocked && !state.raceFinished && state.nitro<1) {
+      // Basic's reference is the stock speed for the track, independent of the fitted wings.
+      if (old && initialSpeed>.01)
+        recovered = brakeEnergy(initialSpeed,Math.max(0,state.speed),1.35*clampedDt,old.top/setup.basic.top);
+      state.nitro=Math.min(1,state.nitro+recovered);
+      state.regenerating=recovered>0;
     }
 
     // W + brake stops the car but never reverses it.

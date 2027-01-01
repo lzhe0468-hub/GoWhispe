@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {tune} from '../src/physics/Setup.js';
+import {floorFlow} from '../src/physics/Floor.js';
+import {performance,cornerSpeed,overLimit} from '../src/physics/Cars.js';
+import {modeKit,tune} from '../src/physics/Setup.js';
 import {createKartPhysicsController} from '../src/physics/KartPhysicsController.js';
 import {buildCoasterTrack} from '../src/scene/CoasterTrackBuilder.js';
 globalThis.document={createElement:()=>({getContext:()=>new Proxy({}, {get:(o,k)=>k in o?o[k]:String(k).endsWith('ImageData')?(...args)=>({data:new Uint8ClampedArray(4*args.at(-2)*args.at(-1))}):String(k).includes('Gradient')?()=>({addColorStop(){}}):()=>{}})})};
@@ -64,4 +66,35 @@ for(const basic of [true,false]){
     assert.equal(s.nitro,.2);
   }
 }
-console.log('PASS H hybrid');
+// Equal brake time at different render rates, including the ramp and full braking.
+for(const duration of [.1,.3]){
+  const runs=[30,60,120,240].map(hz=>{
+    start(false);s.speed=.235;game.setBrakeHeld(true);
+    for(let i=0;i<duration*hz;i++)game.stepPhysics(1/hz);
+    return [s.speed,s.nitro];
+  });
+  for(const [v,q] of runs){
+    assert(q>0 && Math.abs(q-runs[0][1])<.0002);
+    assert(Math.abs(v-runs[0][0])<.0001);
+  }
+}
+for(const wing of [0,8,20]){
+  start(true);s.setup=tune({car:3,wing});s.speed=.14;game.setBrakeHeld(true);step(4);
+  assert(Math.abs(s.nitro-.224823)<.0001);
+}
+for(const car of [1,3]){
+  const custom=tune({car,plate:12,pitch:0});
+  assert.equal(floorFlow(modeKit(custom,true)).suction,floorFlow(tune({car})).suction);
+  assert.equal(modeKit(custom,false),custom);
+  assert.notEqual(floorFlow(custom).suction,floorFlow(modeKit(custom,true)).suction);
+  for(const nose of [0,1,2])for(const tail of [0,1,2])for(const floor of [0,1,2])
+    for(const pod of [0,1,2])for(const wing of [0,8,12,17,20])
+      for(const pitch of [0,6,12])for(const plate of [0,5,12]){
+        const kit=tune({car,nose,tail,floor,pod,wing,pitch,plate}), c=performance(kit);
+        assert([kit.cd,kit.load,kit.grip,c.top,c.brake].every(x=>x>0&&Number.isFinite(x)));
+        assert(Math.abs(c.power-c.air*c.top**3)<1e-10);
+        const turn=10, limit=cornerSpeed(c,turn);
+        assert(Math.abs(overLimit(c,limit,turn))<1e-10);
+      }
+}
+console.log('PASS H hybrid and G/H aero');

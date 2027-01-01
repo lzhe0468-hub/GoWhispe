@@ -44,6 +44,7 @@ const hybrid=race({car:3,shot:120},{nitro:true});
 assert(hybrid.every(l=>l.hybrid)&&hybrid[1].nitro>0);
 assert.equal(compareKits(hybrid)[0].n,2);
 assert.equal(compareKits(hybrid.map(l=>({...l,hybrid:false}))).length,0);
+assert.equal(compareKits(hybrid.map(l=>({...l,regen:undefined}))).length,0);
 assert.equal(kitText(hybrid[0].kit,true),'Motor output 120%');
 
 // Grouping: flying laps only, stock is the reference, one changed part reads as one item.
@@ -114,7 +115,8 @@ assert(calm.every(l=>l.scale===8&&l.rescue>=0&&l.rescue<=l.lift+.1&&(l.level===n
 assert(!('slides' in stock[0])&&!('rearFriction' in stock[0].kit),'the other cars are logged as before');
 console.log('T',sets.map(r=>[kitText(r.kit),+r.best.toFixed(2),+r.avg_slide.toFixed(2),+r.avg_drop.toFixed(1),+r.avg_full.toFixed(2),r.avg_gap]));
 game.setBasic(true);
-const basic=race({floor:2},{lift:false});
+const basic=race({floor:2,pitch:12,plate:0},{lift:false});
+assert(basic.every(l=>l.kit.pitch===6 && l.kit.plate===5));
 assert(basic[1].mode==='basic'&&basic[1].load===.562&&basic[1].top<200);
 game.world.free();
 console.log('PASS lap log: 3 laps per race, throttle, rail, nitrous, no AI laps, kits compared',rows.map(r=>[r.best,r.gap]));

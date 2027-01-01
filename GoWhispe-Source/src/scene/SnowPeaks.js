@@ -215,7 +215,11 @@ export function buildSnowPeaks(track, letters, galaxy) {
     day=mix(day,gold,lit);
     col=mix(night,day,smoothstep(0.,.35,dawn));
     float away=length(world.xz-cameraPosition.xz);
-    col=mix(col,haze(ray),clamp((1.-exp(-max(0.,away-1.4)*.17))*(1.-smoothstep(.05,1.,height)*.74),0.,1.));
+    // Distance in metres. Keep the near spurs crisp and preserve sunlit crests.
+    float depthFade = 1. - exp(-max(0., away - 1.25) * .32);
+    float density = mix(1., .62, smoothstep(.05, 1.2, height));
+    vec3 air = mix(haze(ray), vec3(.23,.34,.53), .32 * (1. - dawn));
+    col = mix(col, air, depthFade * density * (1. - .62 * lit * dawn));
   `, { side: T.DoubleSide });
 
   // Sea of clouds: a rolling sheet, brighter on its crests.

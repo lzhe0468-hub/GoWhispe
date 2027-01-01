@@ -121,6 +121,12 @@ function poseNose(node,name,pitch,plate){
     if(end)end.rotation.y=sign*plate*Math.PI/180;
   }
 }
+// Hidden Pro angles must not alter the Basic model, floor map or lap comparison.
+export function modeKit(setup,basic){
+  return basic && openWheel(setup.car)
+    ? {...setup,pitch:stock.pitch,plate:stock.plate,air:undefined}
+    : setup;
+}
 export function fitAero(root, setup){
   const formula=root.getObjectByName('GW-01'), prototype=root.getObjectByName('GW-02'), hybrid=root.getObjectByName('GW-03'), shark=root.getObjectByName('GW-04'), cocoon=root.getObjectByName('GW-05');
   if(formula||prototype||hybrid||shark||cocoon){

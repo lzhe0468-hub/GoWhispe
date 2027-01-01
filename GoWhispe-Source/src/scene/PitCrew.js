@@ -59,11 +59,12 @@ export function pitCrew(set, back, lit) {
     return hand;
   }
   const first = robot('armA-', -.42, .74, .15); wheel(first, 0, 0, .085, Math.PI/2, 0, 0);
-  const second = robot('armB-', 1.62, .52, -.75); pipe(second, orange, 0, 0, .06, .024, .10, Math.PI/2); pipe(second, alloy, 0, 0, .135, .016, .06, Math.PI/2);
+  // Stand clear of the right desk, chair and floor hose. Sweep across the front of the station.
+  const second = robot('armB-', 1.51, 1.76, -1.59); pipe(second, orange, 0, 0, .06, .024, .10, Math.PI/2); pipe(second, alloy, 0, 0, .135, .016, .06, Math.PI/2);
 
   // Slow, with a rest at each end of the way, the way such arms wait for the next job.
   const joints = [], ids = ['spin', 'shoulder', 'elbow', 'wrist', 'hand'];
-  const POSES = { 'armA-': [[-.55, .22, .10, .35, 0], [.62, .60, -.18, .10, 1.2], [.25, .05, .62, -.35, 2.4], [-.9, .42, .22, .12, .6]], 'armB-': [[.35, .30, .20, .2, 0], [-.5, .12, .55, -.1, 0], [.05, .62, -.10, .25, 3.1]] };
+  const POSES = { 'armA-': [[-.55, .22, .10, .35, 0], [.62, .60, -.18, .10, 1.2], [.25, .05, .62, -.35, 2.4], [-.9, .42, .22, .12, .6]], 'armB-': [[.16, -.22, .19, .13, 0], [-.15, -.09, .15, -.1, 0], [.03, -.33, .12, .18, 3.1]] };
   const smooth = x => x*x*x*(x*(6*x-15)+10);
   return {
     // roots: the set and its mirror image

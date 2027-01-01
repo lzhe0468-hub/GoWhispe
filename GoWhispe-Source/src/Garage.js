@@ -2,7 +2,7 @@ import { drawFriction, bindFriction, drawFlow, bindFlow, drawJet, drawGauge, dra
 import { BEND, widest, sprayPoint, launch, topSpeed } from './physics/Preview.js';
 import {explain} from './AeroLesson.js';
 import { t, bindLabels, languagePicker, onLanguageChange } from './i18n.js';
-import {fields, stock, tune, fromSaved, parts, bike, fitAero, suspension, openWheel} from './physics/Setup.js';
+import {fields, stock, tune, modeKit, fromSaved, parts, bike, fitAero, suspension, openWheel} from './physics/Setup.js';
 import {floorFlow} from './physics/Floor.js';
 import {windTunnel} from './scene/WindTunnel.js';
 import {ramps,rampCss,ranges} from './scene/Ramps.js';
@@ -43,8 +43,9 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   try { saved=tune(JSON.parse(localStorage.getItem(key))); } catch {}
   function apply(){
     physics.state.setup=saved;
-    fitAero(kart.kartRoot,saved);
-    showcase.fitAero(saved);
+    const visible=modeKit(saved,physics.state.basic);
+    fitAero(kart.kartRoot,visible);
+    showcase.fitAero(visible);
     document.dispatchEvent(new Event('homechange'));
   }
   saved.car=1;
@@ -113,8 +114,10 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
             <button class="disc-note" data-tip="try">Try</button>
             <div class="disc-room"><div class="disc">
               <canvas id="rearFriction" width="600" height="572" tabindex="0" role="slider" aria-label="Rear friction" aria-valuemin="80" aria-valuemax="150" aria-valuenow="100"></canvas>
+              <div class="charge-line"><b>N₂O</b><span>Charge rate</span><output id="charge-rate" data-live></output></div>
             </div></div>
-            <div class="gauges">${[['hold','Grip in bends'],['lost','Speed lost']].map(([k,name])=>`<div><canvas id="gauge-${k}" width="300" height="186" aria-hidden="true"></canvas><strong id="trade-${k}"></strong><span data-tip="${k}">${name}</span></div>`).join('')}</div>
+            <div class="gauges">
+              ${[['hold','Grip in bends'],['lost','Speed lost']].map(([k,name])=>`<div><canvas id="gauge-${k}" width="300" height="186" aria-hidden="true"></canvas><strong id="trade-${k}"></strong><span data-tip="${k}">${name}</span></div>`).join('')}</div>
           </div>
         </section>
         <section data-field="4" class="bike-control"><h2 class="whole">Brake sensitivity</h2>
@@ -261,7 +264,9 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
   }
   function showDisc(){
     const earned=v=>rearTyre({rearFriction:v}).charge/rearTyre({rearFriction:100}).charge;
-    drawFriction(friction,draft.rearFriction,discAt,['Slip','Grip','Drag'].map(k=>t(k)),{ratio:earned(Math.round(discAt)),figure:percent(earned(draft.rearFriction)),unit:'N₂O'});
+    const ratio=earned(draft.rearFriction);
+    get('charge-rate').textContent=Math.round(100*ratio)+'%';
+    drawFriction(friction,draft.rearFriction,discAt,['Slip','Grip','Drag'].map(k=>t(k)),{ratio:earned(Math.round(discAt)),figure:percent(ratio),unit:'N₂O'});
   }
   const dial=get('brakeSensitivity');
   for(const slider of panel.querySelectorAll('input[type=range]')){
@@ -325,8 +330,10 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     draft=tune({...draft,shot:+e.target.value});
     showHandling();
   };
+  let labKit;
   function refresh(){
-    const shown=peek??draft;
+    const shown=modeKit(peek??draft,physics.state.basic);
+    labKit=shown;
     const own={2:[['Front splitter',['Short','Sport','Flicks']],['Side skirts',['Slim','Standard','Flared']],['Ducktail',['Low','Sport','Raised']]],
       4:[['Front splitter',['Short','Sport','Flicks']],['Side skirts',['Slim','Standard','Flared']],['Rear wing',['Tail lip','Low wing','Swan neck']]]}[draft.car];
     panel.querySelectorAll('.aero-kit:not(.drift-kit) > div').forEach((row,i)=>{
@@ -522,7 +529,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
       discAt=draft.rearFriction-(Math.abs(left)<.04?0:left);
       showDisc();
     }
-    draw(renderer,viewport.getBoundingClientRect(),time,mode,peek??draft,wind,azimuth,elevation,+get('qcut').value,scale,physics.state.basic?(peek??draft).basic:peek??draft,section===3?-rearTyre(draft).lean:0,opacity,wide?lab.look():whole?lookAtBike():null);
+    draw(renderer,viewport.getBoundingClientRect(),time,mode,labKit,wind,azimuth,elevation,+get('qcut').value,scale,physics.state.basic?(peek??draft).basic:peek??draft,section===3?-rearTyre(draft).lean:0,opacity,wide?lab.look():whole?lookAtBike():null);
     return true;
   };
   // T: what the last slide earned, shown beside the bottle for a moment.
@@ -547,5 +554,6 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     meter.hidden=s.autopilot||s.raceFinished;
   };
   update.selectCar=selectCar;
+  update.refreshMode=apply;
   return update;
 }

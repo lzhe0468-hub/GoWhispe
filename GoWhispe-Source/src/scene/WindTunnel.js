@@ -451,7 +451,7 @@ export function windTunnel(root, environment){
     camera.updateProjectionMatrix();
     if(look){
       // One scale for both directions, so that the car fills the free room and the plane runs on to every edge.
-      const {left,right,top,bottom}=look.room,scale=(settings.car===5?1.42:1)*Math.min((right-left)/(2*(mode===1?1.95:mode===2?2.68:1.48)),(bottom-top)/(2*(mode===1?.86:.78)));
+      const {left,right,top,bottom}=look.room,scale=(settings.car===5?1.66:1)*Math.min((right-left)/(2*(mode===1?1.95:mode===2?2.68:1.48)),(bottom-top)/(2*(mode===1?.86:.78)));
       const cx=(left+right)/2-rect.left,cy=(top+bottom)/2-rect.top;
       camera.left=-cx/scale;camera.right=(rect.width-cx)/scale;camera.top=cy/scale;camera.bottom=-(rect.height-cy)/scale;
       camera.updateProjectionMatrix();

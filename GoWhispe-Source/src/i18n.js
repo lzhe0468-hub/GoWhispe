@@ -6,7 +6,7 @@ const zh = {
   "Full view":"赛道全貌","T10-16 Old Quarter":"T10-16 老城区","T9 Sunset Hairpin":"T9 日落发卡","Switchback and T6-8":"T6-8 回头弯","T5 Spiral Descent":"T5 螺旋下降","T1-4 Gate Square":"T1-4 城门广场","Stand climb":"支架爬坡","Cat helix":"橘猫螺旋","Mic underpass":"麦克风地道","Lamp corkscrew":"台灯螺旋","Mouse mat curve":"鼠标垫弯","T1 hairpin climb":"T1 发卡爬坡","S-chicane":"S 形连续弯","Stupa carousel":"佛塔环弯","Parabolica overpass":"大抛物线立交","Spoon hairpin":"勺子发卡","T1-7 Esses":"T1-7 S 弯群","T8-11 Degner":"T8-11 德格纳","T12-14 Spoon":"T12-14 勺子弯","130R crossover":"130R 立交","T16-18 Chicane":"T16-18 减速弯","Never":"关闭","See the whole circuit from a drone":"用无人机看整条赛道","Drag to look around · wheel to zoom":"拖动转视角 · 滚轮拉近","Surprise scene":"彩蛋场景","Start":"起点","All circuits":"全部赛道","GOLDEN PEAKS":"日照金山","By chance: one race in five. Only the scenery changes, not the driving. Full view on the home page shows each one at once.":"随机：约五场里出现一场。只改变画面，不影响驾驶。首页的「赛道全貌」里可以直接切换查看。",
   "AFTERFALL":"终末纪元","GULF STORM":"海湾风暴","NATIONAL DAY":"国庆之夜","Normal":"正常","Always on":"固定开启",
   
-  "Slip":"打滑","Longer":"更久","Stronger":"更猛","s to empty":"秒喷完","One bottle per race · Hold W + Shift":"每场一罐 · 按住 W + Shift","Drag":"减速","Try":"试","Grip in bends":"弯里抓地","Speed lost":"漂移掉速","Earned":"蓄氮","Leans up to":"最多压到",
+  "Slip":"打滑","Longer":"更久","Stronger":"更猛","s to empty":"秒喷完","One bottle per race · Hold W + Shift":"每场一罐 · 按住 W + Shift","Drag":"减速","Try":"试","Grip in bends":"弯里抓地","Speed lost":"漂移掉速","Charge rate":"蓄氮效率","Earned":"蓄氮","Leans up to":"最多压到",
   "Tank full":"已满","Bend · spray from":"弯道 · 开喷点","Straight · 0–100":"直道 · 0–100","Gentle":"柔和","Sharp":"灵敏","Fierce":"猛烈","Full tank":"满罐时长",
   "SUN CHASER":"协和逐日","Rear friction":"后轮摩擦","Brake sensitivity":"刹车灵敏度","Handling":"操控",
   "Full pressure":"刹车满压","Stock 100%":"原厂 100%",
@@ -23,6 +23,7 @@ const zh = {
   "Drift · T, Pro":"漂移（T，进阶）","Drift · T, Basic":"漂移（T，基础）","Small angle, keeps its speed. Earns nitrous slowly.":"角度小，不掉速，氮气攒得慢。","A bit of everything.":"各方面都适中。","Wide angle, costs speed. Earns nitrous fast.":"角度大，掉速多，氮气攒得快。","Tap Space in Pro or Enter in Basic, then steer into the bend. Hold to stay sideways, let go to straighten up. A clean finish fills the nitrous.":"按一下漂移键（进阶用空格，基础用回车），再往弯里打方向，车尾就会滑出去。按住保持漂移，松开回正。干净地收住，氮气就会增加；撞到护栏则没有。","{n} s from a full tank · Drifting refills it · Hold W + Shift":"满罐可喷 {n} 秒 · 漂移可以补充 · 按住 W + Shift",
   "Controls": "操作设置",
   "Settings": "设置", "Driving": "驾驶", "Sound": "声音", "Interface": "界面", "Keys": "按键说明",
+  "Sound Effects (SFX)": "音效", "Background Music (BGM)": "背景音乐",
   "Sound effects": "音效", "Music volume": "音乐音量", "Sound effects volume": "音效音量",
   "Surprises": "彩蛋", "By chance": "随机", 
   
@@ -32,7 +33,7 @@ const zh = {
   "Restart": "重新发车",
   "Garage":"车库","Laboratory":"实验室","Coming soon":"待开放","Factory":"原厂",
   "Livery":"涂装","Best lap":"最佳圈速","Drag Cd":"风阻 Cd","Downforce −Cl":"下压力 −Cl","Wheel style":"轮毂样式","Wheel color":"轮毂颜色","Caliper color":"卡钳颜色",
-  "Carbon Drift":"碳刃","Rosso Whisper":"绯语","Ion black":"青焰黑","Rosso 01":"竞速红白","Graphite cheetah":"石墨猎豹","Sandstorm copper":"沙暴铜","Violet phantom":"紫金幻影","NINJAGO LEGENDS":"NINJAGO LEGENDS",
+  "Carbon Drift":"碳刃","Rosso Whisper":"绯语","Ion black":"青焰黑","Rosso 01":"竞速红白","Graphite cheetah":"石墨猎豹","Sandstorm copper":"沙暴铜","Violet phantom":"紫金幻影","STELLAR VECTOR":"星箭","NINJAGO LEGENDS":"NINJAGO LEGENDS",
   "Cyclone":"旋风","Starburst":"星芒","Lattice":"编织","Halo disc":"光环碟","Vortex":"涡流","Lace":"蕾丝网","Crown":"皇冠","Blossom":"花瓣","Aero fins":"半封闭风刃",
   "Violet gold":"紫金","Black gold":"黑金","Sunset":"落日橙","Bronze":"古铜","Black red":"黑红","Champagne":"香槟","Orange":"亮橙","Cobalt":"钴蓝","Lime":"荧光绿","Ice":"冰银","Carbon":"碳黑","Gold":"金黄","Scarlet":"猩红","Turquoise":"青绿",
   "Side view":"侧视","Perspective":"斜视","Wheel":"轮毂","Caliper":"卡钳","Rear wheel cover":"后轮罩","Light ring":"灯圈","Closed":"封闭","Open":"开放",

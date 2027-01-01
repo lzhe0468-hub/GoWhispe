@@ -561,15 +561,13 @@
 #garage#garage.whole-lab .earned-note{left:0}#garage#garage.whole-lab .disc-note:not(.earned-note){right:0}
 #garage#garage.whole-lab .friction-disc{display:grid;grid-template:minmax(0,1fr) var(--band)/100%}
 #garage.whole-lab .disc-room{height:100%;grid-template:100%/100%;place-items:center}
-#garage.whole-lab .disc{width:min(114cqw,calc(100cqh*600/572))}
-/* The band: one hairline over all three, then the gauges, the light and the numbers. */
-#garage.whole-lab .gauges{width:100%;height:100%;box-sizing:border-box;margin:0;padding:18px 0 0;border-top:1px solid #ffffff24;align-items:center}
+#garage.whole-lab .disc{width:min(101cqw,calc(89cqh*600/572))}
+#garage.whole-lab .gauges{width:100%;height:100%;box-sizing:border-box;margin:0;padding:18px 0 0;border-top:0;align-items:center}
 #garage.whole-lab .gauges div{gap:clamp(5px,.9vh,10px)}
 #garage.whole-lab .gauges canvas{width:min(100%,calc((var(--band) - 112px)*1.61))}
 #garage#garage.whole-lab .gauges strong{font-size:clamp(28px,4.4vh,46px)}
-#garage.whole-lab .bike-control[data-field="5"]:before,#garage.whole-lab .tank-facts:before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:#ffffff24}
 #garage#garage.whole-lab .brake-dial{flex:1;justify-content:center;gap:0}
-#garage#garage.whole-lab #brakeSensitivity{flex:0 1 auto;height:auto;width:min(118%,calc((100dvh - var(--head) - var(--band) - 100px)*600/520));aspect-ratio:600/520;margin:-8px -9% 0}
+#garage#garage.whole-lab #brakeSensitivity{flex:0 1 auto;height:auto;width:min(105%,calc((100dvh - var(--head) - var(--band) - 100px)*534/520));aspect-ratio:600/520;margin:-8px -2.5% 0}
 #garage.whole-lab .brake-dial .reading{width:78%;border:0;padding:0}
 #garage.whole-lab .pair{display:grid;grid-template:minmax(0,1fr)/minmax(0,1.2fr) minmax(0,1fr);gap:var(--between)}
 #garage.whole-lab .pair figure:first-of-type{order:2}
@@ -582,3 +580,35 @@
 #garage.whole-lab .tank-facts small{margin-left:6px;font:500 15px "Segoe UI",sans-serif;color:var(--dim)}
 #garage.whole-lab .tank-facts span{font-size:14px;color:var(--dim)}
 #garage#garage.whole-lab #lean-tag{display:grid;left:calc(50% + 13vw);top:26%}
+
+#garage .charge-line{position:absolute;top:calc(100% + 4px);left:0;right:0;display:flex;align-items:baseline;justify-content:center;gap:12px;font-size:14px;color:#c0c4c8;pointer-events:none;white-space:nowrap}
+#garage .charge-line output{color:#f6f8fa;font:italic 900 clamp(20px,2.8vh,27px)/1 Arial;font-variant-numeric:tabular-nums}
+#garage.whole-lab .disc-room{transform:translateY(-8px)}
+#garage.bike-lab:not(.whole-lab) .disc-room{margin-bottom:32px}
+#garage.whole-lab .gauges canvas{width:min(95%,calc((var(--band) - 124px)*1.61))}
+
+#garage .charge-line b{color:var(--acc,#ff7443);font:italic 900 18px Arial}
+#garage .charge-line{gap:9px}
+/* Underbody: one column, aligned scales and readings. */
+#garage.wide-lab:has(#floor-read:not([hidden])){
+  --rail-half:calc((100dvh - var(--head) - var(--low) - var(--foot) - 30px - 48px)/2);
+  --rail-h:min(30vh,calc(var(--rail-half) - 9px));
+  --tall:calc(var(--rail-h) - 52px);
+  --rail-center:calc(var(--mid) + 24px);
+}
+#garage.wide-lab:has(#floor-read:not([hidden])) :is(#scale-key,.inlet:has(#wind)){
+  width:100px;height:var(--rail-h);padding:6px 8px;transform:none;box-sizing:border-box;
+}
+#garage.wide-lab:has(#floor-read:not([hidden])) #scale-key{
+  right:calc(var(--edge) + var(--side) + 24px);top:calc(var(--rail-center) - var(--rail-h) - 4px)
+}
+#garage.wide-lab:has(#floor-read:not([hidden])) #legend{
+  grid-template:20px var(--tall)/26px 1fr;gap:9px 8px;
+}
+#garage.wide-lab:has(#floor-read:not([hidden])) #legend i.scale{justify-self:center;width:12px}
+#garage.wide-lab:has(#floor-read:not([hidden])) .inlet:has(#wind){
+  top:calc(var(--rail-center) - var(--head) + 4px);right:4px;
+  grid-template:20px var(--tall)/26px 1fr;gap:9px 5px;justify-items:start;align-items:center
+}
+#garage.wide-lab:has(#floor-read:not([hidden])) .inlet:has(#wind) span{grid-column:1/-1}
+#garage.wide-lab:has(#floor-read:not([hidden])) .inlet:has(#wind) output{font-size:13px}

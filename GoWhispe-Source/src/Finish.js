@@ -15,13 +15,14 @@ import ninjagoPodLeftURL from './textures/gw03-ninjago-pod-left.webp?url&inline'
 import carbonPodURL from './textures/gw01-carbon-pod.webp?url&inline';
 import rossoPodURL from './textures/gw01-rosso-pod.webp?url&inline';
 import {t} from './i18n.js';
+import {stellarVector} from './StellarVector.js';
 import {hybridLivery,gold} from './HybridLivery.js';
 import {sharkPaints,setSharkPaint} from './scene/ChameleonPaint.js';
 import {installCocoonFinish,cocoonPaints,cocoonWheels,cocoonRims,cocoonFrames,cocoonWheelIcon,numberFonts} from './scene/Cocoon.js';
 import {drawNumber} from './scene/CocoonPaint.js';
 import './finish.css';
 
-const paints=[['Factory','Carbon Drift','Rosso Whisper','SUN CHASER'],['Factory','Graphite cheetah','Sandstorm copper'],['Factory','Violet phantom','NINJAGO LEGENDS'],sharkPaints];
+const paints=[['Factory','Carbon Drift','Rosso Whisper','SUN CHASER'],['Factory','Graphite cheetah','Sandstorm copper'],['Factory','Violet phantom','NINJAGO LEGENDS','STELLAR VECTOR'],sharkPaints];
 // Saved by index. Never reorder. Retired colours leave an empty place, and a car that wore one goes back to the factory finish.
 // The optional last colour is the outer shroud on S.
 // [name, face, accent, metalness, roughness, shroud]
@@ -254,7 +255,8 @@ function finishModel(model,kind,maps,decals){
         updates.push(([paint])=>{
           mesh.material.color.copy(stock.color);
           mesh.material.emissive.copy(stock.emissive);
-          if(paint===1){mesh.material.color.set('#ffd24c');mesh.material.emissive.set('#a87808')}
+          if(paint===3){mesh.material.color.set('#80dfff');mesh.material.emissive.set('#2776a4')}
+          else if(paint===1){mesh.material.color.set('#ffd24c');mesh.material.emissive.set('#a87808')}
           else if(paint===2){mesh.material.color.set('#ff4e1c');mesh.material.emissive.set('#b82208')}
         });
       }
@@ -359,10 +361,11 @@ function finishModel(model,kind,maps,decals){
       }
       const key=n==='Torch red'?paint*10+brake:paint;
       // The factory finish of H: teal and gold on white. Wings keep their plain white, only their metal turns gold.
-      const own=hybrid&&!key&&(!wing||n==='HV Copper')?hybridLivery(n):null;
+      let own=hybrid&&!key&&(!wing||n==='HV Copper')?hybridLivery(n):null;
       if(!key&&!own){mesh.material=stock;return}
       if(!variants.has(key)){
         const m=stock.clone();
+        if(hybrid&&paint===3)own=stellarVector(m,pod,wing);
         if(!own){m.emissive.set(0);m.emissiveIntensity=1}
         let code='';
         if(own){code=own.code??'';if(own.tint)m.color.set(own.tint)}
