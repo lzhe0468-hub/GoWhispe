@@ -1,6 +1,7 @@
 import { tune, suspension, bike, tankPush } from './Setup.js';
 import { rearTyre, brakeTravel, punch, gripLeft, freshDrift, resetBike, tapDrift, failDrift, driftHold, stepDrift, driftYaw, stepLean } from './Drift.js';
 import {performance as carPerformance, cornerSpeed, overLimit, brakeForce, brakingSpeed, brakingDistance, PEDAL} from './Cars.js';
+import {stepAxles, freshSlip, combinedGrip, CALM} from './Axles.js';
 import { BASIC_FULL, basicCar, basicCurvatures, basicAutoSpeed, basicSpeed, basicExitPush } from './Basic.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -357,7 +358,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     cornerCleanTimer: 0.0, // Basic only
     topSpeed: 0.235, // flat-out speed of this car and kit, m/s
     slide: 0.0, // 0 = gripping, 1 = fully sliding wide
-    spin: 0.0, // how far a tail slide has got, 0 to 1
+    slip: freshSlip(), // G and H in Pro: what each axle does, see Axles.js
     tailOut: 0.0, // G and H in Pro. below 0 the front lets go first, above 0 the rear
     recover: 0.0, // seconds of weak drive left after hitting the outer rail
     runWide: 0.0, // outward speed gained while past the limit, m/s
@@ -558,7 +559,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     if(!bike(state.setup.car))state.nitro=state.setup.car===3 ? 0 : 1;
     state.regenerating=false;
     if(state.setup.car===3)state.pedal=0;
-    state.slide=0;state.tailOut=0;state.spin=0;
+    state.slide=0;state.tailOut=0;state.slip=freshSlip();
     state.runWide=0;
     state.recover=0;
     state.spraying=false;
@@ -815,6 +816,14 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     const assist = two && basic && throttle > 0 && !isAiCruise ? safeSpeed(.97 * Math.sqrt(hold / tyreGrip)) : Infinity;
     const air = car.air * v * v;
     const slopePull = -frame.slope * 0.09 * pace * pace;
+    const axled = !!setup.axleHold && !old && !isAiCruise;
+    const extra = two
+      ? (state.spraying ? .072*setup.thrust*state.tankPush : state.boostActive>0 ? .058 : 0)
+      : (state.spraying ? .04*setup.thrust*state.tankPush : state.boostActive>0 ? .04 : 0);
+    const requested=(Math.min(car.launch,car.power/Math.max(v,1e-3))+extra*pace*pace)*(state.recover>0 ? .2 : 1);
+    const effort=throttle>0 && state.speed>=0 ? requested/car.launch : 0;
+    const allocation=axled ? combinedGrip(car,setup,v,frame.turn,frame.bankDeg,state.pedal,effort,throttle===0,state.slip.angle) : null;
+    const share=allocation?.scale ?? 1;
     let recovered = 0;
     if (old) {
       state.speed = isAiCruise
@@ -832,28 +841,27 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     } else if (throttle > 0 && v > assist) {
       state.speed = Math.max(assist, v - (brakeForce(brakingCar, v) + air) * clampedDt);
     } else if (throttle > 0) {
-      const extra = two
-        ? (state.spraying ? 0.072 * setup.thrust * state.tankPush : state.boostActive > 0 ? 0.058 : 0)
-        : (state.spraying ? 0.04 * setup.thrust * state.tankPush : state.boostActive > 0 ? 0.04 : 0);
       const drive = state.speed < -0.005
         ? brakeForce(brakingCar, v)
-        : (Math.min(car.launch, car.power / Math.max(v, 1e-3)) + extra * pace * pace) * (state.recover > 0 ? 0.2 : 1);
+        : requested*share;
       const next = state.speed + (drive - Math.sign(state.speed) * air + slopePull) * clampedDt;
       state.speed = state.speed >= 0 ? Math.max(0, next) : next; // no rolling back with W held
     } else if (hybrid && throttle < 0 && initialSpeed > .004) {
       // Integrate brake work during the pedal ramp. Keep air, slope and tyre scrub out of the battery.
+      const bendsUnderBraking=axled && (Math.abs(frame.turn)>1e-3 || state.slip.angle>0);
       const steps = Math.ceil(240 * clampedDt), h = clampedDt / (steps || 1);
       for (let i=0; i<steps && state.speed>0; i++) {
         const speed = state.speed;
         const pedal = Math.min(1, previousPedal + (i+.5)*h/travel);
-        const brake = brakeForce(brakingCar,speed)*pedal;
+        const portion = bendsUnderBraking ? combinedGrip(car,setup,speed,frame.turn,frame.bankDeg,pedal,0,false,state.slip.angle).scale : 1;
+        const brake = brakeForce(brakingCar,speed)*pedal*portion;
         state.speed = Math.max(0,speed-(brake+car.air*speed*speed-slopePull)*h);
         recovered += brakeEnergy(speed,state.speed,brake*h,car.base);
       }
     } else if (throttle < 0) {
       // S brakes first, then reverses gently.
       state.speed = state.speed > 0.004
-        ? Math.max(0, state.speed - (brakeForce(brakingCar, v) * state.pedal + air - slopePull) * clampedDt)
+        ? Math.max(0, state.speed - (brakeForce(brakingCar, v) * state.pedal * share + air - slopePull) * clampedDt)
         : Math.max(-0.05 * pace, state.speed - 0.08 * clampedDt);
     } else {
       // Lift: engine braking and air. Never more than the speed left, so the car settles at rest.
@@ -876,26 +884,33 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
 
     // Too fast for the bend: the tyres run wide and scrub speed, more the further past the limit.
     // The limit comes from the real radius, the bank and this car's grip and downforce.
-    // Which end of G and H lets go first, from the wings. It needs air, so slow bends hardly know it.
-    const press = car.aero * v * v;
-    const tail = isAiCruise || old ? 0 : (setup.oversteer || 0) * Math.min(1, 2 * press / (car.grip + press));
-    // With the rear at its limit, turning in further makes it step out. Less steering eases it, but it takes the brake to catch it.
-    const catching = Math.max(0, tail) * (0.21 * state.steerSmooth * Math.sign(frame.turn) - 0.15);
-    const over = isAiCruise || old ? 0 : overLimit(car, state.speed, frame.turn, frame.bankDeg) + catching;
-    state.tailOut = tail;
-    // A tail that lets go turns the car first: the front still grips and tucks in, then the whole car goes wide.
-    const stepping = tail > 0.2 && over > 0.05;
-    state.spin = stepping ? Math.min(1, state.spin + clampedDt / 0.32) : state.spin * Math.exp(-5 * clampedDt);
-    const bite = stepping ? tail * (1 - state.spin) : 0;
-    state.slide = THREE.MathUtils.clamp((over - 0.05) / 0.8, 0, 1);
-    if (over > 0.05) {
-      // The missing grip pushes the car outward. Scrubbing always slows less than the brakes do.
-      const missing = state.speed ** 2 * Math.abs(frame.turn) * (1 - 1 / (1 + over));
-      state.runWide += missing * (1 - bite + 0.35 * Math.max(0, tail) * state.spin) * clampedDt;
-      state.speed -= 0.62 * brakeForce(brakingCar, v) * state.slide * (1 + 0.5 * Math.max(0, tail)) * clampedDt;
+    let over, tail = 0, pulled = 0;
+    state.slip.lost=0;
+    if (allocation) {
+      const slip = state.slip;
+      const missing=stepAxles(slip,{v,turn:frame.turn,steer:state.steerSmooth,drive:effort,grip:allocation,dt:clampedDt});
+      state.slide = Math.max(slip.front, slip.rear);
+      tail = Math.min(1, slip.angle / 0.26);
+      // A tail that hangs out turns the nose in, and the car follows it towards the inside as long as it has not gone round.
+      pulled = state.speed * Math.sin(Math.min(slip.angle, 0.35)) * 0.30 * (1 - slip.spun) * (1 - .45*slip.rear);
+      if (missing > 1e-5) state.runWide = (state.runWide + missing * clampedDt) * (throttle > 0 ? 1 : Math.exp(-CALM * clampedDt)); else state.runWide *= Math.exp(-14 * clampedDt);
+      // Apply lateral dissipation once, after service braking and H recovery.
+      slip.lost=Math.min(.5*state.speed**2, slip.power*clampedDt);
+      if(slip.lost>0) state.speed=Math.sign(state.speed)*Math.sqrt(Math.max(0,state.speed**2-2*slip.lost));
     } else {
-      state.runWide *= Math.exp(-14 * clampedDt);
+      state.slip.power = 0;
+      over = isAiCruise || old ? 0 : overLimit(car, state.speed, frame.turn, frame.bankDeg);
+      state.slide = THREE.MathUtils.clamp((over - 0.05) / 0.8, 0, 1);
+      if (over > 0.05) {
+        // The missing grip pushes the car outward. Scrubbing always slows less than the brakes do.
+        const missing = state.speed ** 2 * Math.abs(frame.turn) * (1 - 1 / (1 + over));
+        state.runWide += missing * clampedDt;
+        state.speed -= 0.62 * brakeForce(brakingCar, v) * state.slide * clampedDt;
+      } else {
+        state.runWide *= Math.exp(-14 * clampedDt);
+      }
     }
+    state.tailOut = tail;
 
     if (state.countdownLocked) {
       state.speed = 0.0;
@@ -957,7 +972,10 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       }
 
       // Sliding tyres answer the wheel less and point the car wide.
-      targetYaw = targetYaw * (1 - 0.75 * state.slide) + Math.sign(frame.turn) * (0.30 - 0.12 * Math.max(0, tail)) * state.slide - Math.sign(frame.turn) * 0.17 * bite;
+      // With axles of their own only a sliding front answers less. How far the car runs wide is already in runWide.
+      targetYaw = axled
+        ? targetYaw * (1 - 0.70 * state.slip.front) + Math.sign(frame.turn) * 0.05 * state.slip.front
+        : targetYaw * (1 - 0.75 * state.slide) + Math.sign(frame.turn) * 0.30 * state.slide;
       targetYaw = THREE.MathUtils.clamp(targetYaw, -0.34, 0.34);
       if (two) targetYaw = driftYaw(state, { steer: turnRight, apex: apexTargetOffset, dt: clampedDt, setup }) ?? targetYaw;
 
@@ -1007,14 +1025,14 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
       if (
         old
           ? Math.abs(state.steerInput) > 0.35 && Math.abs(frame.signedCurvature) > 0.30 && state.speed > 0.11
-          : state.slide > 0.08 && state.speed > 0.03
+          : (state.slide > 0.08 || tail > 0.15) && state.speed > 0.03
       ) {
         state.isDrifting = true;
         state.driftDir = (old ? Math.sign(turnRight) || Math.sign(state.steerInput) : Math.sign(frame.turn)) || 1;
         state.driftAngle = THREE.MathUtils.lerp(
           state.driftAngle,
           // A tail that steps out points the nose into the bend, a car that pushes hardly turns its body.
-          -state.driftDir * (0.18 + 0.15 * tail),
+          axled ? -state.driftDir * (state.slip.angle + 0.03 * state.slip.front) : -state.driftDir * 0.18,
           1.0 - Math.exp(-10.0 * clampedDt)
         );
         state.boostCharge = Math.min(1.0, state.boostCharge + clampedDt * 0.32);
@@ -1038,6 +1056,8 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
         turnRight * 0.024 * (0.35 + 0.65 * Math.min(1.0, Math.abs(state.speed) / (old ? 0.10 : 0.05)));
     } else {
       lateralDot = state.speed * (-Math.sin(state.headingYaw)) * 0.82 - Math.sign(frame.turn) * state.runWide;
+      // Not further in than the inside line.
+      if (pulled > 0) lateralDot += Math.sign(frame.turn) * pulled * THREE.MathUtils.clamp((insideApexTargetLat - Math.sign(frame.turn) * state.lateralOffset) / 0.0045, 0, 1);
     }
     state.lateralVel = lateralDot;
     state.lateralOffset += lateralDot * clampedDt;
@@ -1063,13 +1083,13 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
     }
 
     // The tail hangs out over the middle of the car, so it reaches the outer rail first and is knocked straight.
-    const reach = tail > 0.2 && state.slide > 0 && signLatCurrent * frame.turn < 0 ? TAIL_LENGTH * Math.sin(Math.abs(state.driftAngle)) : 0;
+    const reach = tail > 0.4 && state.slide > 0 && signLatCurrent * frame.turn < 0 ? TAIL_LENGTH * Math.sin(Math.abs(state.driftAngle)) : 0;
     if (reach > 0 && absLat < railLimitLat && absLat + reach >= railLimitLat && state.railHitCooldown <= 0) {
       state.railHitCooldown = 0.3;
       state.driftAngle *= -0.35;
       state.headingYaw = signLatCurrent * 0.05;
-      state.runWide = 0;
-      state.recover = Math.max(state.recover, 0.1 + 0.9 * state.slide);
+      state.runWide = 0; state.slip.angle *= 0.3;
+      state.recover = Math.max(state.recover, 0.1 + 0.9 * state.slide + (axled ? 0.55 : 0));
       state.speed = Math.min(state.speed, Math.max(0.025 * pace, cornerSpeed(car, frame.turn, frame.bankDeg) * (0.86 - 0.4 * state.slide)));
       state.hopVel = Math.max(state.hopVel, 0.005);
       if (onRailImpactCallback) onRailImpactCallback(0.3 + 0.6 * state.slide);
@@ -1103,7 +1123,7 @@ export async function createKartPhysicsController(splineData, manifest, roadGeo,
           if (state.railHitCooldown <= 0.0) {
             state.railHitCooldown = 0.3;
             // Hard hits also cost traction for a moment, so bouncing off the rail never beats braking.
-            state.recover = Math.max(state.recover, 0.1 + 1.1 * state.slide);
+            state.recover = Math.max(state.recover, 0.1 + 1.1 * state.slide + (axled ? 0.55 : 0)); // a slide can be caught now, so hitting costs more
             state.speed = Math.min(state.speed, Math.max(0.025 * pace, cornerSpeed(car, frame.turn, frame.bankDeg) * (0.8 - 0.4 * state.slide)));
             state.hopVel = Math.max(state.hopVel, 0.006 + 0.005 * state.slide);
             if (onRailImpactCallback) onRailImpactCallback(0.35 + 0.65 * state.slide);

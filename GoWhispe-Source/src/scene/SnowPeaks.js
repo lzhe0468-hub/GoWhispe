@@ -125,7 +125,8 @@ export function buildSnowPeaks(track, letters, galaxy) {
       vec2 dx=dFdx(uv),dy=dFdy(uv);dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);
       if(abs(uv.y-.5)>.5)return vec3(0.);
       vec3 c=textureGrad(band,uv,dx,dy).rgb;c*=1.-smoothstep(.36,.5,abs(uv.y-.5));
-      return c*c*mix(vec3(.62,.78,1.15),vec3(1.12,.95,.86),smoothstep(.1,.75,c.r));
+      c=c*c*(.50+.62*c);c=mix(c,vec3(dot(c,vec3(.3,.5,.2))),.78); // cold silver, not brown: most of the dust colour is taken out
+      return c*mix(vec3(.62,.86,1.45),vec3(.98,1.,1.14),smoothstep(.05,.6,c.r));
     }
     // Shooting stars: three of them take turns, each on its own beat and never twice from the same place.
     float meteor(vec3 ray){

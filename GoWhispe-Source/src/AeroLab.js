@@ -290,8 +290,8 @@ export function createAeroLab(panel, { change, bindWheel }) {
     language() { dress(); if (setup) show(setup, basic); },
     // The plane behind the car: colours from the skin and the room the car may fill, in page pixels.
     look() {
-      const stage = at('.glass').getBoundingClientRect(), foot = at('.foot').getBoundingClientRect(), K = skins[name], aside = panel.classList.contains('clouds') ? 84 : 0; // the colour scale and the wind stand on the right
-      return { ...K.plane, glass: !!K.glass, stage, room: { left: stage.left + aside, right: stage.right - aside, top: stage.top + 46, bottom: foot.top } };
+      const stage = at('.glass').getBoundingClientRect(), foot = at('.foot').getBoundingClientRect(), K = skins[name], [free, taken] = panel.classList.contains('clouds') ? [24, 136] : [0, 0]; // the column with the colour scale and the wind stands on the right
+      return { ...K.plane, glass: !!K.glass, stage, room: { left: stage.left + free, right: stage.right - taken, top: stage.top + 46, bottom: foot.top } };
     },
     reset() { for (const k in ANGLE) delete shown[k]; for (const k in lying) delete lying[k]; },
     tick(now) {

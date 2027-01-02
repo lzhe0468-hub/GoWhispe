@@ -1,7 +1,7 @@
 import * as T from 'three';
 
-// H-1920 is a personal dedication. Both flanks use the same forward-pointing
-// launch mark, but the serial on the centre fin reads normally from either side.
+// H-1920 is a personal dedication. Both flanks carry the same mark, flying forward. The serial on the centre fin reads
+// normally from either side and leans with the edge above it.
 const ice='#80dfff', pearl='#e4f6ff';
 const rgb=hex=>'vec3('+new T.Color(hex).toArray().map(x=>x.toFixed(5)).join()+')';
 function ink(w,h,draw){
@@ -14,30 +14,59 @@ function ink(w,h,draw){
   map.anisotropy=8;
   return map;
 }
+// The mark: a cut star that flies forward, with three strokes of light behind it. The blue field of the pod is its plume,
+// so everything follows one line, from the rear wheel up to the inlet. Canvas left is the tail.
 function ascent(c){
-  // Canvas left is the tail. Two swept halves leave a dark centreline.
-  function path(d,color,width=0){
-    const p=new Path2D(d);
-    if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke(p)}
-    else{c.fillStyle=color;c.fill(p)}
-  }
-  path('M 12 448 C 480 432 1040 262 1410 41 C 1160 246 542 450 12 448', '#329bd3');
-  path('M 328 420 C 836 354 1176 176 1112 112 C 1068 68 702 134 425 265',ice,6);
-  path('M 318 416 Q 560 377 752 270 L 770 288 Q 553 383 318 416',ice);
-  path('M 688 268 L 745 224 Q 812 110 1009 69 Q 938 114 805 258 L 769 257 Z',pearl);
-  path('M 1010 76 Q 975 193 870 253 L 843 312 L 813 270 Z',ice);
-  path('M 763 270 L 800 274 L 603 367 Z',pearl);
-  path('M 425 265 C 155 390 310 433 667 373 C 889 334 1130 245 1304 151',ice,8);
-  for(const [x,y,r] of [[1116,74,18],[1192,103,6],[1253,66,8],[626,178,6],[556,213,4],[483,187,5],[1078,296,5]]){
-    c.fillStyle=pearl;c.beginPath();
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4,s=i%2?r*.29:r;
-      c.lineTo(x+Math.sin(a)*s,y+Math.cos(a)*s);
+  const TILT=-.10, X=1085, Y=226;
+  // A stroke starts from nothing and is widest at the star. from: where it starts, off: its place beside the axis.
+  const stroke=(from,off,width,color)=>{
+    const at=u=>{const x=from+(X-40-from)*u;return [x,Y+off*(.35+.65*(1-u))+.055*(X-x)]};
+    c.beginPath();
+    for(let i=0;i<=60;i++){const [x,y]=at(i/60);c.lineTo(x,y-width/2*(i/60)**1.4)}
+    for(let i=60;i>=0;i--){const [x,y]=at(i/60);c.lineTo(x,y+width/2*(i/60)**1.4)}
+    c.fillStyle=color;c.fill();
+  };
+  stroke(300,-84,18,'#329bd3');
+  stroke(20,0,32,pearl);
+  stroke(190,84,21,ice);
+  c.save();c.translate(X,Y);c.rotate(TILT);
+  // Four arms, each folded along its middle: one half in the light, one in the shade.
+  const arms=[[360,0],[0,146],[-165,0],[0,-146]], waist=33;
+  const ring=c=>{c.beginPath();arms.forEach(([x,y],i)=>{const [p,q]=arms[(i+1)%4],a=Math.sign(x+p)*waist*1.25,b=Math.sign(y+q)*waist;c.lineTo(x,y);c.lineTo(a,b)});c.closePath()};
+  // A dark rim keeps the star clear of the strokes that run into it.
+  ring(c);c.strokeStyle='#092449';c.lineWidth=26;c.lineJoin='miter';c.miterLimit=3;c.stroke();
+  arms.forEach(([x,y],i)=>{
+    for(const k of [3,1]){
+      const [p,q]=arms[(i+k)%4];
+      c.beginPath();c.moveTo(0,0);c.lineTo(x,y);c.lineTo(Math.sign(x+p)*waist*1.25,Math.sign(y+q)*waist);c.closePath();
+      c.fillStyle=(y+q)<0?(i%2?pearl:'#ffffff'):(i%2?'#4aa9dc':ice);c.fill();
     }
-    c.fill();
-  }
+  });
+  c.restore();
 }
-let orbit,serial;
+// Where it comes from: the main building in Harbin, a path that rises from its spire, and at the end a lilac of four petals,
+// for the Lilac satellites that students there built. An own drawing, not the badge of the university. Right is forward.
+function launch(c,w,h){
+  const k=h/100, X=w*.36, B=h*.95;
+  c.fillStyle=pearl;
+  const box=(x,y,a,b)=>c.fillRect(X+(x-a/2)*k,B-(y+b)*k,a*k,b*k);
+  // Wings, shoulders, tower in three steps, spire.
+  for(const s of [-1,1]){box(s*31,0,22,19);box(s*42,0,7,23);box(s*15.5,0,11,29)}
+  box(0,0,21,42);box(0,42,15,9);box(0,51,9,7);
+  c.beginPath();c.moveTo(X-3*k,B-58*k);c.lineTo(X,B-80*k);c.lineTo(X+3*k,B-58*k);c.fill();
+  // Windows: upright slits cut out of the walls.
+  c.globalCompositeOperation='destination-out';
+  for(let i=-3;i<=3;i++)box(i*2.8,6,1.1,32);
+  for(const s of [-1,1]){for(let i=0;i<3;i++)box(s*(12.4+i*3.1),5,1.2,20);for(let i=0;i<5;i++)box(s*(23+i*3.5),4,1.3,11)}
+  c.globalCompositeOperation='source-over';
+  // The path thins out towards the ground.
+  const from=[X+2*k,B-76*k],by=[X+18*k,B-97*k],to=[w-25*k,B-64*k],at=u=>[0,1].map(i=>(1-u)**2*from[i]+2*u*(1-u)*by[i]+u*u*to[i]);
+  for(let i=0;i<40;i++){const a=at(i/40),b=at((i+1.4)/40);c.beginPath();c.moveTo(...a);c.lineTo(...b);c.lineWidth=(.7+2.3*i/40)*k;c.strokeStyle=ice;c.stroke()}
+  c.save();c.translate(...to);c.rotate(.35);
+  for(let i=0;i<4;i++){c.rotate(Math.PI/2);c.beginPath();c.moveTo(0,0);c.bezierCurveTo(-11*k,-6*k,-8*k,-19*k,0,-17*k);c.bezierCurveTo(8*k,-19*k,11*k,-6*k,0,0);c.fillStyle=i%2?pearl:'#b9c8ff';c.fill()}
+  c.beginPath();c.arc(0,0,2.6*k,0,7);c.fillStyle='#134885';c.fill();c.restore();
+}
+let orbit,serial,origin;
 const black=rgb('#080c13'),blue=rgb('#092449'),edge=rgb('#134885');
 export function stellarVector(m,pod,wing){
   const n=m.name;
@@ -46,7 +75,8 @@ export function stellarVector(m,pod,wing){
   m.metalness=.36;m.roughness=.56;
   if(m.isMeshPhysicalMaterial)m.clearcoat=.16;
   if(n==='HV Copper'||n==='ERS Teal'){
-    m.color.set(ice);m.roughness=.30;
+    // Trim on the wings stays back, so that the star and the nose lead.
+    m.color.set(wing&&n==='HV Copper'?'#2c78b4':ice);m.roughness=.30;
     if(n==='ERS Teal'){m.emissive.set('#2a80ab');m.emissiveIntensity=.55}
     return {};
   }
@@ -82,31 +112,34 @@ export function stellarVector(m,pod,wing){
   }else if(wing){
     code+=`
       if(z>4.){
-        float tip=x-4.46-.44*(z-10.);
-        base=mix(dark,navy,smoothstep(-.24,.22,tip));
-        base=mix(base,frost,1.-smoothstep(.016,.016+fwidth(tip),abs(tip)));
+        float tip=x-4.62,soft=max(.006,fwidth(tip));
+        base=mix(dark,navy,smoothstep(-soft,soft,tip));
       }else{
         base=${silver?'navy':'dark'};
         if(x>4.22)base=mix(dark,navy,smoothstep(4.55,5.85,y));
       }
     `;
   }else{
+    maps.launchSite=origin??=ink(1024,720,c=>launch(c,1024,720));
     maps.flightID=serial??=ink(768,168,c=>{
-      c.font='bold 144px Arial,sans-serif';c.fillStyle=pearl;
-      c.letterSpacing='8px';c.fillText('H-1920',68,136,680);
-      c.fillStyle=ice;c.fillRect(8,32,25,104);
+      c.font='italic bold 150px Arial,sans-serif';c.textAlign='center';c.fillStyle=pearl;
+      c.letterSpacing='10px';c.fillText('H-1920',389,137,720);
     });
     code+=`
       if(z>2.35 && x<1.75 && y>.66){
         float ridge=x-.21-.085*(10.6-z);
-        base=mix(dark,navy,smoothstep(-.05,.04,ridge)*(1.-smoothstep(.25,.29,ridge)));
-        base=mix(base,frost,1.-smoothstep(.009,.009+fwidth(ridge),abs(ridge-.08)));
+        base=mix(dark,navy,smoothstep(-.05,.04,ridge)*(1.-smoothstep(.25,.29,ridge))*smoothstep(2.5,4.6,z));
       }else if(z< -1.7 && z> -8.3 && y>2.1 && x<1.5){
         float seam=y-.22*z;
         base=mix(dark,navy,smoothstep(5.60,5.64,seam));
         base=mix(base,azure,.65*smoothstep(5.76,5.80,seam));
         base=mix(base,frost,1.-smoothstep(.012,.012+fwidth(seam),abs(seam-5.61)));
-        vec2 id=vec2(.5+(q.x>0.?-1.:1.)*(z+5.64)/2.54,(y-3.69)/.54);
+        vec2 id=vec2(.5+(q.x>0.?-1.:1.)*(z+5.60)/2.84,(y-.22*(z+5.60)-3.60)/.62);
+        vec2 site=vec2((z+4.35)/2.30,(y-3.02)/1.617);
+        if(all(greaterThan(site,vec2(0.))) && all(lessThan(site,vec2(1.)))){
+          vec4 mark=texture2D(launchSite,site);
+          base=mix(base,mark.rgb/max(mark.a,.002),mark.a*smoothstep(.1,.4,q.w));
+        }
         if(x<.16 && all(greaterThan(id,vec2(0.))) && all(lessThan(id,vec2(1.)))){
           vec4 mark=texture2D(flightID,id);
           base=mix(base,mark.rgb/max(mark.a,.002),mark.a);

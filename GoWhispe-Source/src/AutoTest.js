@@ -8,7 +8,8 @@ import { rearTyre } from './physics/Drift.js';
 
 const PLACES = 1500, STEP = 1/60;
 // How close to the limit the driver brakes. The average of three keeps one lucky brake press from deciding.
-export const MARGINS = [.94, .97, 1];
+// It keeps a little room: brakes and bends share the same grip now, so a driver exactly on the limit slides.
+export const MARGINS = [.90, .93, .96];
 
 const place = (d, length) => Math.floor(((d%length+length)%length)/length*PLACES)%PLACES;
 

@@ -24,3 +24,7 @@ root.traverse(mesh=>{
 });
 console.log({count,closest,landmark});
 assert(closest>track.track_width_m/2+track.curb_width_m+.006);
+// The tall buildings are single meshes: their boxes keep clear of the road too, and each side of the road has one.
+const box=new Box3();let near=Infinity,tall=0;
+root.traverse(mesh=>{if(!mesh.isMesh||mesh.isInstancedMesh||mesh.material.customProgramCacheKey?.()!=='gulf landmark')return;box.setFromObject(mesh);assert(!box.isEmpty()&&Number.isFinite(box.max.y));if(box.max.y>.28)tall++;for(const pt of points)near=Math.min(near,box.distanceToPoint(pt))});
+console.log({near,tall});assert(near>.05&&tall>=6);

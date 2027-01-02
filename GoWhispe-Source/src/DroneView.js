@@ -10,7 +10,8 @@ const FOV = 40;
 // How far each place looks good from, how steep, which way it starts, and how much of its haze stays.
 const LOOKS = {
   coaster: { far: 1.0, steep: .72, from: .5, haze: 1 },
-  apex_gp: { far: 1.0, steep: .62, from: 1.2, haze: .5 },
+  // 02 has the Milky Way. Where the drone faces it, it comes down, opens the lens and lifts its eyes: from .. lift.
+  apex_gp: { far: 1.0, steep: .62, from: -.90, haze: .5, sky: { at: -.90, steep: .33, fov: 58, lift: .235 } },
   suzuka_gp: { far: 1.0, steep: .82, from: .6, haze: .3 },
   shadow: { far: 1.0, steep: .66, from: .4, haze: .45 },
   winter: { far: 1.0, steep: .74, from: .7, haze: .35 },
@@ -41,7 +42,7 @@ export function createDroneView({ camera, composer, renderer, scene, bokehPass, 
   let on = false, began = 0, now = 0, track = null, look = LOOKS.coaster, frame = null;
   let turn = 0, tilt = 0, zoom = 1, steer = 0, hand = -1e9, drag = null;
   const middle = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3(), first = new THREE.Vector3(), p = new THREE.Vector3();
-  let reach = .5, line = [], clear = .006;
+  let reach = .5, line = [], clear = .006, open = 0, lens = FOV;
 
   function measure(next) {
     track = next; look = LOOKS[track.id] ?? LOOKS.coaster;
@@ -87,9 +88,12 @@ export function createDroneView({ camera, composer, renderer, scene, bokehPass, 
     const dt = Math.min(.1, time-now); now = time;
     // It circles by itself and waits for a while after a hand has moved it.
     if (!drag && time-hand > 4) turn += dt*2*Math.PI/ROUND;
-    const up = ease(Math.min(1, (time-began)/LIFT)), steep = THREE.MathUtils.clamp(look.steep+tilt, .16, 1.45);
-    const wide = Math.min(1, camera.aspect/1.35), far = reach*look.far*zoom/(Math.tan(FOV*Math.PI/360)*wide)*1.02;
-    const a = look.from+turn+steer, flat = far*Math.cos(steep);
+    const up = ease(Math.min(1, (time-began)/LIFT)), a = look.from+turn+steer;
+    open = look.sky ? THREE.MathUtils.smoothstep(Math.cos(a-look.sky.at), -.1, .85) : 0;
+    lens = camera.aspect < 1 ? 56 : THREE.MathUtils.lerp(FOV, look.sky?.fov ?? FOV, open*up);
+    const steep = THREE.MathUtils.clamp(THREE.MathUtils.lerp(look.steep, look.sky?.steep ?? look.steep, open)+tilt, .16, 1.45);
+    const wide = Math.min(1, camera.aspect/1.35), far = reach*look.far*zoom/(Math.tan(THREE.MathUtils.lerp(FOV, lens, .8)*Math.PI/360)*wide)*(1.02+.06*open);
+    const flat = far*Math.cos(steep);
     eye.set(middle.x+flat*Math.sin(a), middle.y+far*Math.sin(steep), middle.z+flat*Math.cos(a));
     p.copy(first).addScaledVector(state.tangent, -.05); p.y += .03;
     camera.position.lerpVectors(p, eye, up); camera.position.y += Math.sin(up*Math.PI)*.05;
@@ -97,6 +101,7 @@ export function createDroneView({ camera, composer, renderer, scene, bokehPass, 
     // Whatever hangs between the drone and the circuit, a ceiling lamp or a tower, is cut away.
     clear = Math.max(.006, (far-reach*1.3)*.86*up);
     camera.up.set(0, 1, 0); camera.lookAt(aim);
+    if (open) camera.rotateX(look.sky.lift*open*up);
   }
 
   function draw(time) {
@@ -142,7 +147,7 @@ export function createDroneView({ camera, composer, renderer, scene, bokehPass, 
       if (next !== track || next.id !== track?.id) { measure(next); began = -1; turn = steer = tilt = 0; label(); }
       fly(time, state);
       const { fov, near } = camera, thick = scene.fog?.density;
-      camera.fov = camera.aspect < 1 ? 56 : FOV; camera.near = clear; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+      camera.fov = lens; camera.near = clear; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
       if (thick) scene.fog.density = thick*look.haze;
       try {
         before?.(); missingShadows(scene);

@@ -46,7 +46,8 @@ for(const [code,track] of [['01',Object.assign(read('track_spline'),{id:'coaster
     const [std,off,ext,wing]=rows;
     assert(rows.every(r=>r.time>10&&r.hits===0&&r.brake>1),code+' '+JSON.stringify(rows.map(r=>[r.time,r.hits])));
     assert(ext.time<std.time-.1&&off.time>std.time+.4,code+' diffuser order');
-    assert(wing.top<std.top-3&&wing.brake<std.brake,code+' wing');
+    // A rear-only change can now require longer braking: the front is still limiting.
+    assert(wing.top<std.top-3 && wing.time>std.time && Math.abs(wing.brake-std.brake)<.5,code+' wing');
   }
   assert.equal(JSON.stringify([s.s,s.speed,s.lapTimes,s.setup]),before,'the page keeps its own car');
   const gap=(r,i)=>(r.rows[i].time-r.rows[0].time).toFixed(2);

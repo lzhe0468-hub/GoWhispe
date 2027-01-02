@@ -2,6 +2,8 @@ import { leanLift } from './Cocoon.js';
 import * as THREE from 'three';
 import { fitAero, openWheel } from '../physics/Setup.js';
 import { ranges, rampTexels } from './Ramps.js';
+import { flowBox, flowData } from './FlowFields.js';
+import { wingPressure, STATIONS as CHORD } from '../physics/WingPanels.js';
 import { floorFlow, speedAt, floorSpan, STATIONS } from '../physics/Floor.js';
 
 // Colours come from one lookup texture shared with the legend. low / high are the legend ends.
@@ -16,6 +18,44 @@ const palette = `
     return mix(.6,1.,smoothstep(.5,1.4,d));
   }
 `;
+// The air round the car without friction, solved beforehand for each car (aero/bake_flow.py). Read twice off the skin and
+// drawn out to it, then only the part along the skin counts: Cp = 1 - v². Friction is not in that field. Where the skin looks
+// backwards the air lets go, and the pressure stays at the base value behind it: about -0.37 was measured behind a turning
+// wheel (Fackrell and Harvey), -0.20 is assumed for bodies.
+const aroundCar=`
+  uniform highp sampler3D field;
+  const vec3 low=vec3(${[flowBox.x[0],flowBox.y[0],flowBox.z[0]].map(v=>v.toFixed(2))}),size=vec3(${[flowBox.x,flowBox.y,flowBox.z].map(([a,b])=>(b-a).toFixed(2))});
+  vec3 airAt(vec3 q){return texture(field,(vec3(abs(q.x),q.y,q.z)-low)/size).xyz*4.-2.;}
+  float skinCp(vec3 place,vec3 out1,float behind){
+    vec3 q=place*10.,m=out1;if(q.x<0.)m.x=-m.x;q.x=abs(q.x);
+    vec3 a=airAt(q+m*.35),b=airAt(q+m*.70),u=a+(a-b)*1.286;u-=m*dot(u,m);
+    float cp=max(1.-dot(u,u),-2.2);
+    // Air that stands still means full pressure only where the wind runs into the skin. In slots, behind struts and under covers
+    // it is just dead air, which takes the pressure of its surroundings. So the highest value depends on how much the skin faces
+    // the wind. Suction fades out above -0.6: a boundary layer never lets the sharp peaks of frictionless air build up.
+    float most=mix(.06,1.,smoothstep(-.12,.62,out1.z));cp=min(cp,most+.18*(1.-exp(-max(0.,cp-most)*1.5)));
+    if(cp<-.6)cp=-.6-.5*(1.-exp((cp+.6)*1.3));
+    return mix(cp,min(cp,behind),smoothstep(.22,.62,-out1.z));
+  }
+`;
+// The gap under the floor is too thin for that field. There the channel of Floor.js counts, the same one as in the underbody view.
+const channel=`
+  uniform float cpLine[${STATIONS}];
+  float floorCp(float z){
+    float u=(${floorSpan.inlet.toFixed(3)}-z)/${(floorSpan.inlet-floorSpan.exit).toFixed(3)}*${(STATIONS-1).toFixed(1)},cp=0.;
+    float at=clamp(u,0.,${(STATIONS-1).toFixed(1)});for(int i=0;i<${STATIONS};i++)cp+=cpLine[i]*max(0.,1.-abs(at-float(i)));
+    return cp*smoothstep(-9.,0.,u)*smoothstep(${(STATIONS+3).toFixed(1)},${(STATIONS-1).toFixed(1)},u);
+  }
+`;
+const fields=new Map();
+function fieldOf(car){
+  if(!fields.has(car)){
+    const raw=atob(flowData[car]),[x,y,z]=flowBox.size,data=new Uint8Array(x*y*z*4);
+    for(let i=0;i<x*y*z;i++){for(let k=0;k<3;k++)data[i*4+k]=raw.charCodeAt(i*3+k);data[i*4+3]=255}
+    const map=new THREE.Data3DTexture(data,x,y,z);map.format=THREE.RGBAFormat;map.minFilter=map.magFilter=THREE.LinearFilter;map.unpackAlignment=1;map.needsUpdate=true;fields.set(car,map);
+  }
+  return fields.get(car);
+}
 const span=mode=>ranges[mode].map(v=>v.toFixed(2)).join(',');
 export function windTunnel(root, environment){
   const scene = new THREE.Scene();
@@ -34,7 +74,7 @@ export function windTunnel(root, environment){
   texture.minFilter=texture.magFilter=THREE.NearestFilter;
   texture.needsUpdate=true;
   const ramp={value:texture};
-  const uniforms={ramp,tail:{value:0},nose:{value:0},pod:{value:0},floorKit:{value:0},tick:{value:0},attack:{value:0},stall:{value:0},speed:{value:1}};
+  const uniforms={ramp,tail:{value:0},nose:{value:0},pod:{value:0},floorKit:{value:0},tick:{value:0},attack:{value:0},stall:{value:0},speed:{value:1},field:{value:null},cpLine:{value:new Float32Array(STATIONS)}};
   const pressure = new THREE.ShaderMaterial({
     uniforms,side:THREE.DoubleSide,
     vertexShader:`
@@ -45,50 +85,60 @@ export function windTunnel(root, environment){
         n=normalize(transpose(mat3(viewMatrix))*normalMatrix*normal);
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:palette+`
+    fragmentShader:palette+aroundCar+channel+`
       varying vec3 n;
       varying vec3 p;
       uniform float attack,nose,pod,floorKit;
       void main(){
         vec3 normalDir=normalize(n)*(gl_FrontFacing?1.:-1.);
         float front=normalDir.z;
+        float cp=skinCp(p,normalDir,-.20);
+        float under=smoothstep(.25,.6,-normalDir.y)*(1.-smoothstep(.13,.20,p.y));
+        cp=mix(cp,floorCp(p.z),under);
+        // What the kit changes against the car that was solved: the rear wing slows the air over the tail, bigger parts pull more.
         float lid=smoothstep(.31,.39,p.y)*smoothstep(.5,.65,-p.z);
-        float cp=.92*pow(max(front,0.),2.)-.28*(1.-front*front)-.36*max(-front,0.);
-        cp+=lid*normalDir.y*(.24+.68*attack);
+        cp+=lid*normalDir.y*.55*(attack-.4);
         float chin=smoothstep(.78,.91,p.z)*(1.-smoothstep(.21,.32,p.y));
         float flank=smoothstep(.16,.33,abs(p.x))*(1.-smoothstep(.23,.48,abs(p.z)))*(1.-smoothstep(.28,.38,p.y));
         float ramp=smoothstep(.62,.96,-p.z)*(1.-smoothstep(.12,.22,p.y));
-        cp+=chin*normalDir.y*(.3+.28*nose)-.26*pod*flank-ramp*(.27+.26*floorKit);
-        cp-=.34*exp(-pow(abs(p.y-.54)*9.,2.));
+        cp+=chin*normalDir.y*.28*nose-.16*pod*flank-ramp*.26*floorKit*(1.-under);
         gl_FragColor=vec4(contour(cp,${span(3)})*(.86+.14*normalDir.y),1.);
       }`
   });
-  // Wing maps, one for the front and one for the rear. The pressure gap between the two faces is the wing's own downforce, the number behind −Cl:
-  // about two thirds from suction below, one third from pressure above. Suction peaks near the leading edge.
-  // In stall that peak collapses and the underside goes flat. The spread along the chord is an assumed shape.
-  const wingMap=(lift,z0,z1)=>new THREE.ShaderMaterial({
-    uniforms:{ramp,lift:{value:lift},stall:{value:0},chord:{value:new THREE.Vector2(z0,z1)}},side:THREE.DoubleSide,
+  // Wing maps, one for the front and one for the rear. The shape along the chord comes from the panel method in WingPanels.js,
+  // for these elements at this angle, the front wing with the road below it. Its size is set so that the gap between the two
+  // faces is the wing's own downforce, the number behind −Cl, spread over the area of that wing.
+  // In stall the suction peak collapses and the underside goes flat at its mean.
+  const wingMap=(z0,z1)=>new THREE.ShaderMaterial({
+    uniforms:{ramp,below:{value:new Float32Array(CHORD)},above:{value:new Float32Array(CHORD)},flat1:{value:0},stall:{value:0},chord:{value:new THREE.Vector2(z0,z1)}},side:THREE.DoubleSide,
     vertexShader:pressure.vertexShader,
     fragmentShader:palette+`
       varying vec3 n;
       varying vec3 p;
-      uniform float lift,stall;
+      uniform float stall,flat1,below[${CHORD}],above[${CHORD}];
       uniform vec2 chord;
       void main(){
         vec3 normalDir=normalize(n)*(gl_FrontFacing?1.:-1.);
-        float c=clamp((chord.x-p.z)/(chord.x-chord.y),0.,1.);
-        float below=-1.1*lift*mix(1.7*exp(-3.*c)+.46,.75,stall);
-        float above=.5*lift*(1.3-.6*c);
-        float side=.12*max(normalDir.z,0.);
-        float cp=mix(side,normalDir.y>0.?above:below,smoothstep(.12,.5,abs(normalDir.y)));
+        float c=clamp((chord.x-p.z)/(chord.x-chord.y),0.,1.)*${CHORD.toFixed(1)}-.5,lo=0.,hi=0.;
+        for(int i=0;i<${CHORD};i++){float w=max(0.,1.-abs(clamp(c,0.,${(CHORD-1).toFixed(1)})-float(i)));lo+=below[i]*w;hi+=above[i]*w;}
+        lo=mix(lo,flat1,stall);
+        float side=.25*max(normalDir.z,0.);
+        float cp=mix(side,normalDir.y>0.?hi:lo,smoothstep(.12,.5,abs(normalDir.y)));
         gl_FragColor=vec4(contour(cp,${span(3)})*(.9+.1*normalDir.y),1.);
       }`
   });
-  const wings={rear:wingMap(.28,-.8,-1.06),front:wingMap(.2,1.1,.8)};
+  // Car reference area over wing area, from the spans and chords of the model.
+  const SPREAD={rear:2.8,front:1.7};
+  function wingUniforms(end,{load,stall},setup){
+    const u=wings[end].uniforms,air=wingPressure(end==='rear'?setup.tail:setup.nose,end==='rear'?setup.wing:setup.pitch,end==='front'),k=load*SPREAD[end]/Math.max(.2,air.gap);
+    for(let i=0;i<CHORD;i++){u.below.value[i]=Math.max(-2.2,air.below[i]*k);u.above.value[i]=Math.max(-2.2,air.above[i]*k)}
+    u.flat1.value=u.below.value.reduce((a,b)=>a+b,0)/CHORD;u.stall.value=stall;
+  }
+  const wings={rear:wingMap(-.8,-1.06),front:wingMap(1.1,.8)};
   // Front tyres of G and H in Pro. The endplate vortex pushes their wake aside: the stronger the shield, the less red.
   const tyre=pressure.clone();
   tyre.uniforms={...uniforms,shield:{value:0}};
-  tyre.fragmentShader=pressure.fragmentShader.replace('uniform float attack','uniform float shield,attack').replace('.92*pow(max(front,0.),2.)','.98*(1.-.45*shield)*pow(max(front,0.),2.)');
+  tyre.fragmentShader=pressure.fragmentShader.replace('uniform float attack','uniform float shield,attack').replace('skinCp(p,normalDir,-.20);','skinCp(p,normalDir,-.37);cp=mix(cp,cp*.55-.02,shield*step(0.,p.z));');
   // Underbody map. cpLine is the exact Cp list whose integral gives the readout.
   const under=new THREE.ShaderMaterial({
     side:THREE.DoubleSide,uniforms:{ramp,cpLine:{value:new Float32Array(STATIONS)}},
@@ -151,18 +201,22 @@ export function windTunnel(root, environment){
         xy=vec2(-w.z,w.y);
         gl_Position=projectionMatrix*viewMatrix*w;
       }`,
-    fragmentShader:palette+`
+    fragmentShader:palette+aroundCar+channel+`
       varying vec2 xy;
       uniform float tick,attack,stall,speed,nose,pod,floorKit;
       float bell(vec2 v){ return exp(-dot(v,v)); }
       void main(){
         float x=xy.x,y=xy.y;
-        float roof=bell(vec2(x*1.7,(y-.58)*4.));
         float fore=bell(vec2((x+1.13)*5.,(y-.19)*4.));
         float trail=smoothstep(.76,1.06,x)*exp(-max(0.,x-.9)*.69);
         float center=.25+(.13+.1*stall)*sin(5.*x-tick*2.)*trail+attack*.13;
         float wake=trail*exp(-pow(abs(y-center)/(.32+attack*.16+stall*.2),2.));
-        float v=speed*(1.+.31*roof-.82*fore-.74*wake+.22*bell(vec2((x-.95)*6.,(y-.53)*9.)));
+        // Speed from the solved air in the middle of the car, one outside its box. The wake behind is friction, added by hand.
+        vec3 q=vec3(.2,y*10.,-x*10.),edge=smoothstep(vec3(0.),vec3(1.2),min(q-low+vec3(1.2,1.2,0.),low+size-q));
+        float solved=mix(1.,length(airAt(q)),edge.y*edge.z*step(0.,y));
+        float gap=(1.-smoothstep(.030,.052,y))*step(0.,y)*smoothstep(-.75,-.45,x)*(1.-smoothstep(.95,1.1,x));
+        solved=mix(solved,sqrt(max(.05,1.-floorCp(-x))),gap);
+        float v=speed*(solved*(1.-.74*wake)+.22*bell(vec2((x-.95)*6.,(y-.53)*9.)));
         float channel=bell(vec2((x-.57)*1.8,(y-.08)*13.));
         float flank=bell(vec2(x*2.1,(y-.27)*6.));
         v+=speed*(.17*nose*bell(vec2((x+.94)*6.,(y-.24)*10.))+.19*pod*flank+.22*floorKit*channel-.12*floorKit*wake);
@@ -212,16 +266,15 @@ export function windTunnel(root, environment){
     cores.push({geometry,kind,side,mesh:core});
     wake.add(core);
   }
-  function updateCores(attack,speed,threshold,time,gt,swirl=0,plate=0){
+  function updateCores(attack,speed,threshold,time,gt){
     for(const {geometry,kind,side} of cores){
-      if(swirl&&kind!=='nose')continue;
       const {position,color}=geometry.attributes;
       const wing=kind==='wing',wheel=kind==='wheel';
       for(let i=0;i<=slices;i++){
         const u=i/slices;
         const phase=11*u-2*time+(wheel?1:0);
         const fore=kind==='nose';
-        const strength=wing?1.2+attack*1.6:wheel?1.75-.42*uniforms.pod.value:fore?(swirl?.62+.9*Math.sqrt(swirl):1.44+.56*uniforms.nose.value):1.24+.69*uniforms.floorKit.value;
+        const strength=wing?1.2+attack*1.6:wheel?1.75-.42*uniforms.pod.value:fore?1.44+.56*uniforms.nose.value:1.24+.69*uniforms.floorKit.value;
         const omega=speed*strength*(1-.68*u)*(1+.07*Math.sin(phase));
         const q=omega*omega;
         let lo=0,hi=1;
@@ -231,7 +284,7 @@ export function windTunnel(root, environment){
           else hi=b;
         }
         const radius=Math.sqrt(lo)*(wing?.13:wheel?.104:.062)*(.46+.62*Math.sin(u*2.8))*Math.min(1,(1-u)*20,u*32);
-        const x=side*((wing?(gt?.35+.02*uniforms.tail.value:.44+.06*uniforms.tail.value):wheel?(gt?.41:.53)+.04*uniforms.pod.value:fore?(gt?.425:.61)+.046*uniforms.nose.value+.107*(1-Math.exp(-45*u))+(swirl?.016*(plate-5)*(1-Math.exp(-4*u)):0):.28)+.09*u+.054*u*Math.cos(phase));
+        const x=side*((wing?(gt?.35+.02*uniforms.tail.value:.44+.06*uniforms.tail.value):wheel?(gt?.41:.53)+.04*uniforms.pod.value:fore?(gt?.425:.61)+.046*uniforms.nose.value+.107*(1-Math.exp(-45*u)):.28)+.09*u+.054*u*Math.cos(phase));
         const y=(wing?(gt?.398:.43)+.23*attack*u+(gt?.016:.044)*attack:wheel?.19:fore?.144:.082)+.066*u*Math.sin(phase);
         const z=fore?.88-u*1.82:-(wing?1.05:.88)-u*(wing?2.5:2.16);
         const t=4*Math.min(q/6,1);
@@ -239,8 +292,7 @@ export function windTunnel(root, environment){
         for(let j=0;j<=sides;j++){
           const a=j*2*Math.PI/sides,idx=i*(sides+1)+j;
           position.setXYZ(idx,x+radius*Math.cos(a),y+radius*Math.sin(a),z);
-          if(swirl)color.setXYZ(idx,.86,.88,.92);
-          else color.setXYZ(idx,channel(3),channel(2),channel(1));
+          color.setXYZ(idx,channel(3),channel(2),channel(1));
         }
       }
       position.needsUpdate=color.needsUpdate=true;
@@ -392,7 +444,7 @@ export function windTunnel(root, environment){
         if(!box.isEmpty())wings[end].uniforms.chord.value.set(box.max.z,box.min.z);
       }
       floor=floorFlow(settings);
-      under.uniforms.cpLine.value.set(floor.cp);
+      under.uniforms.cpLine.value.set(floor.cp);uniforms.cpLine.value.set(floor.cp);tyre.uniforms.cpLine=uniforms.cpLine;
       updateFlow(floor);
       lastSetup=settings;
     }
@@ -404,21 +456,19 @@ export function windTunnel(root, environment){
     uniforms.tick.value=time*wind/25;
     uniforms.attack.value=rear.load/.7;
     uniforms.stall.value=rear.stall;
-    for(const [end,{load,stall}] of [['rear',rear],['front',front]]){wings[end].uniforms.lift.value=load;wings[end].uniforms.stall.value=stall}
+    uniforms.field.value=settings.car===5?null:fieldOf(settings.car);tyre.uniforms.field.value=uniforms.field.value;
+    if(mode===3&&openWheel(settings.car)){wingUniforms('rear',rear,settings);wingUniforms('front',front,settings)}
     uniforms.speed.value=wind/25;
     sheet.visible=mode===1;
-    // The pressure view also shows the two endplate vortices, in plain grey because the legend there is Cp.
-    const swirl=mode===3&&openWheel(settings.car)&&front.vortex!==undefined?front.vortex:0;
     tyre.uniforms.shield.value=front.shield??0;
-    wake.visible=mode===2||swirl>.02;
-    for(const core of cores)core.mesh.visible=mode===2||core.kind==='nose';
+    wake.visible=mode===2;
     grid.visible=mode!==4&&elevation>0;
     flow.visible=mode===4;
     flow.material.uniforms.clock.value=time*wind/25*.55;
-    if(wake.visible)updateCores(uniforms.attack.value,swirl?1:wind/25,swirl?.4:threshold,time,!openWheel(settings.car),swirl,settings.plate);
+    if(wake.visible)updateCores(uniforms.attack.value,wind/25,threshold,time,!openWheel(settings.car));
     for(const [part,source,wheel,blade] of solids){
       // The slice legend is speed, so the car stays grey there.
-      part.material=mode===0?source.material:mode===1?slate:mode===4?(wheel?plain:under):blade&&openWheel(settings.car)?wings[blade]:wheel&&wheel[0]==='F'&&front.shield!==undefined?tyre:pressure;
+      part.material=mode===0?source.material:mode===1?slate:mode===4?(wheel?plain:under):blade&&openWheel(settings.car)?wings[blade]:wheel?tyre:pressure;
       part.geometry=source.geometry;
       if(source.userData.finishOption)part.visible=source.visible;
     }

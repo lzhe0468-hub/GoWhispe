@@ -40,6 +40,9 @@ assert(long[1].low>30&&long[1].top>280&&long[1].lift>0);
 assert(stock.every(l=>l.hits===0&&l.nitro===0)&&boosted[1].nitro>3&&boosted[2].nitro===0);
 assert(wild.some(l=>l.hits>0)&&wild.every(l=>l.hits<25)&&wild.every(l=>l.lift<.05),'holding W hits the rails');
 
+assert(wild.some(l=>l.slideSeconds>0&&l.slideLoss>0));
+assert(stock.every(l=>l.axle===5&&l.spin===undefined&&Number.isFinite(l.slideLoss)));
+assert.equal(compareKits(stock.map(l=>({...l,axle:4}))).length,0);
 const hybrid=race({car:3,shot:120},{nitro:true});
 assert(hybrid.every(l=>l.hybrid)&&hybrid[1].nitro>0);
 assert.equal(compareKits(hybrid)[0].n,2);
@@ -50,7 +53,7 @@ assert.equal(kitText(hybrid[0].kit,true),'Motor output 120%');
 // Grouping: flying laps only, stock is the reference, one changed part reads as one item.
 const rows=compareKits([...stock,...long]);
 assert.equal(rows.length,2);
-assert(rows[0].kit.floor===2&&rows[0].n===2&&rows[0].gap<-.2&&rows[1].stock&&rows[1].gap===null);
+assert(rows[0].kit.floor===2&&rows[0].n===2&&rows[0].gap===rows[0].best-rows[1].best && rows[0].gap<-.1&&rows[1].stock&&rows[1].gap===null);
 assert.equal(compareKits(long)[0].gap,null);
 assert.equal(compareKits(boosted)[0].n,1); // the lap with nitrous is left out
 assert.equal(kitText(stock[0].kit),'原厂');

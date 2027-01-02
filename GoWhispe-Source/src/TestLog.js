@@ -15,8 +15,9 @@ const dated = l => {
   if (l.car===3 && (!l.hybrid || l.regen!==2)) return true; // previous H brake and energy models
   if (bike(l.car) && (!(l.kit.rearFriction > 0) || l.scale !== 8)) return true; // T laps from before a loose rear earned twice as fast and a tight one half
   if (l.mode !== 'pro') return false;
-  // G and H laps with other wings, from before the weaker axle set the corner limit.
-  if (openWheel(l.car) && !l.axle && ['nose', 'tail', 'pitch', 'plate', 'wing'].some(k => l.kit[k] !== stock[k])) return true;
+  // G and H laps from before each axle had its own grip (2), and before the wings and the floor on each axle came from the
+  // same solution as the lab map (3), and before combined grip and lateral work (5).
+  if (openWheel(l.car) && l.axle !== 5) return true;
   const now = tune({ ...l.kit, car: l.car });
   const moved = (a, b) => !(Math.abs(a - b) < .0011); // the log keeps three decimals
   return l.rev !== REV || moved(l.load, now.load) || moved(l.cd, now.cd);
@@ -36,7 +37,7 @@ export function createRecorder(track, save) {
     if (epoch !== s.lapEpoch || s.lapTimes.length < (done ?? 0)) slide = null;
     if (!s.lapTimes.length) race = Date.now();
     epoch = s.lapEpoch; done = s.lapTimes.length;
-    lap = { standing: s.speed < .01, clock: s.currentLapTime, top: 0, low: Infinity, lift: 0, nitro: 0, hits: 0, touched: -9,
+    lap = { standing: s.speed < .01, clock: s.currentLapTime, top: 0, low: Infinity, lift: 0, slideSeconds: 0, slideLoss: 0, nitro: 0, hits: 0, touched: -9,
       slides: 0, slideTime: 0, trail: 0, gaps: 0, gapTime: 0, drop: 0, full: 0, lost: 0, sprays: 0, levels: 0, rescue: 0 };
   }
   // T only. A slide counts for the lap it ends in, its seconds of braking and of a full tank for the lap they happen in.
@@ -74,6 +75,10 @@ export function createRecorder(track, save) {
       lap.clock = now;
       if (s.throttle <= 0) lap.lift += dt;
       if (s.spraying) lap.nitro += dt;
+      if (!s.basic && openWheel(s.setup.car) && s.slip?.lost>0 && dt>0) {
+        if (Math.max(s.slip.front,s.slip.rear)>.1 || s.slip.angle>.08) lap.slideSeconds+=dt;
+        lap.slideLoss+=s.slip.lost;
+      }
       const two = bike(s.setup.car);
       if (two) watchSlide(s, dt);
       lap.top = Math.max(lap.top, s.speed); lap.low = Math.min(lap.low, s.speed);
@@ -87,7 +92,7 @@ export function createRecorder(track, save) {
           kit: Object.fromEntries([...new Set([...kitKeys, ...keysOf(s.setup.car)])].map(k => [k, kit[k]])), cd: round(aero.cd, 3), load: round(aero.load, 3),
           top: Math.round(lap.top * scale), low: lap.standing ? null : Math.round(lap.low * scale),
           lift: round(lap.lift, 2), nitro: round(lap.nitro, 2), hits: lap.hits,
-          ...(openWheel(s.setup.car) && { axle: 1 }),
+          ...(!s.basic && openWheel(s.setup.car) && { axle: 5, slideSeconds: round(lap.slideSeconds, 2), slideLoss: round(lap.slideLoss, 7) }),
           ...(s.setup.car===3 && {hybrid:true,regen:2}),
           ...(two && { scale: 8, race, rescue: round(lap.rescue, 2), level: lap.sprays ? round(lap.levels / lap.sprays, 2) : null, slides: lap.slides, slide: lap.slides ? round(lap.slideTime / lap.slides, 2) : null, trail: round(lap.trail, 2),
             gap: lap.gaps ? round(lap.gapTime / lap.gaps, 2) : null, drop: lap.slides ? round(lap.drop / lap.slides * scale, 1) : null, full: round(lap.full, 2), lost: lap.lost }),
@@ -258,14 +263,14 @@ export function installTestLog({ tracks, state, trackId, after, circuit, bestLap
       <h3>${say('自动试车', 'Auto test')}　<small>${code(track)} · ${carName(car)}</small></h3>
       ${autoSection(track, car)}
       <h3>${say('最近几圈', 'Recent laps')}　<small>${say('全部赛道和车型', 'All tracks and cars')}</small></h3>
-      ${laps.length ? `<div class="scroll"><table><thead><tr>${say(['赛道', '车型', '圈速', '改了什么', '松油', '最高 / 最低', '撞栏', '助推', '时间'], ['Track', 'Car', 'Lap', 'Changed', 'Off throttle', 'Top / low', 'Rail hits', 'Boost', 'When']).map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${laps.slice(0, SHOWN).map(l =>
-        `<tr>${cell(code(l.track))}${cell(carName(l.car) + ' ' + modeName(l.mode))}<td><b>${l.time.toFixed(3)}</b>${l.standing ? `<small>${say('起步圈', 'standing')}</small>` : ''}${!l.old && dated(l) ? `<small>${say('旧数值', 'old numbers')}</small>` : ''}</td>${cell(kitText(l.kit,l.hybrid))}${cell(l.old ? null : l.lift.toFixed(1) + ' s')}${cell(l.old ? null : l.top + ' / ' + (l.low ?? '—'))}${cell(l.hits)}${cell(l.old ? null : l.nitro ? l.nitro.toFixed(1) + ' s' : '0')}${cell(when(l))}</tr>`).join('')}</tbody></table></div>`
+      ${laps.length ? `<div class="scroll"><table><thead><tr>${say(['赛道', '车型', '圈速', '改了什么', '松油', '侧滑时间', '最高 / 最低', '撞栏', '助推', '时间'], ['Track', 'Car', 'Lap', 'Changed', 'Off throttle', 'Sliding', 'Top / low', 'Rail hits', 'Boost', 'When']).map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${laps.slice(0, SHOWN).map(l =>
+        `<tr>${cell(code(l.track))}${cell(carName(l.car) + ' ' + modeName(l.mode))}<td><b>${l.time.toFixed(3)}</b>${l.standing ? `<small>${say('起步圈', 'standing')}</small>` : ''}${!l.old && dated(l) ? `<small>${say('旧数值', 'old numbers')}</small>` : ''}</td>${cell(kitText(l.kit,l.hybrid))}${cell(l.old ? null : l.lift.toFixed(1) + ' s')}${cell(l.slideSeconds === undefined ? null : l.slideSeconds.toFixed(1) + ' s')}${cell(l.old ? null : l.top + ' / ' + (l.low ?? '—'))}${cell(l.hits)}${cell(l.old ? null : l.nitro ? l.nitro.toFixed(1) + ' s' : '0')}${cell(when(l))}</tr>`).join('')}</tbody></table></div>`
         : `<p>${say('还没有记录。跑完一圈就会自动记下。', 'No laps yet. Each finished lap is added by itself.')}</p>`}
       <p>${session ? say('浏览器没有允许保存，关闭页面后记录会消失。', 'The browser refused to save. These laps are gone when the page closes.') : say(`只存在这个浏览器里，最多保留 ${KEEP} 圈。自动驾驶不记录。`, `Kept in this browser only, ${KEEP} laps at most. Auto drive is not recorded.`)}</p>`;
   }
   const autoText = () => [...machine].flatMap(([id, d]) => ['', ['auto test', id, d.line ? 'best lap line' : 'centre line'].join('\t'), ...d.rows.map(r => r.bend ? [kitText(r.kit), 'bend', r.bend.time.toFixed(3), r.bend.hits.toFixed(1), 'exit', r.exit.time.toFixed(3), r.exit.hits.toFixed(1)].join('\t') : [kitText(r.kit,d.car===3), r.time.toFixed(3), (r.time - d.rows[0].time).toFixed(3), Math.round(r.top), r.brake.toFixed(2), r.hits].join('\t'))]);
-  const asText = () => [['time', 'rev', 'track', 'car', 'mode', 'lap', 'lapTime', 'standing', 'changed', 'Cd', '-Cl', 'top', 'low', 'offThrottle', 'railHits', 'nitrous', 'feel', 'drifts', 'driftAvg', 'brakeToDrift', 'brakeInDrift', 'speedLost', 'fullTank', 'driftsLost', 'tankAtSpray', 'brakeAfterSpray', 'electricAssistSeconds'].join('\t'),
-    ...laps.map(l => [l.old ? 'earlier best' : new Date(l.at).toISOString(), l.rev ?? 1, code(l.track), carName(l.car), l.mode, l.lap ?? '', l.time, l.standing ? 1 : 0, kitText(l.kit,l.hybrid), l.cd ?? '', l.load ?? '', l.top ?? '', l.low ?? '', l.lift ?? '', l.hits ?? '', l.hybrid?'':l.nitro ?? '', ...['feel', 'slides', 'slide', 'gap', 'trail', 'drop', 'full', 'lost', 'level', 'rescue'].map(k => l[k] ?? ''),l.hybrid?l.nitro:''].join('\t')), ...autoText()].join('\n');
+  const asText = () => [['time', 'rev', 'track', 'car', 'mode', 'lap', 'lapTime', 'standing', 'changed', 'Cd', '-Cl', 'top', 'low', 'offThrottle', 'railHits', 'nitrous', 'feel', 'drifts', 'driftAvg', 'brakeToDrift', 'brakeInDrift', 'speedLost', 'fullTank', 'driftsLost', 'tankAtSpray', 'brakeAfterSpray', 'electricAssistSeconds', 'wheelspinSeconds', 'slideSeconds', 'lateralWorkDeskM2PerS2'].join('\t'),
+    ...laps.map(l => [l.old ? 'earlier best' : new Date(l.at).toISOString(), l.rev ?? 1, code(l.track), carName(l.car), l.mode, l.lap ?? '', l.time, l.standing ? 1 : 0, kitText(l.kit,l.hybrid), l.cd ?? '', l.load ?? '', l.top ?? '', l.low ?? '', l.lift ?? '', l.hits ?? '', l.hybrid?'':l.nitro ?? '', ...['feel', 'slides', 'slide', 'gap', 'trail', 'drop', 'full', 'lost', 'level', 'rescue'].map(k => l[k] ?? ''),l.hybrid?l.nitro:'', l.spin ?? '', l.slideSeconds ?? '', l.slideLoss ?? ''].join('\t')), ...autoText()].join('\n');
   async function copy(button) {
     let ok = true;
     try { await navigator.clipboard.writeText(asText()); }

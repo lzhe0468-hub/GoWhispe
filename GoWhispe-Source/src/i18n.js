@@ -130,7 +130,7 @@ const zh = {
   "Inlet speed": "来流速度",
   "Q* threshold": "Q* 阈值",
   "Independent axisymmetric vortices · Q* = Q / (25 m·s⁻¹ / car length)² · Color shows core values": "独立轴对称涡模型 · Q* = Q / (25 m·s⁻¹ / 车长)² · 颜色表示轴心值",
-  "Illustrative model only. No CFD solve. Inlet speed affects the preview only.": "游戏近似示意 · 未求解 CFD · 来流速度仅用于预览",
+  "Frictionless flow solved for this car, wake added by rule. Not CFD. Inlet speed affects the preview only.": "按这台车算出的无粘气流，尾流按经验补上，不是 CFD · 来流速度仅用于预览",
   "Setup": "调校参数",
   "Reset to stock": "恢复原厂",
   "Front wing":"前翼","Sidepods":"侧箱","Rear wing":"尾翼","Diffuser":"底部扩散器",

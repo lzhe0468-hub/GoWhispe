@@ -1,4 +1,5 @@
 import {stormSky,buildGulfStorm} from './GulfStorm.js';
+import {buildGulfLandmarks,taken} from './GulfLandmarks.js';
 import * as T from 'three';
 
 // A fictional Gulf waterfront. Geometry is authored in millimetres, like the track.
@@ -105,8 +106,9 @@ export function buildGulfCity(track,fog) {
   const domeGeo=new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),40);
   const solid=new T.MeshStandardMaterial({roughness:.69});
   const bright=new T.MeshBasicMaterial();
-  let base=0;
+  let base=0,hush=false; // hush: a house is thought out but not built, so that all others stay as they were
   function add(g,c,x,y,z,w,h,d,ry=0,rz=0,mat=solid,rx=0){
+    if(hush)return;
     if(!batches.has(g))batches.set(g,new Map());
     const m=batches.get(g);
     if(!m.has(mat))m.set(mat,[]);
@@ -181,7 +183,7 @@ export function buildGulfCity(track,fog) {
     const x=-165-i*56,z=-730+j*62;
     if(!free(x,z,35)|| (x>-850&&x<-470&&Math.abs(z)<245) ||
        (x>-520&&z>279&&z<660) ||random()<.19)continue;
-    block(x,z,36+random()*14,26+random()*57,42);
+    hush=taken(x,z);block(x,z,36+random()*14,26+random()*57,42);hush=false;
   }
   function dome(x,y,z,r){
     cyl(x,y,z,r*.91,r*.25,ivory);
@@ -302,7 +304,7 @@ export function buildGulfCity(track,fog) {
   // Mutrah-inspired waterfront. The front of each shop faces the water.
   const plaster=[0xfff7e4,0xe1c4a2,0xffe8c5,0xf4e6ce,0xfffbec];
   function house(x,z,angle,levels){
-    const w=35+random()*11,h=levels*13+5;
+    const w=35+random()*11,h=levels*13+5;hush=taken(x,z);
     const face=plaster[Math.floor(random()*plaster.length)];
     const at=(u,y,v,W,H,D,c,m=solid)=>box(x+u*Math.cos(angle)+v*Math.sin(angle),
       y,z-u*Math.sin(angle)+v*Math.cos(angle),W,H,D,c,m,angle);
@@ -321,7 +323,7 @@ export function buildGulfCity(track,fog) {
         for(let k=-5;k<=5;k++)at(k*3,5+13*j,24.6,.55,4,.65,0x774128);
       }
     }
-    at(0,14,22,33,1.8,6,random()<.5?0x21777a:0xb17046);
+    at(0,14,22,33,1.8,6,random()<.5?0x21777a:0xb17046);hush=false;
   }
   for(let i=0;i<10;i++){
     for(let row=0;row<4;row++){
@@ -395,6 +397,7 @@ export function buildGulfCity(track,fog) {
       cyl(X,10,Z,1,12,ivory);
     }
   }
+  const landmarks=buildGulfLandmarks({root,alert,add,box,cyl,cone,domeGeo,ball,arcade,bright});
   // Build one draw call per geometry/material pair.
   for(const [geo,materials] of batches)for(const [mat,items] of materials){
     const mesh=new T.InstancedMesh(geo,mat,items.length);
@@ -406,7 +409,7 @@ export function buildGulfCity(track,fog) {
   return {root,alert,get storm(){return storm},event(on){
     if(on&&!storm)storm=buildGulfStorm({root,track,clock,flash,strike});
     if(storm)storm.root.visible=on;
-    alert.value=+on;flash.value=0;
+    alert.value=+on;flash.value=0;landmarks.storm(on);
     if(fog){fog.color.set(on?0x3c4b54:0xe59780);fog.density=on?.80:.49}
     sun.color.set(on?0x9fb6cc:0xffc184);sun.intensity=on?.62:1.9;
     air.color.set(on?0x7d98a8:0xffe8fb);air.groundColor.set(on?0x39464a:0x987489);air.intensity=on?.95:1.18;

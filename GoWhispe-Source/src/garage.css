@@ -502,10 +502,7 @@
 #garage.wide-lab #legend i.scale{width:14px;height:100%;margin:0;border-radius:3px}
 #garage.wide-lab #legend .ticks{height:100%;margin:0;color:var(--ink)}
 #garage.wide-lab #legend .ticks span{transform:translateY(50%);left:0}
-#garage.wide-lab #scales{position:absolute;right:100%;top:0;width:230px;background:#0d1013f2;border-radius:8px}
-#garage.wide-lab #scales>div{padding:0}
 #garage.wide-lab #scale-key:is(:hover,:focus-within){background:none;box-shadow:none}
-#garage.wide-lab #scale-key:is(:hover,:focus-within) #scales>div{padding:8px}
 #garage.wide-lab.mapped :is(#scale-key,.inlet:has(#wind)){color:#c4cad0;--ink:#fff;background:#07090be0;border-radius:8px}
 #garage.wide-lab.warm.mapped .lab-screen :is(nav,.inlet:has(#wind),#floor-read),#garage.wide-lab.warm.mapped #scale-key{color:var(--dim);--ink:#24221f;background:color-mix(in srgb,var(--bg) 86%,transparent)}
 #garage.wide-lab.warm.mapped #floor-read :is(span,small){color:var(--dim)}
@@ -589,26 +586,37 @@
 
 #garage .charge-line b{color:var(--acc,#ff7443);font:italic 900 18px Arial}
 #garage .charge-line{gap:9px}
-/* Underbody: one column, aligned scales and readings. */
-#garage.wide-lab:has(#floor-read:not([hidden])){
+/* All air views: one column at the right edge, the colour scale above, the wind below. The car keeps clear of it, see look() in AeroLab.js. */
+#garage.wide-lab.clouds{
   --rail-half:calc((100dvh - var(--head) - var(--low) - var(--foot) - 30px - 48px)/2);
   --rail-h:min(30vh,calc(var(--rail-half) - 9px));
   --tall:calc(var(--rail-h) - 52px);
   --rail-center:calc(var(--mid) + 24px);
 }
-#garage.wide-lab:has(#floor-read:not([hidden])) :is(#scale-key,.inlet:has(#wind)){
+#garage.wide-lab.clouds :is(#scale-key,.inlet:has(#wind)){
   width:100px;height:var(--rail-h);padding:6px 8px;transform:none;box-sizing:border-box;
 }
-#garage.wide-lab:has(#floor-read:not([hidden])) #scale-key{
+#garage.wide-lab.clouds #scale-key{
   right:calc(var(--edge) + var(--side) + 24px);top:calc(var(--rail-center) - var(--rail-h) - 4px)
 }
-#garage.wide-lab:has(#floor-read:not([hidden])) #legend{
+#garage.wide-lab.clouds #legend{
   grid-template:20px var(--tall)/26px 1fr;gap:9px 8px;
 }
-#garage.wide-lab:has(#floor-read:not([hidden])) #legend i.scale{justify-self:center;width:12px}
-#garage.wide-lab:has(#floor-read:not([hidden])) .inlet:has(#wind){
+#garage.wide-lab.clouds #legend i.scale{justify-self:center;width:12px}
+#garage.wide-lab.clouds .inlet:has(#wind){
   top:calc(var(--rail-center) - var(--head) + 4px);right:4px;
   grid-template:20px var(--tall)/26px 1fr;gap:9px 5px;justify-items:start;align-items:center
 }
-#garage.wide-lab:has(#floor-read:not([hidden])) .inlet:has(#wind) span{grid-column:1/-1}
-#garage.wide-lab:has(#floor-read:not([hidden])) .inlet:has(#wind) output{font-size:13px}
+#garage.wide-lab.clouds .inlet:has(#wind) span{grid-column:1/-1}
+#garage.wide-lab.clouds .inlet:has(#wind) output{font-size:13px}
+/* The other colour scales slide out of the one in use, sideways over the free air to the left, standing like it. */
+#garage.wide-lab #scales{position:absolute;right:100%;top:0;height:100%;width:max-content;display:block;opacity:1;clip-path:inset(0 0 0 100%);transition:clip-path .24s cubic-bezier(.2,.7,.2,1),visibility 0s .24s}
+#garage.wide-lab #scales[hidden]{display:none}
+#garage.wide-lab #scale-key:is(:hover,:focus-within) #scales{clip-path:inset(0);transition-delay:0s}
+#garage.wide-lab #scales>div{height:100%;box-sizing:border-box;display:flex;gap:2px;padding:6px 8px;overflow:visible;background:#0d1013f5;border-radius:8px 0 0 8px}
+#garage.wide-lab #scales button{order:1;width:58px;height:100%;display:grid;grid-template:minmax(0,1fr) 20px/1fr;justify-items:center;align-items:stretch;gap:6px;padding:6px 2px;margin:0;text-align:center;font:12px "Segoe UI","Microsoft YaHei",sans-serif;border:1px solid transparent;border-radius:6px}
+#garage.wide-lab #scales i{width:12px;height:100%;border-radius:3px;background:var(--up)!important}
+#garage.wide-lab #scales button span{white-space:nowrap;line-height:20px}
+#garage.wide-lab #scales button[aria-pressed=true]{border-color:var(--acc);background:#1b2024}
+#garage.wide-lab #scales [data-bands]{order:0;width:30px;display:grid;place-items:center;background:none;writing-mode:vertical-rl;letter-spacing:.1em}
+@media(prefers-reduced-motion:reduce){#garage.wide-lab #scales{transition:none}}

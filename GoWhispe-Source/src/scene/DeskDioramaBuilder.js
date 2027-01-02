@@ -2131,7 +2131,7 @@ export function buildProceduralDeskDiorama(manifest) {
     roughness: 0.42,
     metalness: 0.18,
     emissive: new THREE.Color(0x00e5ff),
-    emissiveIntensity: 2.6,
+    emissiveIntensity: 0.015, // dark caps: from the road a key is as big as a grandstand, so only letters and gaps may shine
   });
   const keyInstanced = new THREE.InstancedMesh(keyGeo, keyMat, totalKeys);
   keyInstanced.castShadow = true;
@@ -2169,6 +2169,24 @@ export function buildProceduralDeskDiorama(manifest) {
   keyInstanced.instanceMatrix.needsUpdate = true;
   if (keyInstanced.instanceColor) keyInstanced.instanceColor.needsUpdate = true;
   kbGroup.add(keyInstanced);
+  // The light: a sheet under the caps that shows in the gaps, and a small letter on every cap.
+  const gapLight = new THREE.Mesh(new THREE.PlaneGeometry(0.438, 0.112), new THREE.MeshStandardMaterial({ color: 0x05080c, roughness: 0.9, emissive: 0x00b8e0, emissiveIntensity: 0.5 }));
+  gapLight.rotation.x = -Math.PI / 2; gapLight.position.set(-0.003, 0.0157, 0.00475); kbGroup.add(gapLight);
+  const letterMat = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.9, emissive: 0x4fe6ff, emissiveIntensity: 0.95 });
+  const bar = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), letters = new THREE.InstancedMesh(bar, letterMat, totalKeys * 3), m = new THREE.Matrix4();
+  for (let k = 0; k < totalKeys; k++) {
+    keyInstanced.getMatrixAt(k, m); dummy.position.setFromMatrixPosition(m);
+    const [x, , z] = dummy.position.toArray(), hidden = m.elements[0] < .01, wide = m.elements[0] > 2;
+    // Strokes that read as H, T, L and the like: one or two stems and a cross bar.
+    for (let j = 0; j < 3; j++) {
+      const two = (k * 7) % 3 > 0, stem = j < 2;
+      dummy.position.set(x + (stem ? (j ? .0019 : -.0019) : 0), 0.02182, z - .0018 + (stem ? 0 : ((k * 5) % 3 - 1) * .0022));
+      dummy.scale.set(stem ? .00085 : .0042, 1, stem ? .0054 : .00085);
+      if (hidden || wide || (j === 1 && !two)) dummy.scale.setScalar(0);
+      dummy.updateMatrix(); letters.setMatrixAt(k * 3 + j, dummy.matrix);
+    }
+  }
+  kbGroup.add(letters);
 
   root.add(kbGroup);
 
@@ -3018,7 +3036,8 @@ export function buildProceduralDeskDiorama(manifest) {
           } else {
             mat.emissive = new THREE.Color(0x00e5ff);
           }
-          mat.emissiveIntensity = 2.6;
+          // Seen from the road these keys are as big as a grandstand. Only the letters glow, the caps stay dark.
+          mat.emissiveIntensity = 0.42;
           mat.needsUpdate = true;
           continue;
         }
@@ -3033,7 +3052,7 @@ export function buildProceduralDeskDiorama(manifest) {
           } else {
             mat.emissive = new THREE.Color(0x00c8ff);
           }
-          mat.emissiveIntensity = 2.4;
+          mat.emissiveIntensity = 0.5;
           mat.needsUpdate = true;
           continue;
         }

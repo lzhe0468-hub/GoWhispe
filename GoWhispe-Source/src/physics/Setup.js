@@ -8,9 +8,9 @@ import {rearWing,frontWing} from './Wing.js';
 const DIFFUSER={load:.5,drag:.12,balance:.005};
 // The wings of G and H in Pro come from Wing.js. One presses the front axle, the other the rear. What counts is how much
 // more one end gained than the other: TURN is how much that changes turn-in at speed.
-// The axle that gives up first sets the corner limit, so a wing only pays with its partner. AXLE is the share of the stock
-// downforce on each end, the floor presses both. Front first: the car pushes wide. Rear first: the tail steps out.
-export const WINGS = {TURN:.9,AXLE:.24,LEAN:.12};
+// The axle that gives up first sets the corner limit, so a wing only pays with its partner. What presses an axle of the stock
+// car is its own wing and half of the floor, see pressed below. Front first: the car pushes wide. Rear first: the tail steps out.
+export const WINGS = {TURN:.9,LEAN:.12};
 // G and H carry formula wings and use the wing model in Pro. O and S are closed cars on fixed part values.
 export const openWheel = car => car===1||car===3;
 export const stock = { nose:1,pod:1,tail:1,floor:1,pitch:6,plate:5,wing:8, spring:100, damping:70, shot:100 };
@@ -59,12 +59,12 @@ export function tune(input = {}) {
   basic.front={load:fixed.front,stall:0};
   const {cd,load,balance,rear,front,turnIn,axles}=openWheel(setup.car)?withWings(setup):{...fixed,rear:basic.rear,front:basic.front,turnIn:fixed.balance,axles:null};
   // A mismatched axle pair loses usable grip. Extra downforce helps less and less while its drag keeps growing,
-  // so each circuit has its own best kit. Cars.js applies this same number to the corner limits.
-  const hold=axles?.map(a=>(Math.max(a,.03)/WINGS.AXLE)**.2);
+  // so each circuit has its own best kit. The power is a game setting: a real tyre would gain far more from downforce. Cars.js applies this same number to the corner limits.
+  const hold=axles?.map((a,i)=>(Math.max(a,.03)/pressed[i])**.24);
   const grip=(hold?Math.min(...hold):(load/.48)**.2)*(1-.62*Math.abs(balance));
   // -1: the front lets go first, 1: the rear does. 0: both together, as the stock car.
   const oversteer=hold?Math.max(-1,Math.min(1,(hold[0]-hold[1])/WINGS.LEAN)):0;
-  return {...setup,...(openWheel(setup.car)&&{air:front.air}),cd,load,balance,turnIn,rear,front,grip,oversteer,top:topSpeed(cd),basic,
+  return {...setup,...(openWheel(setup.car)&&{air:front.air,axleHold:hold}),cd,load,balance,turnIn,rear,front,grip,oversteer,top:topSpeed(cd),basic,
     response: Math.sqrt(spring/100)*(1-(damping-70)*.002),
     curb:1+(spring-100)*.006+Math.abs(damping-70)*.005,
     duration:450/shot, thrust:shot/100, ...(bike(setup.car)&&flowAt(shot))};
@@ -95,6 +95,9 @@ function coefficients(setup,diffuser){
   };
 }
 const rearNow=rearWing(stock.tail,stock.wing),frontNow=frontWing(stock.nose,stock.pitch,stock.plate);
+// −Cl on the front and the rear axle of the stock car. The −Cl of .48 on the panel is the two wings. What the floor of the
+// stock car adds is not in it, only what another floor adds or takes.
+const under=DIFFUSER.load*floorFlow(stock).suction/2,pressed=[frontNow.load+under,rearNow.load+under];
 function withWings(setup){
   const plain={...setup,nose:stock.nose,tail:stock.tail,wing:stock.wing};
   const rest=coefficients(plain,DIFFUSER),rear=rearWing(setup.tail,setup.wing),front=frontWing(setup.nose,setup.pitch,setup.plate);
@@ -106,7 +109,7 @@ function withWings(setup){
     cd:rest.cd+rear.drag-rearNow.drag+front.drag-frontNow.drag+DIFFUSER.drag*floor,
     // Bare kits ease towards zero downforce instead of crossing it.
     load:load<.12?.12*Math.exp(load/.12-1):load,
-    balance,turnIn:balance+WINGS.TURN*uneven,rear,front,axles:[WINGS.AXLE+nose+both,WINGS.AXLE+back+both],
+    balance,turnIn:balance+WINGS.TURN*uneven,rear,front,axles:[pressed[0]+nose+both,pressed[1]+back+both],
   };
 }
 // The models are built at the stock angles, so only the difference is turned. The wing pitches about its leading edge.

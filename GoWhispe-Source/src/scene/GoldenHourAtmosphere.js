@@ -106,7 +106,7 @@ export function buildGoldenHourAtmosphere(scene) {
   atmosphereGroup.add(lampGlowPoint);
 
   // Localized Cyan Keyboard RGB Backlight tight to keycap deck so it doesn't wash out front coaster truss shadows
-  const kbBacklight = new THREE.PointLight(0x00e5ff, 0.24, 0.16, 2.0);
+  const kbBacklight = new THREE.PointLight(0x00e5ff, 0.035, 0.16, 2.0);
   kbBacklight.position.set(-0.161, 0.018, 0.118);
   atmosphereGroup.add(kbBacklight);
 
@@ -537,7 +537,7 @@ export function buildGoldenHourAtmosphere(scene) {
       rimLight.intensity = 0.22 * sunScale;
       lampKeyLight.intensity = 2.40 * lampScale;
       lampGlowPoint.intensity = 0.45 * lampScale;
-      kbBacklight.intensity = 0.45;
+      kbBacklight.intensity = 0.05;
 
       // Ensure micAuraCone stays completely disabled/invisible
       micAuraCone.visible = false;

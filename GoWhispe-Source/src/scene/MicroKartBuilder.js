@@ -938,7 +938,7 @@ export function buildMicroKart(formula = null, prototype = null, hybrid = null, 
 
     const wheelSpinDelta = (speed / 0.002) * dt;
     for (const w of wheelMeshes) {
-      w.rotation.x += formula ? speed*dt/(kartRoot.scale.x*w.userData.radius) : wheelSpinDelta;
+      w.rotation.x += (formula ? speed*dt/(kartRoot.scale.x*w.userData.radius) : wheelSpinDelta);
     }
 
     const targetSteerRad = THREE.MathUtils.clamp(steerAngle, -0.52, 0.52);

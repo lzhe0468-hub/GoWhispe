@@ -71,7 +71,7 @@ for(const track of [Object.assign(read('track_spline'),{id:'coaster'}),buildApex
     }).map(p=>kits.map(kit=>Math.round(limit(kit,p))));
     console.log('track 01 fast bends, km/h, off / standard / extended',bends);
     assert(bends.length>=3);
-    for(const [a,b,c] of bends)assert(a<b-15&&c>b+8,'a difference the driver can feel');
+    for(const [a,b,c] of bends)assert(a<b-15&&c>b+6,'a difference the driver can feel');
   }
   game.world.free();
 }

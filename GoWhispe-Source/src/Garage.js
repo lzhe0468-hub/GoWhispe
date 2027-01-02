@@ -90,7 +90,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
     <div class="lab-grid">
       <section class="lab-screen">
         <nav>${[['Car',0],['Surface pressure',3,'cp'],['Underbody',4,'under'],['Velocity slice',1,'speed']].map(([v,i,tip])=>`<button data-mode="${i}" ${tip?`data-tip="${tip}"`:''}>${v}</button>`).join('')}<button id="peek"></button></nav>
-        <div class="lab-model"><span id="lab-hint"></span><div id="lean-tag"><span>Leans up to</span><b></b></div><div id="scale-key"><div id="scales"><div role="group" aria-label="Colour scale">${ramps.map(([name],i)=>`<button data-ramp="${i}"><i style="background:${rampCss(i,false)}"></i><span>${name}</span></button>`).join('')}<button data-bands>Bands</button></div></div><div id="legend" tabindex="0"></div></div></div>
+        <div class="lab-model"><span id="lab-hint"></span><div id="lean-tag"><span>Leans up to</span><b></b></div><div id="scale-key"><div id="scales"><div role="group" aria-label="Colour scale">${ramps.map(([name],i)=>`<button data-ramp="${i}"><i style="background:${rampCss(i,false)};--up:${rampCss(i,false).replace('90deg','0deg')}"></i><span>${name}</span></button>`).join('')}<button data-bands>Bands</button></div></div><div id="legend" tabindex="0"></div></div></div>
         <label class="inlet"><span data-tip="wind">Inlet speed</span><input id="wind" type="range" min="10" max="35" value="25"><output></output></label>
         <label class="inlet" id="q-control"><span data-tip="cut">Q* threshold</span><input id="qcut" type="range" min="0.05" max="2" step="0.05" value="0.40"><output></output></label>
         <section id="floor-read" aria-live="polite" hidden>
@@ -100,7 +100,7 @@ export function createGarage(physics,kart,showcase,environment,cancelCountdown){
           <p id="floor-note"></p>
         </section>
         <p id="q-note">Independent axisymmetric vortices · Q* = Q / (25 m·s⁻¹ / car length)² · Color shows core values</p>
-        <p id="model-note">Illustrative model only. No CFD solve. Inlet speed affects the preview only.</p>
+        <p id="model-note">Frictionless flow solved for this car, wake added by rule. Not CFD. Inlet speed affects the preview only.</p>
       </section>
       <section class="lab-form">
         <h2>Setup <button id="stock">Reset to stock</button></h2>

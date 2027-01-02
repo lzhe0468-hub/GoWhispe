@@ -27,4 +27,4 @@ export function rampCss(index, banded) {
     `rgb(${sample(stops,i/(BANDS-1))}) ${i*100/BANDS}% ${(i+1)*100/BANDS}%`).join(',')})`;
 }
 // Displayed ranges: [low, high].
-export const ranges = { 1:[0,36], 3:[-.8,1], 4:[-1.6,.8] };
+export const ranges = { 1:[0,36], 3:[-1.2,1], 4:[-1.6,.8] };
